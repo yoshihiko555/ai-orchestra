@@ -87,6 +87,41 @@ def test_counts_only_matching_starts_between_deny_and_next_input(
     assert routing["deny_followed_by_agent_start"] == expected
 
 
+@pytest.mark.parametrize(
+    ("prompt_fields", "start_second", "expected"),
+    [
+        ({"input_kind": "human", "user_input_excerpt": "ok"}, 3, 0),
+        ({"input_kind": "human", "user_input_excerpt": "ok"}, 2, 0),
+        ({"input_kind": "slash", "user_input_excerpt": "/go"}, 3, 0),
+        ({"input_kind": "harness", "user_input_excerpt": "<task-notification>完了"}, 3, 1),
+        ({"user_input_excerpt": "続けて"}, 3, 0),
+        ({"user_input_excerpt": "<task-notification>完了"}, 3, 1),
+        ({"user_input_excerpt": '<agent-message from="agent">完了'}, 3, 1),
+    ],
+    ids=[
+        "short-human-input",
+        "same-time-as-human-input",
+        "slash-command",
+        "harness-prompt",
+        "legacy-human-input",
+        "legacy-task-notification",
+        "legacy-agent-message",
+    ],
+)
+def test_prompt_input_kind_controls_deny_window(
+    prompt_fields: dict[str, str], start_second: int, expected: int
+) -> None:
+    events = [
+        _deny(1),
+        _event("subagent_start", start_second, {"agent_type": "backend-python-dev"}),
+        _event("prompt", 2, prompt_fields),
+    ]
+
+    routing = kpi_report.build_scorecard(events)["implementation_routing"]
+
+    assert routing["deny_followed_by_agent_start"] == expected
+
+
 def test_one_start_counts_each_preceding_deny() -> None:
     events = [
         _deny(1),

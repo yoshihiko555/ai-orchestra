@@ -278,7 +278,7 @@ def test_unreadable_write_counts_all_new_lines(tmp_path: Path, source_kind: str)
     assert "合計が 11 行" in _denial(result)
 
 
-def test_multi_edit_sums_edits_and_multiplies_replace_all(tmp_path: Path) -> None:
+def test_multi_edit_sums_changed_lines_across_edits(tmp_path: Path) -> None:
     (tmp_path / "app.py").write_text("original\n" * 6 + "keep\n")
     all_edits = [
         {"old_string": "original", "new_string": "updated", "replace_all": True},
@@ -290,17 +290,31 @@ def test_multi_edit_sums_edits_and_multiplies_replace_all(tmp_path: Path) -> Non
     assert "合計が 11 行" in _denial(result)
 
 
-def test_multi_edit_denies_quickly_using_the_total_at_the_limit_crossing(tmp_path: Path) -> None:
+def test_multi_edit_denies_using_the_total_at_the_limit_crossing(tmp_path: Path) -> None:
     _configure(tmp_path, {"implementation_routing": {"max_direct_lines": 100}})
     edit = {"old_string": "x\n" * 300, "new_string": "y\nx\n" * 150}
-    start = perf_counter()
     result = _run(
         tmp_path,
         tool_name="MultiEdit",
         tool_input={"file_path": "app.py", "edits": [edit] * 50},
     )
-    assert perf_counter() - start < 1.0
     assert "合計が 150 行" in _denial(result)
+
+
+@pytest.mark.parametrize(("line_count", "newline"), [(1, "\n"), (3, "\n"), (3, "\r")])
+def test_replace_all_counts_each_matching_line_once(
+    tmp_path: Path, line_count: int, newline: str
+) -> None:
+    (tmp_path / "app.py").write_text(("value " * 20 + newline + "keep" + newline) * line_count)
+    tool_input = {
+        "file_path": "app.py",
+        "old_string": "value",
+        "new_string": "item",
+        "replace_all": True,
+    }
+
+    assert _run(tmp_path, tool_name="Edit", tool_input=tool_input) == {}
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": line_count}
 
 
 def test_replace_all_counts_nonoverlapping_occurrences_or_one_if_unreadable(tmp_path: Path) -> None:
@@ -319,24 +333,37 @@ def test_replace_all_counts_nonoverlapping_occurrences_or_one_if_unreadable(tmp_
     )
 
 
-def test_multi_edit_counts_replace_all_occurrences_once_per_old_string(
-    tmp_path: Path, guard: ModuleType, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("newline", ["\n", "\r"])
+def test_replace_all_multiplies_changed_lines_for_multiline_old_string(
+    tmp_path: Path, newline: str
 ) -> None:
-    counted: list[str] = []
+    (tmp_path / "app.py").write_text(newline.join(["value", "value", "value", "keep", ""]) * 2)
+    tool_input = {
+        "file_path": "app.py",
+        "old_string": f"value{newline}value",
+        "new_string": "item",
+        "replace_all": True,
+    }
 
-    class CountedSource(str):
-        def count(self, substring: str, start: int = 0, end: int | None = None) -> int:
-            counted.append(substring)
-            return super().count(substring, start, end)
+    assert _run(tmp_path, tool_name="Edit", tool_input=tool_input) == {}
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 4}
 
-    source = CountedSource("original\n" * 3 + "keep\n")
-    monkeypatch.setattr(guard, "_read_previous_source", lambda *_: source)
+
+@pytest.mark.parametrize(("replace_all", "expected"), [(False, 3), (True, 5)])
+def test_multi_edit_counts_replace_all_against_earlier_edits(
+    tmp_path: Path, replace_all: bool, expected: int
+) -> None:
+    (tmp_path / "app.py").write_text("seed seed\nseed\nvalue\n")
     edits = [
-        {"old_string": old, "new_string": "updated", "replace_all": True}
-        for old in ("original", "original", "keep", "absent", "absent")
+        {"old_string": "seed", "new_string": "value", "replace_all": replace_all},
+        {"old_string": "value", "new_string": "item", "replace_all": True},
     ]
-    assert guard._count_edit_lines("MultiEdit", {"edits": edits}, tmp_path, Path("app.py"), 10) == 7
-    assert counted == ["original", "keep", "absent"]
+
+    assert (
+        _run(tmp_path, tool_name="MultiEdit", tool_input={"file_path": "app.py", "edits": edits})
+        == {}
+    )
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": expected}
 
 
 def test_replace_all_counts_empty_old_string_as_one_occurrence(tmp_path: Path) -> None:

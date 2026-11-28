@@ -23,6 +23,7 @@ if _hook_dir not in sys.path:
     sys.path.insert(0, _hook_dir)
 
 from event_logger import iter_session_events
+from hook_common import AGENT_MESSAGE_TAG_PREFIX, TASK_NOTIFICATION_TAG
 
 
 def filter_by_days(events: list[dict], days: int | None) -> list[dict]:
@@ -47,6 +48,21 @@ def _event_fields(event: dict) -> dict:
     return fields if isinstance(fields, dict) else {}
 
 
+def _is_deny_window_boundary(event: dict) -> bool:
+    if event["type"] == "routing_suggestion":
+        return True
+    if event["type"] != "prompt":
+        return False
+    fields = _event_fields(event)
+    if "input_kind" in fields:
+        return fields["input_kind"] in ("human", "slash")
+    excerpt = fields.get("user_input_excerpt")
+    return not (
+        isinstance(excerpt, str)
+        and excerpt.startswith((TASK_NOTIFICATION_TAG, AGENT_MESSAGE_TAG_PREFIX))
+    )
+
+
 def _count_denials_followed_by_start(session_events: list[dict]) -> int:
     pending_denials: Counter[str] = Counter()
     followed = 0
@@ -56,7 +72,7 @@ def _count_denials_followed_by_start(session_events: list[dict]) -> int:
     ):
         # EV-42 の時刻境界が、同時刻のイベントの記録順に左右されないようにする。
         events_at_timestamp = list(simultaneous_events)
-        if any(event["type"] == "routing_suggestion" for event in events_at_timestamp):
+        if any(_is_deny_window_boundary(event) for event in events_at_timestamp):
             pending_denials.clear()
         for event in events_at_timestamp:
             if event["type"] == "subagent_start":
@@ -89,7 +105,7 @@ def _summarize_implementation_routing(events: list[dict]) -> dict:
             if decision != "deny" or not isinstance(agent, str) or not agent:
                 continue
             deny_by_agent[agent] += 1
-        elif event_type not in ("routing_suggestion", "subagent_start"):
+        elif event_type not in ("routing_suggestion", "prompt", "subagent_start"):
             continue
 
         session_id = event.get("sid")

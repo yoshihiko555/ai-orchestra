@@ -133,21 +133,30 @@ def _count_edit_lines(
         return changed_lines(previous or "", tool_input.get("content", ""))
 
     edits = tool_input.get("edits", []) if tool == "MultiEdit" else [tool_input]
-    previous = None
-    if any(edit.get("replace_all") is True and edit.get("old_string") for edit in edits):
-        previous = _read_previous_source(project_dir, path)
-    occurrences: dict[str, int] = {}
+    last_replace_all = max(
+        (
+            index
+            for index, edit in enumerate(edits)
+            if edit.get("replace_all") is True and edit.get("old_string")
+        ),
+        default=-1,
+    )
+    source = _read_previous_source(project_dir, path) if last_replace_all >= 0 else None
     lines = 0
-    for edit in edits:
+    for index, edit in enumerate(edits):
         old = edit.get("old_string", "")
-        repetitions = 1
-        if previous is not None and old and edit.get("replace_all") is True:
-            if old not in occurrences:
-                occurrences[old] = previous.count(old)
-            repetitions = occurrences[old]
-        lines += changed_lines(old, edit.get("new_string", "")) * repetitions
+        new = edit.get("new_string", "")
+        replace_all = edit.get("replace_all") is True
+        if source is None or not old or not replace_all:
+            lines += changed_lines(old, new)
+        elif "\n" in old or "\n" in new or "\r" in old or "\r" in new:
+            lines += changed_lines(old, new) * source.count(old)
+        else:
+            lines += sum(old in line for line in source.splitlines())
         if lines > limit:
             break
+        if source is not None and index < last_replace_all:
+            source = source.replace(old, new, -1 if replace_all else 1)
     return lines
 
 
