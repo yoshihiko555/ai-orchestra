@@ -3,10 +3,9 @@
 **パッケージ**: `packages/agent-routing`
 **類型**: 主: hook 型、副: 設定・エージェント定義の配布（README.md の 3 類型のうちどれにも完全一致しないため、共通チェックリストの「配布ライフサイクル」「後方互換性」で代替評価する。詳細は 4 節参照）
 **作成日**: 2026-07-03
-**最終レビュー日**: 2026-10-28（EV-33（CLI にルーティングするエージェントは `Bash` を持つ）を新設。人間レビュー待ち（本 PR）。前回 2026-09-27: EV-31（実装エージェントの書き込めないルーティングでの停止）を新設。ADR-20260926-056 の実装計画 Phase 7。2026-09-27 人間レビュー済み。前回 2026-09-25: Issue #452: EV-27 を新設。`agent-router.py` がバックグラウンドタスク完了通知（`<task-notification>`）に `[Agent Routing]` を提案しないことを追加。前回レビュー 2026-07-04: Issue #124 対応: 検証方法（manual/policy review）の明示、EV-11/EV-22/EV-26 の検証状態更新、4節 N/A 理由の具体化を実施。観点数・優先度は変更なし）
+**最終レビュー日**: 2026-11-29（EV-45〜EV-51（実装の振り分け、ADR-20261129-072）を新設し、2026-11-29 人間レビュー済み。前回 2026-10-28: EV-33（CLI にルーティングするエージェントは `Bash` を持つ）を新設。人間レビュー待ち（本 PR）。前回 2026-09-27: EV-31（実装エージェントの書き込めないルーティングでの停止）を新設。ADR-20260926-056 の実装計画 Phase 7。2026-09-27 人間レビュー済み。前回 2026-09-25: Issue #452: EV-27 を新設。`agent-router.py` がバックグラウンドタスク完了通知（`<task-notification>`）に `[Agent Routing]` を提案しないことを追加。前回レビュー 2026-07-04: Issue #124 対応: 検証方法（manual/policy review）の明示、EV-11/EV-22/EV-26 の検証状態更新、4節 N/A 理由の具体化を実施。観点数・優先度は変更なし）
 **改訂**: 2026-11-27（旧 CLI の配布終了、旧設定の direct 解決と警告へ更新。人間レビュー待ち（本 PR））
 **改訂**: 2026-11-28（repo-readerの既定接続先とresearchの探索許可をEV-42・44へ反映。人間レビュー待ち）
-**改訂**: 2026-11-29（実装の振り分け（ADR-20261129-072）で EV-45〜EV-51 を新設。人間レビュー待ち）
 **補助参照（構成要素の列挙のみ）**: packages/agent-routing/manifest.json, packages/agent-routing/{hooks,agents,config}/ 配下のファイル名一覧
 
 ## 1. 責務定義
@@ -77,7 +76,7 @@
 - [ ] EV-39（境界 / must）: 送る範囲とマスキング — Jev に送るのは人の入力 1 件だけで、会話の文脈は送らない。ハーネスの通知（`is_harness_prompt`）は従来どおり何もしない。`/` で始まるスラッシュコマンドは送らず、依頼形ゲート付きのキーワード判定で決める（status `slash_command`）。送る前に、貼り付けタグ（`<pasted_content>` の開始・終了タグ）の除去 → `mask_secrets`（audit パッケージ）→ URL・メールアドレス・ホームディレクトリのパス（`/Users/<name>/`、`/home/<name>/`）の置換 → 前後の空白を除いて 1200 文字で切る、の順で加工する — 根拠: ADR-20261029-062 — 自動テスト: `test_jev_router.py -k mask`
 - [ ] EV-40（正常 / should）: 判定の記録 — 人の入力（とスラッシュコマンド）ごとに、audit の `routing_suggestion` イベントを 1 件記録する。項目: `engine`（設定値）、`status`（engine=keyword なら null）、`decided_by`（`jev` / `keyword`）、`config_id` / `model` / `request_hash`（Jev を呼んだときだけ）、`probabilities`（全エージェントの確率）、`p_none`、`choice`、`suggested`（提案したエージェント。無ければ `none`）、`installed`（Jev の `choice` が導入済みか）、`keyword`（キーワード判定ならどう提案したか。engine に関わらず毎回）、`latency_ms`（Jev の判定全体にかかった時間。送信前の準備を含む）、`input_tokens`。入力の本文は記録しない（prompt イベントとは `session_id` と時刻で突き合わせる）。hook 入力に `session_id` が無い、project が audit を導入していない（`.claude/config/audit/audit-flags.json` も `.local.json` も無い）、`route_audit.enabled: false`、`audit-flags.json` の `features` / `route_audit` が object でない、audit の hook を読み込めない、のいずれかなら記録を省き、記録に失敗しても提案は変わらない — 根拠: ADR-20261029-062、docs/evaluation/audit.md EV-29 / EV-30 — 自動テスト: `test_agent_router_e2e.py -k jev_record`
 
-> EV-45〜EV-51 は 2026-11-29 の実装の振り分け（ADR-20261129-072）で新設した。人間レビュー待ち。
+> EV-45〜EV-51 は 2026-11-29 の実装の振り分け（ADR-20261129-072）で新設した。2026-11-29 人間レビュー済み。
 
 - [ ] EV-45（正常 / must）: 編集の直前の判定 — メインのセッション（トップレベルの `agent_id` が空でない文字列ではない）で、`Edit` / `Write` / `MultiEdit` / `NotebookEdit` がプロジェクト内のコードファイルを対象にし、人の入力 1 回あたりの変更行数の合計がこの編集で `implementation_routing.max_direct_lines`（既定 10）を超えるとき、PreToolUse で `permissionDecision: deny` を返す。理由には担当のエージェント、`Agent(subagent_type="<担当>")` の呼び出し例、あと何行まで直接直せるか、担当の決まり方（`paths` / テストのパターン / 拡張子の表 / 既定の担当 / 表の担当が導入されていないため既定の担当）、委譲の prompt に書く内容（対象ファイル・変更の内容・受け入れ条件）を含める。止め方は理由に書かない。上限以下なら許可し、行数を合計に足す。`updatedInput` は返さない（ADR-20261104-064） — 根拠: ADR-20261129-072「決定」1〜3 — 自動テスト: `test_impl_routing_guard.py`
 - [ ] EV-46（境界 / must）: 行数の数え方と数え直し — Edit は旧本文と新本文を行単位で比べた追加行と削除行の多いほう（`replace_all` のときは、いまの本文での出現回数を掛ける。読めなければ 1 回とする）、MultiEdit は各編集の合計、Write は既存ファイルなら旧本文との差（同じ数え方）・新規なら全行、NotebookEdit は新しいセルの行数。差分は共通する先頭と末尾の行を除いてから比べ、残りがどちらか 2,000 行を超えるときは比べずに多いほうの行数とする（数え過ぎる側に倒し、hook を長く止めない）。`replace_all` の出現回数は同じ `old_string` ごとに 1 回だけ数え、空の `old_string` は 1 回とする。合計は人の入力の UserPromptSubmit（`is_harness_prompt` に当たる通知は除く）で 0 に戻す。`session_id` が無いとき、または状態の読み書きに失敗したときは、その 1 回の行数だけで判定する — 根拠: ADR-20261129-072「決定」2 — 自動テスト: `test_impl_routing_guard.py`

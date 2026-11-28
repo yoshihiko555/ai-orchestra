@@ -5,14 +5,14 @@
 **パッケージ**: `packages/audit`
 **類型**: 主: hook 型、副: CLI ツール型（ダッシュボード/KPI scripts）
 **作成日**: 2026-07-03
-**最終レビュー日**: 2026-07-04（EV-05 を 旧 CLI の検出統一に確定。README 構成誤り・未文書化キー文書化・gemini レガシー撤去は Issue #126 で追跡）
+**最終レビュー日**: 2026-11-29（EV-41・EV-42 と、EV-20 の型の語彙の `impl_routing`（ADR-20261129-072）を2026-11-29 人間レビュー済み。ほかの観点のレビューの状況は変えていない。前回 2026-07-04: EV-05 を 旧 CLI の検出統一に確定。README 構成誤り・未文書化キー文書化・gemini レガシー撤去は Issue #126 で追跡）
 **情報源**: packages/audit/README.md, docs/reference/packages.md（audit セクション）, .claude/rules/config-loading.md（補助: packages/audit/manifest.json, hooks/scripts のファイル名と docstring 冒頭）
 
 > Issue #153（config 分離。ADR-20260926-055）で `quality_gate` 系の機能フラグを `quality-gates.json` へ分離した。EV-25 は新規追加で人間レビュー未実施（最終レビュー日は更新していない）。
 >
 > 2026-10-28 のルーティング監査（routing-audit 一回目）で見つかった記録の欠落に対応して EV-26〜EV-28 を新設した。人間レビュー未実施（最終レビュー日は更新していない）。
 >
-> 2026-11-29 の実装の振り分け（ADR-20261129-072）で、`impl_routing` イベントの EV-41 と kpi-report の集計の EV-42 を新設し、EV-20 の型の語彙に `impl_routing` を足した。人間レビュー待ち（最終レビュー日は更新していない）。
+> 2026-11-29 の実装の振り分け（ADR-20261129-072）で、`impl_routing` イベントの EV-41 と kpi-report の集計の EV-42 を新設し、EV-20 の型の語彙に `impl_routing` を足した。2026-11-29 人間レビュー済み。
 
 > 2026-10-29 のルーター精度改善（ADR-20261029-062）で、ルーターの判定を記録する `routing_suggestion` イベントの EV-29 / EV-30 を新設した。EV-20 の型の語彙にも `routing_suggestion` を足した。人間レビュー待ち（本 PR。最終レビュー日は更新していない）。
 
