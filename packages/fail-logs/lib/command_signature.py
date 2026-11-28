@@ -20,6 +20,7 @@ _SHELL_TOKEN = re.compile(
     (?P<space>[^\S\n]+)
     | (?P<redir>&>>?|\d*(?:>>|>\||<<<|<<|<>|>|<)&?)
     | (?P<sep>&&|\|[|&]?|;|\n|&)
+    | (?P<comment>\#[^\n]*)
     | (?P<word>(?:"(?:[^"\\]|\\.)*"|'[^']*'|\\.|[^\s;|&<>"'\\])+)
     """,
     re.VERBOSE | re.DOTALL,
@@ -28,7 +29,7 @@ _ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 
 def _tokenize_shell(command: str) -> list[tuple[str, str]] | None:
-    """引用符を保持して分類する。閉じていない引用符・末尾のエスケープでは None を返す。"""
+    """引用符を保持して分類し、コメントを除く。閉じていない引用符・末尾のエスケープでは None を返す。"""
     tokens: list[tuple[str, str]] = []
     position = 0
     while position < len(command):
@@ -36,7 +37,7 @@ def _tokenize_shell(command: str) -> list[tuple[str, str]] | None:
         if match is None:
             return None
         kind = match.lastgroup
-        if kind and kind != "space":
+        if kind and kind not in {"space", "comment"}:
             tokens.append((kind, match.group()))
         position = match.end()
     return tokens
@@ -48,7 +49,7 @@ def _dequote_shell_word(word: str) -> str:
 
 
 def split_simple_commands(command: str) -> list[list[str]]:
-    """引用符の外の演算子で単純コマンドに分け、リダイレクトとその宛先を除く。"""
+    """引用符の外の演算子で単純コマンドに分け、コメント・リダイレクトとその宛先を除く。"""
     tokens = _tokenize_shell(command)
     if tokens is None:
         return [segment.split() for segment in _COMMAND_SEPARATORS.split(command)]
