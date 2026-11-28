@@ -36,6 +36,6 @@
 
 ## 実装委譲との境界
 
-変更箇所の累積数（「3 箇所以上」等）だけを根拠に、この助言から一律の委譲義務は発生させない。実装の委譲は、この助言とは別に、編集の直前の判定（`implementation_routing`。orchestra-usage ルールの「実装の担当」、ADR-20261129-071）が決める。`issue-fix` / `tdd` / `review-respond` 等のスキルが定める実装委譲は、それぞれの手順に従う。
+変更箇所の累積数（「3 箇所以上」等）だけを根拠に、この助言から一律の委譲義務は発生させない。実装の委譲は、この助言とは別に、編集の直前の判定（`implementation_routing`。orchestra-usage ルールの「実装の担当」、ADR-20261129-072）が決める。`issue-fix` / `tdd` / `review-respond` 等のスキルが定める実装委譲は、それぞれの手順に従う。
 
 `check-codex-after-plan.py` の発火条件と既存の advisory としての扱いは変更しない。

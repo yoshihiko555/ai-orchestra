@@ -65,7 +65,7 @@ Hook は Claude Code のライフサイクルイベントに応じて自動実�
 | フック            | イベント         | 対象 | 説明                                                        |
 | ----------------- | ---------------- | ---- | ----------------------------------------------------------- |
 | `agent-router.py` | UserPromptSubmit | —    | プロンプトからエージェントを検出し `[Agent Routing]` を出力 |
-| `impl-routing-guard.py` | UserPromptSubmit / PreToolUse | — / Edit・Write・MultiEdit・NotebookEdit・Bash | メインのコード編集が人の入力 1 回あたりの上限（既定 10 行）を超えると拒否し、担当の実装エージェントを示す。UserPromptSubmit で合計を数え直す。Bash は書き込みと推定したものを記録するだけ（ADR-20261129-071） |
+| `impl-routing-guard.py` | UserPromptSubmit / PreToolUse | — / Edit・Write・MultiEdit・NotebookEdit・Bash | メインのコード編集が人の入力 1 回あたりの上限（既定 10 行）を超えると拒否し、担当の実装エージェントを示す。UserPromptSubmit で合計を数え直す。Bash は書き込みと推定したものを記録するだけ（ADR-20261129-072） |
 
 ### quality-gates
 

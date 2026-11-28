@@ -162,7 +162,7 @@ agents:
 
 ### implementation_routing セクション
 
-メインのセッションがコードを直接書く量を制限し、担当の実装エージェントへ振り分ける（`impl-routing-guard.py`。ADR-20261129-071）。既定で有効。
+メインのセッションがコードを直接書く量を制限し、担当の実装エージェントへ振り分ける（`impl-routing-guard.py`。ADR-20261129-072）。既定で有効。
 
 ```yaml
 implementation_routing:

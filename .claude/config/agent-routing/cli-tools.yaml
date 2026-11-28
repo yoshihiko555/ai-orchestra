@@ -85,7 +85,7 @@ router:
     # 委譲不要（none）の確率がこの値を超えたら提案しない
     max_p_none: 0.5
 
-# メインセッションが人の入力 1 回で直接編集できるコードの行数（ADR-20261129-071）
+# メインセッションが人の入力 1 回で直接編集できるコードの行数（ADR-20261129-072）
 # .local.yaml で上書きできる。実行時だけ無効にするには ORCHEX_IMPL_ROUTING=off。
 implementation_routing:
   enabled: true

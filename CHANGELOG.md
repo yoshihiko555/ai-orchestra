@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **メインのコード編集を担当の実装エージェントへ振り分ける hook を追加（ADR-20261129-071）**: メインのセッションが人の入力 1 回あたり 10 行を超えてコードを編集しようとすると拒否し、担当のエージェントを示す。担当は `cli-tools.yaml` の `implementation_routing`（拡張子の既定表と、プロジェクトのパスの上書き）で決まり、判定は audit の `impl_routing` に残る。既定で有効（下の Changed の BREAKING を参照）。
+- **メインのコード編集を担当の実装エージェントへ振り分ける hook を追加（ADR-20261129-072）**: メインのセッションが人の入力 1 回あたり 10 行を超えてコードを編集しようとすると拒否し、担当のエージェントを示す。担当は `cli-tools.yaml` の `implementation_routing`（拡張子の既定表と、プロジェクトのパスの上書き）で決まり、判定は audit の `impl_routing` に残る。既定で有効（下の Changed の BREAKING を参照）。
 
 - **`repo-reader` プロファイルを既定で配布**: Gemini の読み取り道具を local 設定なしで使える。
 

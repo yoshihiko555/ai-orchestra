@@ -51,7 +51,7 @@ AI Orchestra のパッケージ一覧と詳細。`packages/*/agents` と `packag
 
 **提供するもの:**
 
-- hooks: `agent-router.py`（UserPromptSubmit で自動提案）、`impl-routing-guard.py`（PreToolUse で、メインのコード編集が人の入力 1 回あたりの上限を超えると拒否し、担当の実装エージェントを示す。ADR-20261129-071）
+- hooks: `agent-router.py`（UserPromptSubmit で自動提案）、`impl-routing-guard.py`（PreToolUse で、メインのコード編集が人の入力 1 回あたりの上限を超えると拒否し、担当の実装エージェントを示す。ADR-20261129-072）
 - agents: 28 エージェント定義（planner, architect, code-reviewer, general-purpose 等）
 - rules (facet build): `orchestra-usage`, `agent-routing-policy`
 - config: `cli-tools.yaml`（モデル名・サンドボックス・フラグの一元管理）
