@@ -185,7 +185,13 @@ implementation_routing:
 - Bash による書き込みは止めず、コードファイルへの書き込みと推定したものを audit の `impl_routing`（`decision: bash_write`）に記録する
 - 既定の対応表で担当が決まるのは `.py`（backend-python-dev）、`.go`（backend-go-dev）、`.tsx`・`.jsx`・`.vue`・`.svelte`・`.css`・`.scss`（frontend-dev）と、テストファイル（tester）。`.ts`・`.js` など表にないコードは general-purpose になる。TypeScript が中心のプロジェクトは `paths` か `extensions` で上書きする
 - `.local.yaml` との重ね方: `extensions` はキーごとに重なる。`paths`・`test_patterns`・`code_extensions` のような配列は、local に書くとベースの配列を置き換える（1 つ足すだけでも全件を書く）
-- 不正な値は、その要素だけを捨てて stderr に 1 行警告を出す。`enabled` は `false`（`0`、文字列の `false` / `off` / `no` / `0` / `disabled` も可）で止まる
+- 不正な値は、その要素だけを捨てて stderr に 1 行警告を出す。`enabled` は `false`（`0`、文字列の `false` / `off` / `no` / `0` / `disabled` も可）で止まる。`implementation_routing: false` と書いても止まる
+- 担当名は、英数字で始まり英数字と `_` `.` `:` `-` だけからなる 64 文字以内の名前にする（拒否の理由文に入るため、合わない名前は捨てる）。`paths` で指定した担当は、`.claude/agents` に無くても置き換えない
+- 既知の制限:
+  - 行数は編集の直前に数えるので、失敗した編集や権限の確認で断った編集の分も合計に入る（次の人の入力で 0 に戻る）
+  - 共通の先頭と末尾を除いた残りが 300 行を超える編集は、比べずに多いほうの行数として数える。1 回の Write で離れた複数の場所を直すと、実際より多く数えて拒否されることがある。小さな修正は Edit で行う
+  - 設定の YAML が読めない（構文エラーなど）と既定値で動き、`enabled: false` も効かない。確実に止めるには環境変数 `ORCHEX_IMPL_ROUTING=off` を使う
+  - `.claude` が symlink だと合計を保存できず、1 回ごとの判定になる（stderr に警告が出る）
 
 プロジェクトで担当を変える例（`cli-tools.local.yaml`）:
 

@@ -25,6 +25,9 @@ STATE_FILE = Path(".claude/state/impl-routing") / (
     hashlib.sha256(SESSION_ID.encode()).hexdigest() + ".json"
 )
 AUDIT_LOG = Path(f".claude/logs/audit/sessions/{SESSION_ID}.jsonl")
+STATE_UNAVAILABLE_WARNING = (
+    "impl-routing-guard: 合計の状態を保存できないため、この編集の行数だけで判定しました"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -53,7 +56,12 @@ def _invoke(project: Path, stdin: str) -> subprocess.CompletedProcess[str]:
 
 
 def _run(
-    project: Path, event: str = "PreToolUse", *, warned_fields: tuple[str, ...] = (), **payload: Any
+    project: Path,
+    event: str = "PreToolUse",
+    *,
+    warned_fields: tuple[str, ...] = (),
+    state_unavailable: bool = False,
+    **payload: Any,
 ) -> dict:
     result = _invoke(
         project,
@@ -61,11 +69,15 @@ def _run(
             {"hook_event_name": event, "cwd": str(project), "session_id": SESSION_ID} | payload
         ),
     )
-    assert sorted(result.stderr.splitlines()) == sorted(
-        f"impl-routing-guard: implementation_routing.{field} に不正な値があったため、"
-        "その値を無視しました"
-        for field in warned_fields
-    )
+    warnings = []
+    for field in warned_fields:
+        setting = field if field == "implementation_routing" else f"implementation_routing.{field}"
+        warnings.append(
+            f"impl-routing-guard: {setting} に不正な値があったため、その値を無視しました"
+        )
+    if state_unavailable:
+        warnings.append(STATE_UNAVAILABLE_WARNING)
+    assert sorted(result.stderr.splitlines()) == sorted(warnings)
     return json.loads(result.stdout) if result.stdout else {}
 
 
@@ -204,6 +216,41 @@ def test_changed_lines_counts_small_diff_between_large_shared_ends(guard: Module
     assert guard.changed_lines(prefix + "旧\n" + suffix, prefix + "新\n" + suffix) == 1
 
 
+@pytest.mark.parametrize("line_count", [1_000, 2_000])
+def test_changed_lines_bounds_repeated_line_diff(guard: ModuleType, line_count: int) -> None:
+    old, new = "x\n" * line_count, "y\nx\n" * (line_count // 2)
+    start = perf_counter()
+    assert guard.changed_lines(old, new) > 10
+    assert perf_counter() - start < 1.0
+
+
+def test_changed_lines_bounds_diff_for_functions_with_interspersed_comments(
+    guard: ModuleType,
+) -> None:
+    old = "".join(f"def f{number}():\n    pass\n\n\n" for number in range(500))
+    new = "".join(
+        line + ("# comment\n" if line_number % 7 == 0 else "")
+        for line_number, line in enumerate(old.splitlines(keepends=True), start=1)
+    )
+    start = perf_counter()
+    assert guard.changed_lines(old, new) > 10
+    assert perf_counter() - start < 1.0
+
+
+def test_changed_lines_counts_newlines_without_splitting_oversized_content(
+    guard: ModuleType,
+) -> None:
+    class UnsplitContent(str):
+        def splitlines(self, keepends: bool = False) -> list[str]:
+            raise AssertionError("文字数の上限を超えた本文は行に分割しない")
+
+    old = UnsplitContent("x\n" * 1_000_000 + "last")
+    new = UnsplitContent("new\n")
+    start = perf_counter()
+    assert guard.changed_lines(old, new) == 1_000_001
+    assert perf_counter() - start < 1.0
+
+
 def test_write_counts_new_file_and_diffs_existing_file(tmp_path: Path) -> None:
     path = tmp_path / "app.py"
     tool_input = {"file_path": str(path), "content": _lines(20)}
@@ -243,6 +290,19 @@ def test_multi_edit_sums_edits_and_multiplies_replace_all(tmp_path: Path) -> Non
     assert "合計が 11 行" in _denial(result)
 
 
+def test_multi_edit_denies_quickly_using_the_total_at_the_limit_crossing(tmp_path: Path) -> None:
+    _configure(tmp_path, {"implementation_routing": {"max_direct_lines": 100}})
+    edit = {"old_string": "x\n" * 300, "new_string": "y\nx\n" * 150}
+    start = perf_counter()
+    result = _run(
+        tmp_path,
+        tool_name="MultiEdit",
+        tool_input={"file_path": "app.py", "edits": [edit] * 50},
+    )
+    assert perf_counter() - start < 1.0
+    assert "合計が 150 行" in _denial(result)
+
+
 def test_replace_all_counts_nonoverlapping_occurrences_or_one_if_unreadable(tmp_path: Path) -> None:
     tool_input = {
         "file_path": "app.py",
@@ -275,7 +335,7 @@ def test_multi_edit_counts_replace_all_occurrences_once_per_old_string(
         {"old_string": old, "new_string": "updated", "replace_all": True}
         for old in ("original", "original", "keep", "absent", "absent")
     ]
-    assert guard._count_edit_lines("MultiEdit", {"edits": edits}, tmp_path, Path("app.py")) == 7
+    assert guard._count_edit_lines("MultiEdit", {"edits": edits}, tmp_path, Path("app.py"), 10) == 7
     assert counted == ["original", "keep", "absent"]
 
 
@@ -314,7 +374,7 @@ def test_missing_session_id_uses_only_call_line_count(tmp_path: Path) -> None:
     assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 10}
 
 
-@pytest.mark.parametrize("obstacle", ["file", "symlink", "corrupt_count"])
+@pytest.mark.parametrize("obstacle", ["file", "symlink", "corrupt_count", "lock_directory"])
 def test_unavailable_state_uses_only_call_line_count(tmp_path: Path, obstacle: str) -> None:
     path = tmp_path / STATE_FILE
     path.parent.parent.mkdir(parents=True)
@@ -323,18 +383,39 @@ def test_unavailable_state_uses_only_call_line_count(tmp_path: Path, obstacle: s
     elif obstacle == "symlink":
         (tmp_path / "other").mkdir()
         path.parent.symlink_to(tmp_path / "other", target_is_directory=True)
+    elif obstacle == "lock_directory":
+        path.parent.mkdir()
+        path.with_name(f"{path.name}.lock").mkdir()
     else:
         path.parent.mkdir()
         path.write_text('{"cumulative": true}')
-    assert _edit(tmp_path, 6) == {}
-    assert _edit(tmp_path, 6) == {}
-    assert "合計が 11 行" in _denial(_edit(tmp_path, 11))
+    assert _edit(tmp_path, 6, state_unavailable=True) == {}
+    assert _edit(tmp_path, 6, state_unavailable=True) == {}
+    assert "合計が 11 行" in _denial(_edit(tmp_path, 11, state_unavailable=True))
     if obstacle == "symlink":
         assert list((tmp_path / "other").iterdir()) == []
 
 
+def test_symlinked_claude_directory_warns_only_for_edits_with_a_session(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    other = tmp_path / "other"
+    other.mkdir()
+    (project / ".claude").symlink_to(other, target_is_directory=True)
+
+    for _ in range(2):
+        assert _edit(project, 6, state_unavailable=True) == {}
+    assert "合計が 11 行" in _denial(_edit(project, 11, state_unavailable=True))
+    assert _edit(project, 6, session_id=None) == {}
+    assert _run(project, "UserPromptSubmit", prompt="続けて") == {}
+    assert list(other.iterdir()) == []
+
+
 def test_failed_state_write_discards_preexisting_count(
-    tmp_path: Path, guard: ModuleType, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    guard: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert _edit(tmp_path, 4) == {}
 
@@ -343,6 +424,7 @@ def test_failed_state_write_discards_preexisting_count(
 
     monkeypatch.setattr(guard, "_write_cumulative", fail_to_write)
     assert guard._accumulate_if_allowed(tmp_path, STATE_FILE.name, 3, 10) == 0
+    assert capsys.readouterr() == ("", f"{STATE_UNAVAILABLE_WARNING}\n")
     assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 4}
 
 
@@ -350,6 +432,20 @@ def test_failed_state_write_discards_preexisting_count(
 def test_disabling_in_local_settings_skips_edits(tmp_path: Path, disabled: object) -> None:
     _configure(tmp_path, {}, {"implementation_routing": {"enabled": disabled}})
     assert _edit(tmp_path, 20) == {}
+    assert not (tmp_path / STATE_FILE).exists()
+
+
+@pytest.mark.parametrize("disabled", [False, "false", " OFF ", "No", "0", "Disabled"])
+def test_disabled_implementation_routing_section_skips_edits_and_resets(
+    tmp_path: Path, disabled: object
+) -> None:
+    _configure(
+        tmp_path,
+        {"implementation_routing": {"enabled": True}},
+        {"implementation_routing": disabled},
+    )
+    assert _edit(tmp_path, 20) == {}
+    assert _run(tmp_path, "UserPromptSubmit", prompt="続けて") == {}
     assert not (tmp_path / STATE_FILE).exists()
 
 
@@ -375,12 +471,19 @@ def test_invalid_enabled_warns_and_keeps_guard_active(tmp_path: Path, invalid: o
     assert _denial(_edit(tmp_path, 11, warned_fields=("enabled",)))
 
 
-@pytest.mark.parametrize("invalid", [[], "invalid-value"])
-def test_non_mapping_implementation_routing_uses_defaults(tmp_path: Path, invalid: object) -> None:
+@pytest.mark.parametrize("invalid", [[], "invalid-value", True, 0])
+def test_invalid_implementation_routing_section_warns_and_uses_defaults(
+    tmp_path: Path, invalid: object
+) -> None:
     _configure(tmp_path, {"implementation_routing": invalid})
-    reason = _denial(_edit(tmp_path, 11))
+    reason = _denial(_edit(tmp_path, 11, warned_fields=("implementation_routing",)))
     assert 'subagent_type="backend-python-dev"' in reason
     assert "上限の 10 行" in reason
+
+
+def test_null_implementation_routing_section_uses_defaults_without_warning(tmp_path: Path) -> None:
+    _configure(tmp_path, {"implementation_routing": None})
+    assert 'subagent_type="backend-python-dev"' in _denial(_edit(tmp_path, 11))
 
 
 def test_old_config_works_with_default_mapping_even_with_local_yaml(tmp_path: Path) -> None:
@@ -431,6 +534,43 @@ def test_mixed_paths_and_extensions_keep_valid_entries_and_warn_once_per_field(
     assert 'subagent_type="extension-agent"' in _denial(
         _edit(tmp_path, 11, "app.py", warned_fields=warned_fields)
     )
+
+
+def test_all_invalid_extension_agents_warn_and_restore_default_table(tmp_path: Path) -> None:
+    _configure(tmp_path, {"implementation_routing": {"extensions": {"py": "custom", ".go": 1}}})
+    reason = _denial(_edit(tmp_path, 11, warned_fields=("extensions",)))
+    assert 'subagent_type="backend-python-dev"' in reason
+    assert "担当は implementation_routing の拡張子の表で決まりました。" in reason
+
+
+def test_empty_extension_agent_table_overrides_defaults_without_warning(tmp_path: Path) -> None:
+    _configure(tmp_path, {"implementation_routing": {"extensions": {}}})
+    reason = _denial(_edit(tmp_path, 11))
+    assert 'subagent_type="general-purpose"' in reason
+    assert "担当は implementation_routing の既定の担当で決まりました。" in reason
+
+
+@pytest.mark.parametrize("invalid_agent", ['invalid"agent\nsecret', " agent", "_agent", "a" * 65])
+@pytest.mark.parametrize(
+    ("field", "filename", "expected_agent"),
+    [
+        ("paths", "app.py", "backend-python-dev"),
+        ("extensions", "app.py", "general-purpose"),
+        ("default_agent", "app.rs", "general-purpose"),
+        ("test_agent", "test_app.py", "tester"),
+    ],
+)
+def test_invalid_agent_name_warns_without_echoing_the_value(
+    tmp_path: Path, invalid_agent: str, field: str, filename: str, expected_agent: str
+) -> None:
+    overrides = {
+        "paths": [{"pattern": "app.py", "agent": invalid_agent}],
+        "extensions": {".py": invalid_agent, ".go": "backend-go-dev"},
+    }
+    _configure(tmp_path, {"implementation_routing": {field: overrides.get(field, invalid_agent)}})
+    reason = _denial(_edit(tmp_path, 11, filename, warned_fields=(field,)))
+    assert f'subagent_type="{expected_agent}"' in reason
+    assert invalid_agent not in reason
 
 
 @pytest.mark.parametrize(
@@ -484,7 +624,34 @@ def test_agent_resolution_prefers_first_path_match_then_tests(guard: ModuleType)
     assert resolve("app.tsx", settings, None) == "frontend-dev"
     assert resolve("app.rs", settings, None) == "general-purpose"
     assert resolve("app.pyi", settings, None) == "general-purpose"
-    assert resolve("server/pkg/test_app.py", settings, {"tester"}) == "general-purpose"
+
+
+def test_path_override_keeps_namespaced_agent_absent_from_project_agents(tmp_path: Path) -> None:
+    (tmp_path / ".claude/agents").mkdir(parents=True)
+    agent = "Plugin2:python_dev.v1-".ljust(64, "a")
+    _configure(
+        tmp_path, {"implementation_routing": {"paths": [{"pattern": "*.py", "agent": agent}]}}
+    )
+    reason = _denial(_edit(tmp_path, 11))
+    assert f'subagent_type="{agent}"' in reason
+    assert "担当は implementation_routing の paths で決まりました。" in reason
+
+
+@pytest.mark.parametrize(
+    ("filename", "settings", "source"),
+    [
+        ("app.rs", {}, "default"),
+        ("app.py", {"extensions": {".py": "general-purpose"}}, "extensions"),
+        ("test_app.py", {"test_agent": "general-purpose"}, "test_patterns"),
+    ],
+)
+def test_same_agent_fallback_preserves_original_source(
+    guard: ModuleType, filename: str, settings: dict, source: str
+) -> None:
+    assert guard.resolve_impl_agent_with_source(filename, settings, set()) == (
+        "general-purpose",
+        source,
+    )
 
 
 def test_invalid_agent_config_fields_fall_back_independently(guard: ModuleType) -> None:
@@ -524,7 +691,7 @@ def test_missing_agent_uses_installed_default_or_general_purpose(tmp_path: Path)
     )
 
     default.unlink()
-    for path in ("app.py", "app.rs"):
+    for path in ("app.py", "app.rs", "test_app.py"):
         reason = _denial(_edit(tmp_path, 11, path))
         assert 'subagent_type="general-purpose"' in reason
         assert "表の担当が導入されていないため、既定の担当にしました。" in reason

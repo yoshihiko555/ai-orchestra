@@ -44,14 +44,22 @@ ROUTING_SOURCE_REASONS = {
     "not_installed": "表の担当が導入されていないため、既定の担当にしました。",
 }
 STATE_DIRECTORY = (".claude", "state", "impl-routing")
-MAX_DIFF_LINES = 2000
+MAX_DIFF_LINES = 300
+MAX_DIFF_CHARS = 2_000_000
 MAX_SOURCE_BYTES = 1_000_000
 MAX_STATE_BYTES = 4096
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 
 
+def _line_count(source: str) -> int:
+    return source.count("\n") + (1 if source and not source.endswith("\n") else 0)
+
+
 def changed_lines(old: str, new: str) -> int:
+    if len(old) + len(new) > MAX_DIFF_CHARS:
+        return max(_line_count(old), _line_count(new))
+
     old_lines = old.splitlines()
     new_lines = new.splitlines()
     old_end, new_end = len(old_lines), len(new_lines)
@@ -113,7 +121,9 @@ def _read_previous_source(project_dir: Path, path: Path) -> str | None:
         return None
 
 
-def _count_edit_lines(tool: str, tool_input: dict[str, Any], project_dir: Path, path: Path) -> int:
+def _count_edit_lines(
+    tool: str, tool_input: dict[str, Any], project_dir: Path, path: Path, limit: int
+) -> int:
     if tool == "NotebookEdit":
         if tool_input.get("edit_mode") == "delete":
             return 0
@@ -136,6 +146,8 @@ def _count_edit_lines(tool: str, tool_input: dict[str, Any], project_dir: Path, 
                 occurrences[old] = previous.count(old)
             repetitions = occurrences[old]
         lines += changed_lines(old, edit.get("new_string", "")) * repetitions
+        if lines > limit:
+            break
     return lines
 
 
@@ -209,7 +221,10 @@ def _accumulate_if_allowed(project_dir: Path, state_name: str, lines: int, limit
                 return cumulative
         except (OSError, ValueError, RecursionError):
             # 既存の合計だけ読めても保存できなければ、その編集の行数で判定する。
-            pass
+            print(
+                "impl-routing-guard: 合計の状態を保存できないため、この編集の行数だけで判定しました",
+                file=sys.stderr,
+            )
     return 0
 
 
@@ -313,7 +328,15 @@ def _deny(path: str, agent: str, source: str, limit: int, total: int, remaining:
 
 def _load_impl_settings(project_dir: Path) -> Mapping[str, object]:
     settings = load_cli_tools_config(str(project_dir)).get("implementation_routing")
-    return settings if isinstance(settings, Mapping) else {}
+    if isinstance(settings, Mapping):
+        return settings
+    if settings is False or (
+        isinstance(settings, str) and settings.strip().lower() in DISABLED_VALUES
+    ):
+        return {"enabled": False}
+    if settings is not None:
+        warn_invalid_impl_setting()
+    return {}
 
 
 def _impl_routing_enabled(settings: Mapping[str, object]) -> bool:
@@ -387,7 +410,7 @@ def _judge_tool(
                 cumulative = _read_cumulative(directory_fd, state_name)
         decision = "bash_write"
     else:
-        lines = _count_edit_lines(tool, tool_input, project_dir, relative)
+        lines = _count_edit_lines(tool, tool_input, project_dir, relative, limit)
         cumulative = _accumulate_if_allowed(project_dir, state_name, lines, limit)
         decision = "deny" if cumulative + lines > limit else "allow"
     _emit_routing_event(

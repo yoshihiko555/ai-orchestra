@@ -8,6 +8,7 @@ import sys
 from collections.abc import Callable, Collection, Mapping
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
+from typing import TypeGuard
 
 _hook_dir = os.path.dirname(os.path.abspath(__file__))
 
@@ -66,6 +67,7 @@ DEFAULT_IMPL_EXTENSION_AGENTS = {
     ".css": "frontend-dev",
     ".scss": "frontend-dev",
 }
+_IMPL_AGENT_NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
 
 
 def _is_nonempty_string(value: object) -> bool:
@@ -76,10 +78,14 @@ def _is_impl_extension(value: object) -> bool:
     return isinstance(value, str) and value.startswith(".")
 
 
-def warn_invalid_impl_setting(field: str) -> None:
+def _is_impl_agent_name(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and _IMPL_AGENT_NAME_PATTERN.fullmatch(value) is not None
+
+
+def warn_invalid_impl_setting(field: str | None = None) -> None:
+    setting = "implementation_routing" if field is None else f"implementation_routing.{field}"
     print(
-        f"impl-routing-guard: implementation_routing.{field} に不正な値があったため、"
-        "その値を無視しました",
+        f"impl-routing-guard: {setting} に不正な値があったため、その値を無視しました",
         file=sys.stderr,
     )
 
@@ -114,7 +120,7 @@ def validated_impl_code_extensions(settings: Mapping[str, object]) -> frozenset[
 
 def _validated_impl_agent_name(settings: Mapping[str, object], field: str, default: str) -> str:
     agent = settings.get(field, default)
-    if isinstance(agent, str) and agent.strip():
+    if _is_impl_agent_name(agent):
         return agent
     warn_invalid_impl_setting(field)
     return default
@@ -130,7 +136,7 @@ def _validated_impl_paths(settings: Mapping[str, object]) -> list[dict[str, str]
         for entry in paths
         if isinstance(entry, dict)
         and _is_nonempty_string(entry.get("pattern"))
-        and _is_nonempty_string(entry.get("agent"))
+        and _is_impl_agent_name(entry.get("agent"))
     ]
     if len(valid_paths) != len(paths):
         warn_invalid_impl_setting("paths")
@@ -139,16 +145,18 @@ def _validated_impl_paths(settings: Mapping[str, object]) -> list[dict[str, str]
 
 def _validated_impl_extension_agents(settings: Mapping[str, object]) -> dict[str, str]:
     extensions = settings.get("extensions", DEFAULT_IMPL_EXTENSION_AGENTS)
-    if not isinstance(extensions, dict):
+    if not isinstance(extensions, Mapping):
         warn_invalid_impl_setting("extensions")
         return DEFAULT_IMPL_EXTENSION_AGENTS
     valid_extensions = [
         (ext.lower(), agent)
         for ext, agent in extensions.items()
-        if _is_impl_extension(ext) and _is_nonempty_string(agent)
+        if _is_impl_extension(ext) and _is_impl_agent_name(agent)
     ]
     if len(valid_extensions) != len(extensions):
         warn_invalid_impl_setting("extensions")
+        if not valid_extensions:
+            return DEFAULT_IMPL_EXTENSION_AGENTS
     return dict(valid_extensions)
 
 
@@ -191,9 +199,10 @@ def resolve_impl_agent_with_source(
         else:
             agent, source = default_agent, "default"
 
-    if installed is not None and agent not in installed:
+    if source != "paths" and installed is not None and agent not in installed:
         fallback = default_agent if default_agent in installed else DEFAULT_IMPL_AGENT
-        return fallback, "not_installed"
+        if fallback != agent:
+            return fallback, "not_installed"
     return agent, source
 
 
