@@ -184,11 +184,16 @@
   command: >-
     AI_ORCHESTRA_DIR="$PWD" python3 -m pytest -q
     packages/docker-runtime/tests/test_docker_runtime_image.py::test_exclusive_file_lock_rejects_symlinked_lock_path
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_lock_permissions_are_set_on_open_descriptor
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_lock_fchmod_failure_closes_descriptor_and_preserves_failure_policy
   covered_by:
     - packages/docker-runtime/tests/test_docker_runtime_image.py::test_exclusive_file_lock_rejects_symlinked_lock_path
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_lock_permissions_are_set_on_open_descriptor
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_lock_fchmod_failure_closes_descriptor_and_preserves_failure_policy
   notes: >-
     a lock path replaced with a symlink fails closed via `O_NOFOLLOW`
     instead of following it into locking/chmod-ing the symlink target.
+    Issue #324: 3 関数は開いた fd に fchmod し、失敗時も fd 解放と既存の失敗方針を保つ。
 
 - ev_id: EV-21
   phase: 1
@@ -275,6 +280,30 @@
     manifest write, Issue #231 scenario 2) is reclaimed on a later
     `ensure_recipe_image` call, including a cache-hit reuse call.
 
+- ev_id: EV-40
+  phase: 1
+  priority: must
+  oracle: command_exit
+  command: >-
+    AI_ORCHESTRA_DIR="$PWD" python3 -m pytest -q
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_write_pending_journal_rejects_symlinked_sidecar_directory
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_write_pin_ledger_rejects_symlinked_sidecar_directory
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_sidecar_loader_rejects_symlinked_file
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_sidecar_loader_does_not_follow_symlink_inserted_before_open
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_cache_reuse_survives_symlinked_sidecar_without_writing_outside
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_atomic_write_json_sets_permissions_on_descriptor_before_publish
+  covered_by:
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_write_pending_journal_rejects_symlinked_sidecar_directory
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_write_pin_ledger_rejects_symlinked_sidecar_directory
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_sidecar_loader_rejects_symlinked_file
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_sidecar_loader_does_not_follow_symlink_inserted_before_open
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_cache_reuse_survives_symlinked_sidecar_without_writing_outside
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_atomic_write_json_sets_permissions_on_descriptor_before_publish
+  notes: >-
+    Issue #324: sidecar の symlink を読み書きの入口で拒否する。
+    open 直前の差し替えも O_NOFOLLOW で追跡せず、参照先へ書き込まない。
+    検証済みキャッシュの再利用は継続する。
+
 - ev_id: EV-33
   phase: 1
   priority: must
@@ -285,11 +314,15 @@
     packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_protects_dangling_image_with_active_pin_lease
     packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_removes_dangling_image_after_pin_lease_expires
     packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_re_reads_pin_ledger_immediately_before_each_dangling_removal
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_nonstring_pin_expiry_remains_protected_after_purge
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_purge_expired_pin_leases_treats_malformed_expiry_as_still_protected
   covered_by:
     - packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_removes_dangling_owner_labelled_image
     - packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_protects_dangling_image_with_active_pin_lease
     - packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_removes_dangling_image_after_pin_lease_expires
     - packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_re_reads_pin_ledger_immediately_before_each_dangling_removal
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_nonstring_pin_expiry_remains_protected_after_purge
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_purge_expired_pin_leases_treats_malformed_expiry_as_still_protected
   notes: >-
     an owner-labelled dangling (`<none>:<none>`) image left behind by a
     same-tag rebuild (Issue #231 scenario 3) is removed independent of the
@@ -298,6 +331,7 @@
     and the ledger is re-read fresh immediately before each individual
     removal rather than trusted from a single snapshot at the top of the
     cleanup round.
+    Issue #324: 数値など文字列でない期限も保護を続け、purge の書き戻しでも保持する。
 
 - ev_id: EV-34
   phase: 1
@@ -320,15 +354,22 @@
   command: >-
     AI_ORCHESTRA_DIR="$PWD" python3 -m pytest -q
     packages/docker-runtime/tests/test_docker_runtime_image.py::test_build_failure_triggers_best_effort_pending_tag_cleanup
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_ensure_succeeds_when_pending_clear_write_fails_after_manifest_registration
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_clear_pending_entry_does_not_hide_unexpected_write_error
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_ensure_still_fails_when_manifest_registration_fails
   covered_by:
     - packages/docker-runtime/tests/test_docker_runtime_image.py::test_build_failure_triggers_best_effort_pending_tag_cleanup
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_ensure_succeeds_when_pending_clear_write_fails_after_manifest_registration
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_clear_pending_entry_does_not_hide_unexpected_write_error
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_ensure_still_fails_when_manifest_registration_fails
   notes: >-
     a build failure reclaims the pending-journal entry and tag best-effort
     before re-raising the original build error unchanged. The try/except
     this reclaim runs under covers only `_build_image` through `_tag_latest`
     (before the manifest write); a failure after the manifest write is not
     explicitly cleaned up here but self-heals via the next call's EV-32
-    opportunistic reclaim of the still-unresolved pending entry.
+    opportunistic processing of the retained pending entry.
+    Issue #324: 登録後の journal 消し込みの DockerImageError は warning に留めて ensure を成功させる。manifest 保存失敗と予期しない例外は伝播する。
 
 - ev_id: EV-36
   phase: 1
@@ -338,9 +379,13 @@
     AI_ORCHESTRA_DIR="$PWD" python3 -m pytest -q
     packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_is_suppressed_within_ttl_when_nothing_pending
     packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_issues_no_docker_commands_when_pending_entry_is_live_within_ttl
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_runs_on_cache_hit_when_last_cleanup_is_in_future
+    packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_is_not_due_when_last_cleanup_equals_now
   covered_by:
     - packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_is_suppressed_within_ttl_when_nothing_pending
     - packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_issues_no_docker_commands_when_pending_entry_is_live_within_ttl
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_runs_on_cache_hit_when_last_cleanup_is_in_future
+    - packages/docker-runtime/tests/test_docker_runtime_image.py::test_cleanup_is_not_due_when_last_cleanup_equals_now
   notes: >-
     cleanup's docker image ls/buildx du sweep is throttled to once per
     CLEANUP_TTL_SECONDS whenever there are no genuine *stale* candidates
@@ -348,6 +393,7 @@
     label-scoped pending journal -- this holds whether the journal is empty
     or only holds live (possibly in-flight) entries. A non-empty journal
     with at least one stale candidate always runs regardless of TTL.
+    Issue #324: 未来の last_cleanup_at では即座に掃除する。同時刻の TTL 抑制は維持する。
 
 - ev_id: EV-37
   phase: 1

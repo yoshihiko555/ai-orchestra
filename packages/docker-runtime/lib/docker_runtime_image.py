@@ -508,7 +508,7 @@ def exclusive_file_lock(path: Path) -> Iterator[None]:
     try:
         fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, FILE_MODE)
         try:
-            os.chmod(path, FILE_MODE)
+            os.fchmod(fd, FILE_MODE)
             stream = os.fdopen(fd, "a+", encoding="utf-8")
         except OSError:
             os.close(fd)
@@ -735,9 +735,8 @@ def _atomic_write_json(path: Path, payload: object, *, error_message: str) -> No
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
-        os.chmod(temp_path, FILE_MODE)
+            os.fchmod(stream.fileno(), FILE_MODE)
         os.replace(temp_path, path)
-        os.chmod(path, FILE_MODE)
     except OSError as exc:
         temp_path.unlink(missing_ok=True)
         raise DockerImageError(error_message) from exc
@@ -749,6 +748,16 @@ def _sidecar_dir(manifest_path: Path) -> Path:
     this is a dedicated subdirectory rather than a sibling file sharing
     `manifest_path`'s stem."""
     return manifest_path.parent / f"{manifest_path.name}{_SIDECAR_DIR_SUFFIX}"
+
+
+def _reject_symlinked_sidecar_path(path: Path) -> None:
+    _reject_symlinked_ancestors(path.parent.parent, Path(path.parent.name) / path.name)
+
+
+def _read_sidecar_text(path: Path) -> str:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, encoding="utf-8") as stream:
+        return stream.read()
 
 
 def _pending_journal_path(manifest_path: Path) -> Path:
@@ -784,9 +793,10 @@ def _load_pending_journal(path: Path) -> dict[str, Any]:
     original bytes for manual recovery while still letting this call (and
     the write that follows it) proceed with an empty in-memory journal.
     """
+    _reject_symlinked_sidecar_path(path)
     empty: dict[str, Any] = {"entries": {}, "last_cleanup_at": None}
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = _read_sidecar_text(path)
     except (OSError, ValueError):
         return empty
     try:
@@ -813,6 +823,7 @@ def _load_pending_journal(path: Path) -> dict[str, Any]:
 
 
 def _write_pending_journal(path: Path, journal: Mapping[str, Any]) -> None:
+    _reject_symlinked_sidecar_path(path)
     _atomic_write_json(
         path, journal, error_message=f"could not write Docker image pending-build journal: {path}"
     )
@@ -882,11 +893,17 @@ def _clear_pending_entry(policy: ImageCachePolicy, tag: str) -> None:
     Callers must already hold `policy.lock_path` (e.g. immediately after
     `_write_manifest`, inside the same locked block) so the manifest write
     and the journal consumption stay consistent with concurrent cleanup.
+
+    登録済み image を使える状態で journal の失敗だけにより ensure を止めない。
+    残ったエントリは次回の cleanup が resolved として回収する。
     """
     path = _pending_journal_path(policy.manifest_path)
-    journal = _load_pending_journal(path)
-    if journal["entries"].pop(tag, None) is not None:
-        _write_pending_journal(path, journal)
+    try:
+        journal = _load_pending_journal(path)
+        if journal["entries"].pop(tag, None) is not None:
+            _write_pending_journal(path, journal)
+    except DockerImageError as exc:
+        _LOGGER.warning("could not clear pending-build journal entry for %s: %s", tag, exc)
 
 
 def _best_effort_remove_pending_tag(
@@ -1031,9 +1048,10 @@ def _load_pin_ledger(path: Path) -> dict[str, Any]:
     this function exists to provide, exactly the failure mode it is meant
     to close.
     """
+    _reject_symlinked_sidecar_path(path)
     empty: dict[str, Any] = {"leases": {}}
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(_read_sidecar_text(path))
     except FileNotFoundError:
         return empty
     except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -1044,14 +1062,13 @@ def _load_pin_ledger(path: Path) -> dict[str, Any]:
     if not isinstance(leases, dict):
         raise DockerImageError(f"invalid Docker image pin ledger: {path}")
     cleaned = {
-        image_id: expires_at
-        for image_id, expires_at in leases.items()
-        if isinstance(image_id, str) and isinstance(expires_at, str)
+        image_id: expires_at for image_id, expires_at in leases.items() if isinstance(image_id, str)
     }
     return {"leases": cleaned}
 
 
 def _write_pin_ledger(path: Path, ledger: Mapping[str, Any]) -> None:
+    _reject_symlinked_sidecar_path(path)
     _atomic_write_json(
         path, ledger, error_message=f"could not write Docker image pin ledger: {path}"
     )
@@ -1133,11 +1150,12 @@ def _purge_expired_pin_leases(path: Path, now: datetime) -> set[str]:
     deleting a possibly-real image, not toward silently discarding
     protection for one just because its expiry can't be confirmed. Only a
     lease with a parseable, definitively-past `expires_at` is ever purged.
+    文字列でない期限も不明な値として保持し、保護を続ける。
     """
     ledger = _load_pin_ledger(path)
-    active: dict[str, str] = {}
+    active: dict[str, object] = {}
     for image_id, expires_at in ledger["leases"].items():
-        if not _is_timezone_aware_iso_timestamp(expires_at):
+        if not isinstance(expires_at, str) or not _is_timezone_aware_iso_timestamp(expires_at):
             _LOGGER.warning(
                 "Docker image pin lease for %s has a malformed expiry (%r); treating as still active",
                 image_id,
@@ -1734,6 +1752,8 @@ def _cleanup_due(last_cleanup_at: object, now: datetime) -> bool:
     ):
         return True
     elapsed = now - datetime.fromisoformat(last_cleanup_at)
+    if elapsed.total_seconds() < 0:
+        return True
     return elapsed.total_seconds() >= CLEANUP_TTL_SECONDS
 
 
@@ -1897,12 +1917,8 @@ def _family_build_in_progress(policy: ImageCachePolicy, family: str) -> bool:
     except (DockerImageError, OSError):
         return True
     try:
-        # Match `exclusive_file_lock`'s explicit chmod (PR #320 review,
-        # fourth round, code-reviewer Low): `os.open`'s mode argument is
-        # only applied on *creation* (and is still subject to umask even
-        # then), so an existing lock file created with different
-        # permissions would otherwise keep them.
-        os.chmod(lock_path, FILE_MODE)
+        # open の mode は既存ファイルへ適用されないため、開いた fd に設定する。
+        os.fchmod(fd, FILE_MODE)
     except OSError:
         os.close(fd)
         return True
@@ -1944,9 +1960,8 @@ def _hold_family_lock_if_free(policy: ImageCachePolicy, family: str) -> Iterator
         yield False
         return
     try:
-        # Match `exclusive_file_lock`'s explicit chmod (PR #320 review,
-        # fourth round, code-reviewer Low) -- see `_family_build_in_progress`.
-        os.chmod(lock_path, FILE_MODE)
+        # 既存ファイルの権限も _family_build_in_progress と同じく設定する。
+        os.fchmod(fd, FILE_MODE)
     except OSError:
         os.close(fd)
         yield False
