@@ -78,6 +78,19 @@ def test_no_signal_sessions(case: dict) -> None:
     assert eval_distill.detect_case_signals(case) == []
 
 
+def test_redirected_grep_exit_one_does_not_trigger_distillation() -> None:
+    assert _signals([["bash", "grep foo file 2>&1", {"error": "Exit code 1\n"}]]) == []
+
+
+def test_build_failure_with_commented_search_triggers_distillation() -> None:
+    found = _signals(
+        [["bash", "make build # investigate; grep error build.log", {"error": "Exit code 1\n"}]]
+    )
+
+    assert [signal.kind for signal in found] == ["machine"]
+    assert found[0].detail == "make build (unresolved, 1)"
+
+
 # EV-43: テスト・lint の失敗は 3 回で反復、それ以外は 2 回で反復。未解決はそれだけで合図。
 def test_repeat_thresholds_and_unresolved() -> None:
     fail = {"error": "Exit code 1\n1 failed"}
