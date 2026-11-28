@@ -1,0 +1,634 @@
+"""実装の振り分けフックの受け入れ条件（EV-45〜EV-51）。"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
+from pathlib import Path
+from time import perf_counter
+from types import ModuleType
+from typing import Any
+
+import pytest
+import yaml
+
+from tests.module_loader import REPO_ROOT, load_module
+
+HOOK = REPO_ROOT / "packages/agent-routing/hooks/impl-routing-guard.py"
+SESSION_ID = "impl-routing-test"
+STATE_FILE = Path(".claude/state/impl-routing") / (
+    hashlib.sha256(SESSION_ID.encode()).hexdigest() + ".json"
+)
+AUDIT_LOG = Path(f".claude/logs/audit/sessions/{SESSION_ID}.jsonl")
+
+
+@pytest.fixture(autouse=True)
+def _hook_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_ORCHESTRA_DIR", str(REPO_ROOT))
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    monkeypatch.delenv("ORCHEX_IMPL_ROUTING", raising=False)
+
+
+@pytest.fixture
+def guard(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    monkeypatch.syspath_prepend(str(HOOK.parent))
+    return load_module("impl_routing_guard", str(HOOK.relative_to(REPO_ROOT)))
+
+
+def _invoke(project: Path, stdin: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=stdin,
+        cwd=project,
+        capture_output=True,
+        check=True,
+        text=True,
+        timeout=10,
+    )
+
+
+def _run(
+    project: Path, event: str = "PreToolUse", *, warned_fields: tuple[str, ...] = (), **payload: Any
+) -> dict:
+    result = _invoke(
+        project,
+        json.dumps(
+            {"hook_event_name": event, "cwd": str(project), "session_id": SESSION_ID} | payload
+        ),
+    )
+    assert sorted(result.stderr.splitlines()) == sorted(
+        f"impl-routing-guard: implementation_routing.{field} に不正な値があったため、"
+        "その値を無視しました"
+        for field in warned_fields
+    )
+    return json.loads(result.stdout) if result.stdout else {}
+
+
+def _lines(count: int) -> str:
+    return "".join(f"value += {number}\n" for number in range(count))
+
+
+def _edit(project: Path, lines: int, filename: str = "src/app.py", **payload: Any) -> dict:
+    return _run(
+        project,
+        tool_name="Edit",
+        tool_input={"file_path": filename, "old_string": "", "new_string": _lines(lines)},
+        **payload,
+    )
+
+
+def _denial(output: dict) -> str:
+    assert set(output) == {"hookSpecificOutput"}
+    decision = output["hookSpecificOutput"]
+    assert set(decision) == {"hookEventName", "permissionDecision", "permissionDecisionReason"}
+    assert decision["hookEventName"] == "PreToolUse"
+    assert decision["permissionDecision"] == "deny"
+    return decision["permissionDecisionReason"]
+
+
+def _configure(project: Path, base: dict, local: dict | None = None) -> None:
+    config_dir = project / ".claude/config/agent-routing"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    (config_dir / "cli-tools.yaml").write_text(yaml.safe_dump(base), encoding="utf-8")
+    if local is not None:
+        (config_dir / "cli-tools.local.yaml").write_text(yaml.safe_dump(local), encoding="utf-8")
+
+
+def _enable_audit(project: Path, *, enabled: bool = True) -> None:
+    config = project / ".claude/config/audit/audit-flags.json"
+    config.parent.mkdir(parents=True)
+    config.write_text(json.dumps({"features": {"route_audit": {"enabled": enabled}}}))
+
+
+def _audit_events(project: Path) -> list[dict]:
+    log = project / AUDIT_LOG
+    return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def test_large_edit_denial_names_file_agent_and_budget(tmp_path: Path) -> None:
+    reason = _denial(_edit(tmp_path, 11))
+    assert reason.startswith("[Implementation Routing]")
+    assert "src/app.py" in reason
+    assert 'Agent(subagent_type="backend-python-dev", prompt="...")' in reason
+    assert "合計が 11 行" in reason
+    assert "上限の 10 行" in reason
+    assert "残り行数は 10 行" in reason
+    assert "Bash" in reason
+    assert "担当は implementation_routing の拡張子の表で決まりました。" in reason
+    assert "委譲の prompt には、対象ファイル・変更の内容・受け入れ条件を書いてください。" in reason
+    assert "value +=" not in reason
+
+
+@pytest.mark.parametrize("notice", ["<task-notification>", '<agent-message from="agent">'])
+def test_cumulative_budget_resets_only_on_human_input(tmp_path: Path, notice: str) -> None:
+    assert _edit(tmp_path, 6) == {}
+    assert _edit(tmp_path, 4) == {}
+    assert "残り行数は 0 行" in _denial(_edit(tmp_path, 1))
+    assert _run(tmp_path, "UserPromptSubmit", prompt=f"\n {notice}完了") == {}
+    assert "合計が 11 行" in _denial(_edit(tmp_path, 1))
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 10}
+    assert _run(tmp_path, "UserPromptSubmit", prompt="続けて") == {}
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 0}
+    assert _edit(tmp_path, 10) == {}
+
+
+def test_parallel_edits_share_budget(tmp_path: Path) -> None:
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        edits = [executor.submit(_edit, tmp_path, 6) for _ in range(2)]
+    outcomes = [edit.result() for edit in edits]
+    assert outcomes.count({}) == 1
+    assert "残り行数は 4 行" in _denial(next(output for output in outcomes if output))
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 6}
+
+
+def test_subagent_edit_and_prompt_leave_main_budget_and_audit_alone(tmp_path: Path) -> None:
+    _enable_audit(tmp_path)
+    assert _edit(tmp_path, 10) == {}
+    assert _edit(tmp_path, 20, agent_id="subagent") == {}
+    assert _run(tmp_path, "UserPromptSubmit", prompt="続けて", agent_id="subagent") == {}
+    assert len(_audit_events(tmp_path)) == 1
+    assert _denial(_edit(tmp_path, 1))
+
+
+def test_out_of_scope_paths_leave_state_and_audit_absent(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    _enable_audit(project)
+    (project / "link.py").symlink_to(tmp_path / "outside.py")
+    (project / "loop.py").symlink_to("loop.py")
+    for path in ("notes.md", "config.yaml", ".claude/a.py", "../outside.py", "link.py", "loop.py"):
+        assert _edit(project, 20, path) == {}
+    assert not (project / STATE_FILE).exists()
+    assert _audit_events(project) == []
+
+
+def test_environment_project_takes_precedence_over_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    child = tmp_path / "child"
+    child.mkdir()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    assert "src/app.py" in _denial(_edit(child, 11, str(tmp_path / "src/app.py")))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [("a\nb\nc", "a\nx\ny\nz", 3), ("a\nb\nc", "a\nx", 2), ("a\nb", "a\nb\n", 0)],
+)
+def test_changed_lines_counts_larger_side(
+    guard: ModuleType, old: str, new: str, expected: int
+) -> None:
+    assert guard.changed_lines(old, new) == expected
+
+
+def test_changed_lines_bounds_large_diff_after_trimming_shared_prefix(
+    guard: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(guard, "SequenceMatcher", _raise_unexpected_error)
+    prefix = "共通\n" * 20_000
+    old = prefix + "".join(f"old {number}\n" for number in range(20_000))
+    new = prefix + "".join(f"new {number}\n" for number in range(20_000))
+
+    start = perf_counter()
+    assert guard.changed_lines(old, new) == 20_000
+    assert perf_counter() - start < 1.0
+
+
+def test_changed_lines_counts_small_diff_between_large_shared_ends(guard: ModuleType) -> None:
+    prefix = "先頭\n" * 20_000
+    suffix = "末尾\n" * 20_000
+    assert guard.changed_lines(prefix + "旧\n" + suffix, prefix + "新\n" + suffix) == 1
+
+
+def test_write_counts_new_file_and_diffs_existing_file(tmp_path: Path) -> None:
+    path = tmp_path / "app.py"
+    tool_input = {"file_path": str(path), "content": _lines(20)}
+    assert _denial(_run(tmp_path, tool_name="Write", tool_input=tool_input))
+
+    path.write_text(_lines(19) + "changed = 1\n")
+    assert _run(tmp_path, tool_name="Write", tool_input=tool_input) == {}
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 1}
+
+
+@pytest.mark.parametrize("source_kind", ["invalid_utf8", "too_large", "fifo", "directory"])
+def test_unreadable_write_counts_all_new_lines(tmp_path: Path, source_kind: str) -> None:
+    path = tmp_path / "app.py"
+    if source_kind == "invalid_utf8":
+        path.write_bytes(b"\xff")
+    elif source_kind == "too_large":
+        path.write_text(_lines(11) + " " * 1_000_001)
+    elif source_kind == "fifo":
+        os.mkfifo(path)
+    else:
+        path.mkdir()
+    result = _run(
+        tmp_path, tool_name="Write", tool_input={"file_path": "app.py", "content": _lines(11)}
+    )
+    assert "合計が 11 行" in _denial(result)
+
+
+def test_multi_edit_sums_edits_and_multiplies_replace_all(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("original\n" * 6 + "keep\n")
+    all_edits = [
+        {"old_string": "original", "new_string": "updated", "replace_all": True},
+        {"old_string": "keep", "new_string": _lines(5)},
+    ]
+    result = _run(
+        tmp_path, tool_name="MultiEdit", tool_input={"file_path": "app.py", "edits": all_edits}
+    )
+    assert "合計が 11 行" in _denial(result)
+
+
+def test_replace_all_counts_nonoverlapping_occurrences_or_one_if_unreadable(tmp_path: Path) -> None:
+    tool_input = {
+        "file_path": "app.py",
+        "old_string": "aa",
+        "new_string": _lines(6),
+        "replace_all": True,
+    }
+    assert _run(tmp_path, tool_name="Edit", tool_input=tool_input) == {}
+    (tmp_path / "app.py").write_text("aaa")
+    assert _run(tmp_path, tool_name="Edit", tool_input=tool_input, session_id=None) == {}
+    (tmp_path / "app.py").write_text("aaaa")
+    assert "合計が 12 行" in _denial(
+        _run(tmp_path, tool_name="Edit", tool_input=tool_input, session_id=None)
+    )
+
+
+def test_multi_edit_counts_replace_all_occurrences_once_per_old_string(
+    tmp_path: Path, guard: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    counted: list[str] = []
+
+    class CountedSource(str):
+        def count(self, substring: str, start: int = 0, end: int | None = None) -> int:
+            counted.append(substring)
+            return super().count(substring, start, end)
+
+    source = CountedSource("original\n" * 3 + "keep\n")
+    monkeypatch.setattr(guard, "_read_previous_source", lambda *_: source)
+    edits = [
+        {"old_string": old, "new_string": "updated", "replace_all": True}
+        for old in ("original", "original", "keep", "absent", "absent")
+    ]
+    assert guard._count_edit_lines("MultiEdit", {"edits": edits}, tmp_path, Path("app.py")) == 7
+    assert counted == ["original", "keep", "absent"]
+
+
+def test_replace_all_counts_empty_old_string_as_one_occurrence(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("original\n" * 6)
+    assert (
+        _run(
+            tmp_path,
+            tool_name="Edit",
+            tool_input={
+                "file_path": "app.py",
+                "old_string": "",
+                "new_string": _lines(2),
+                "replace_all": True,
+            },
+        )
+        == {}
+    )
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 2}
+
+
+def test_notebook_edit_counts_new_cell_lines_and_delete_is_free(tmp_path: Path) -> None:
+    tool_input = {"notebook_path": "analysis.ipynb", "new_source": _lines(11)}
+    assert _denial(_run(tmp_path, tool_name="NotebookEdit", tool_input=tool_input))
+    assert (
+        _run(tmp_path, tool_name="NotebookEdit", tool_input=tool_input | {"edit_mode": "delete"})
+        == {}
+    )
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 0}
+
+
+def test_missing_session_id_uses_only_call_line_count(tmp_path: Path) -> None:
+    assert _edit(tmp_path, 10) == {}
+    assert _edit(tmp_path, 10, session_id=None) == {}
+    assert _denial(_edit(tmp_path, 11, session_id=None))
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 10}
+
+
+@pytest.mark.parametrize("obstacle", ["file", "symlink", "corrupt_count"])
+def test_unavailable_state_uses_only_call_line_count(tmp_path: Path, obstacle: str) -> None:
+    path = tmp_path / STATE_FILE
+    path.parent.parent.mkdir(parents=True)
+    if obstacle == "file":
+        path.parent.touch()
+    elif obstacle == "symlink":
+        (tmp_path / "other").mkdir()
+        path.parent.symlink_to(tmp_path / "other", target_is_directory=True)
+    else:
+        path.parent.mkdir()
+        path.write_text('{"cumulative": true}')
+    assert _edit(tmp_path, 6) == {}
+    assert _edit(tmp_path, 6) == {}
+    assert "合計が 11 行" in _denial(_edit(tmp_path, 11))
+    if obstacle == "symlink":
+        assert list((tmp_path / "other").iterdir()) == []
+
+
+def test_failed_state_write_discards_preexisting_count(
+    tmp_path: Path, guard: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _edit(tmp_path, 4) == {}
+
+    def fail_to_write(*_args: object) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(guard, "_write_cumulative", fail_to_write)
+    assert guard._accumulate_if_allowed(tmp_path, STATE_FILE.name, 3, 10) == 0
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 4}
+
+
+@pytest.mark.parametrize("disabled", [False, 0, "false", " OFF ", "No", "0", "Disabled"])
+def test_disabling_in_local_settings_skips_edits(tmp_path: Path, disabled: object) -> None:
+    _configure(tmp_path, {}, {"implementation_routing": {"enabled": disabled}})
+    assert _edit(tmp_path, 20) == {}
+    assert not (tmp_path / STATE_FILE).exists()
+
+
+@pytest.mark.parametrize("disabled", ["OfF", "0", "false", " No ", " DISABLED "])
+def test_disabling_in_environment_skips_edits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, disabled: str
+) -> None:
+    monkeypatch.setenv("ORCHEX_IMPL_ROUTING", disabled)
+    assert _edit(tmp_path, 20) == {}
+    assert not (tmp_path / STATE_FILE).exists()
+
+
+@pytest.mark.parametrize("invalid", ["1", -1, True, 1.5])
+def test_invalid_limit_uses_default(tmp_path: Path, invalid: object) -> None:
+    _configure(tmp_path, {"implementation_routing": {"max_direct_lines": invalid}})
+    assert _edit(tmp_path, 10, warned_fields=("max_direct_lines",)) == {}
+    assert "上限の 10 行" in _denial(_edit(tmp_path, 1, warned_fields=("max_direct_lines",)))
+
+
+@pytest.mark.parametrize("invalid", [None, 1, 0.0, "invalid-value", []])
+def test_invalid_enabled_warns_and_keeps_guard_active(tmp_path: Path, invalid: object) -> None:
+    _configure(tmp_path, {"implementation_routing": {"enabled": invalid}})
+    assert _denial(_edit(tmp_path, 11, warned_fields=("enabled",)))
+
+
+@pytest.mark.parametrize("invalid", [[], "invalid-value"])
+def test_non_mapping_implementation_routing_uses_defaults(tmp_path: Path, invalid: object) -> None:
+    _configure(tmp_path, {"implementation_routing": invalid})
+    reason = _denial(_edit(tmp_path, 11))
+    assert 'subagent_type="backend-python-dev"' in reason
+    assert "上限の 10 行" in reason
+
+
+def test_old_config_works_with_default_mapping_even_with_local_yaml(tmp_path: Path) -> None:
+    _configure(tmp_path, {"codex": {"enabled": True}}, {"codex": {"enabled": False}})
+    assert 'subagent_type="backend-python-dev"' in _denial(_edit(tmp_path, 11))
+
+
+def test_local_limit_keeps_base_extensions(tmp_path: Path) -> None:
+    _configure(
+        tmp_path,
+        {"implementation_routing": {"extensions": {".py": "custom"}}},
+        {"implementation_routing": {"max_direct_lines": 0}},
+    )
+    reason = _denial(_edit(tmp_path, 1))
+    assert 'subagent_type="custom"' in reason
+    assert "上限の 0 行" in reason
+
+
+def test_local_paths_override_base_paths(tmp_path: Path) -> None:
+    _configure(
+        tmp_path,
+        {"implementation_routing": {"paths": [{"pattern": "*.py", "agent": "base"}]}},
+        {"implementation_routing": {"paths": [{"pattern": "src/**", "agent": "local"}]}},
+    )
+    reason = _denial(_edit(tmp_path, 11))
+    assert 'subagent_type="local"' in reason
+    assert "担当は implementation_routing の paths で決まりました。" in reason
+
+
+def test_mixed_paths_and_extensions_keep_valid_entries_and_warn_once_per_field(
+    tmp_path: Path,
+) -> None:
+    _configure(
+        tmp_path,
+        {
+            "implementation_routing": {
+                "paths": [
+                    "invalid-path",
+                    {"pattern": "src/**", "agent": "path-agent"},
+                    {"pattern": "", "agent": "invalid-agent"},
+                ],
+                "extensions": {".PY": "extension-agent", "invalid-ext": "other", ".go": ""},
+            },
+        },
+    )
+    warned_fields = ("paths", "extensions")
+    assert 'subagent_type="path-agent"' in _denial(_edit(tmp_path, 11, warned_fields=warned_fields))
+    assert 'subagent_type="extension-agent"' in _denial(
+        _edit(tmp_path, 11, "app.py", warned_fields=warned_fields)
+    )
+
+
+@pytest.mark.parametrize(
+    ("patterns", "filename"),
+    [
+        (["custom*.py", None, ""], "custom.py"),
+        ([None, ""], "test_app.py"),
+        ("custom*.py", "test_app.py"),
+    ],
+)
+def test_invalid_test_patterns_warn_and_preserve_test_routing(
+    tmp_path: Path, patterns: object, filename: str
+) -> None:
+    _configure(tmp_path, {"implementation_routing": {"test_patterns": patterns}})
+    reason = _denial(_edit(tmp_path, 11, filename, warned_fields=("test_patterns",)))
+    assert 'subagent_type="tester"' in reason
+    assert "担当は implementation_routing のテストのパターンで決まりました。" in reason
+
+
+@pytest.mark.parametrize(
+    ("extensions", "filename"),
+    [([".CuStOm", "invalid-ext", None], "app.CUSTOM"), ([None, ""], "app.py"), (".go", "app.py")],
+)
+def test_invalid_code_extensions_warn_and_preserve_code_detection(
+    tmp_path: Path, extensions: object, filename: str
+) -> None:
+    _configure(tmp_path, {"implementation_routing": {"code_extensions": extensions}})
+    assert _denial(_edit(tmp_path, 11, filename, warned_fields=("code_extensions",)))
+
+
+def test_empty_lists_override_default_test_patterns_and_code_extensions(tmp_path: Path) -> None:
+    _configure(tmp_path, {"implementation_routing": {"test_patterns": []}})
+    assert 'subagent_type="backend-python-dev"' in _denial(_edit(tmp_path, 11, "test_app.py"))
+    _configure(tmp_path, {"implementation_routing": {"code_extensions": []}})
+    assert _edit(tmp_path, 11) == {}
+
+
+def test_agent_resolution_prefers_first_path_match_then_tests(guard: ModuleType) -> None:
+    settings = {
+        "paths": [
+            {"pattern": "server/*.py", "agent": "server-specialist"},
+            {"pattern": "test_*.py", "agent": "python-specialist"},
+        ]
+    }
+    resolve = guard.resolve_impl_agent
+    assert resolve("server/pkg/test_app.py", settings, None) == "server-specialist"
+    assert resolve("src/test_app.py", settings, None) == "python-specialist"
+    for path in ("app_test.go", "app.test.tsx", "src/tests/helper.go", "__tests__/helper.jsx"):
+        assert resolve(path, settings, None) == "tester"
+    assert resolve("app.PY", settings, None) == "backend-python-dev"
+    assert resolve("app.tsx", settings, None) == "frontend-dev"
+    assert resolve("app.rs", settings, None) == "general-purpose"
+    assert resolve("app.pyi", settings, None) == "general-purpose"
+    assert resolve("server/pkg/test_app.py", settings, {"tester"}) == "general-purpose"
+
+
+def test_invalid_agent_config_fields_fall_back_independently(guard: ModuleType) -> None:
+    settings = {
+        "paths": [{"pattern": "*.go"}],
+        "test_patterns": "*.py",
+        "extensions": [".go"],
+        "test_agent": "custom-tester",
+    }
+    assert guard.resolve_impl_agent("app.go", settings, None) == "backend-go-dev"
+    assert guard.resolve_impl_agent("app_test.go", settings, None) == "custom-tester"
+
+
+def test_installed_agent_requires_a_file_if_agents_directory_exists(tmp_path: Path) -> None:
+    agents = tmp_path / ".claude/agents"
+    agents.mkdir(parents=True)
+    agent_file = agents / "backend-python-dev.md"
+    agent_file.mkdir()
+    assert 'subagent_type="general-purpose"' in _denial(_edit(tmp_path, 11))
+    agent_file.rmdir()
+    agent_file.touch()
+    assert 'subagent_type="backend-python-dev"' in _denial(_edit(tmp_path, 11))
+
+
+def test_missing_agent_uses_installed_default_or_general_purpose(tmp_path: Path) -> None:
+    _configure(tmp_path, {"implementation_routing": {"default_agent": "custom-default"}})
+    agents = tmp_path / ".claude/agents"
+    agents.mkdir()
+    default = agents / "custom-default.md"
+    default.touch()
+
+    reason = _denial(_edit(tmp_path, 11))
+    assert 'subagent_type="custom-default"' in reason
+    assert "表の担当が導入されていないため、既定の担当にしました。" in reason
+    assert "担当は implementation_routing の既定の担当で決まりました。" in _denial(
+        _edit(tmp_path, 11, "app.rs")
+    )
+
+    default.unlink()
+    for path in ("app.py", "app.rs"):
+        reason = _denial(_edit(tmp_path, 11, path))
+        assert 'subagent_type="general-purpose"' in reason
+        assert "表の担当が導入されていないため、既定の担当にしました。" in reason
+
+
+def test_audit_records_allow_deny_and_bash_without_payload_content(tmp_path: Path) -> None:
+    _enable_audit(tmp_path)
+    assert _edit(tmp_path, 6) == {}
+    assert _denial(_edit(tmp_path, 5))
+    assert (
+        _run(tmp_path, tool_name="Bash", tool_input={"command": "cat > app.py <<'EOF'\nbody\nEOF"})
+        == {}
+    )
+    assert _run(tmp_path, tool_name="Bash", tool_input={"command": "pytest -q"}) == {}
+
+    events = _audit_events(tmp_path)
+    assert [event["type"] for event in events] == ["impl_routing"] * 3
+    common = {"agent": "backend-python-dev", "source": "extensions", "limit": 10, "ext": ".py"}
+    assert [event["data"] for event in events] == [
+        common
+        | {"decision": "allow", "tool": "Edit", "lines": 6, "cumulative": 0, "path": "src/app.py"},
+        common
+        | {"decision": "deny", "tool": "Edit", "lines": 5, "cumulative": 6, "path": "src/app.py"},
+        common
+        | {"decision": "bash_write", "tool": "Bash", "lines": 0, "cumulative": 6, "path": "app.py"},
+    ]
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {"cumulative": 6}
+
+
+@pytest.mark.parametrize(
+    ("command", "target"),
+    [
+        ("printf x >>app.py", "app.py"),
+        ("printf x > notes.md > app.py", "app.py"),
+        ("printf x | tee -a 'my app.py'", "my app.py"),
+        ("sed -i '' -e 's/a/b/' app.py", "app.py"),
+        ("sed -i.bak 's/a/b/' app.py", "app.py"),
+    ],
+)
+def test_bash_heuristics_log_target_only(tmp_path: Path, command: str, target: str) -> None:
+    _enable_audit(tmp_path)
+    assert _run(tmp_path, tool_name="Bash", tool_input={"command": command}) == {}
+    [event] = _audit_events(tmp_path)
+    assert event["data"]["decision"] == "bash_write"
+    assert event["data"]["path"] == target
+    assert not (tmp_path / STATE_FILE).exists()
+
+
+def test_disabling_route_audit_leaves_guard_active(tmp_path: Path) -> None:
+    _enable_audit(tmp_path, enabled=False)
+    assert _denial(_edit(tmp_path, 11))
+    assert _audit_events(tmp_path) == []
+
+
+@pytest.mark.parametrize("stdin", ["{", "null", "[]", '"str"'])
+def test_malformed_stdin_allows_silently(tmp_path: Path, stdin: str) -> None:
+    result = _invoke(tmp_path, stdin)
+    assert result.stdout == result.stderr == ""
+
+
+def _invoke_main(
+    project: Path, guard: ModuleType, monkeypatch: pytest.MonkeyPatch, **payload: Any
+) -> None:
+    stdin = StringIO(json.dumps({"hook_event_name": "PreToolUse", "cwd": str(project)} | payload))
+    monkeypatch.setattr(sys, "stdin", stdin)
+    assert guard.main() is None
+
+
+def _raise_unexpected_error(*_args: object) -> None:
+    raise RuntimeError("unexpected error details")
+
+
+@pytest.mark.parametrize("failing_function", ["load_cli_tools_config", "_count_edit_lines"])
+def test_unexpected_error_allows_and_reports_only_exception_type(
+    tmp_path: Path,
+    guard: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failing_function: str,
+) -> None:
+    _configure(tmp_path, {"implementation_routing": {"enabled": "invalid-value"}})
+    monkeypatch.setattr(guard, failing_function, _raise_unexpected_error)
+    _invoke_main(tmp_path, guard, monkeypatch, tool_name="Edit", tool_input={"file_path": "app.py"})
+    assert capsys.readouterr() == ("", "impl-routing-guard: RuntimeError\n")
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("Read", {"file_path": "app.py"}),
+        ("Bash", {"command": "pytest -q"}),
+        ("Edit", []),
+        ("Edit", {"file_path": "../outside.py"}),
+        ("NotebookEdit", {"notebook_path": ".claude/notes.ipynb"}),
+    ],
+)
+def test_irrelevant_tool_calls_skip_config_loading(
+    tmp_path: Path,
+    guard: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tool: str,
+    tool_input: object,
+) -> None:
+    monkeypatch.setattr(guard, "load_cli_tools_config", _raise_unexpected_error)
+    _invoke_main(tmp_path, guard, monkeypatch, tool_name=tool, tool_input=tool_input)
+    assert capsys.readouterr() == ("", "")

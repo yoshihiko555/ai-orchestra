@@ -71,6 +71,7 @@ v1 の metrics の one-shot migration（ADR-20260728-046 決定3）は、v2 で�
 | `prompt` | `audit-prompt.py` | expected route と入力抜粋の記録 |
 | `route_decision` | `audit-route.py` | expected / actual route の照合 |
 | `routing_suggestion` | `packages/agent-routing/hooks/agent-router.py` | エージェント提案の判定（engine・status・Jev の確率・キーワード判定の結果。入力の本文は含まない） |
+| `impl_routing` | `packages/agent-routing/hooks/impl-routing-guard.py` | コード編集の許可・拒否、または Bash での書き込み推定（`decision`・`tool`・`agent`・`source`（担当の決まり方）・`lines`・判定前の `cumulative`・`limit`・`ext`・相対 `path`。本文とコマンドは記録対象外） |
 | `quality_gate` | `packages/quality-gates/hooks/post-test-analysis.py` | テストコマンド実行結果の記録 |
 | `cli_call` | `audit-cli.py` | Codex CLI 呼び出しの記録 |
 | `subagent_start` / `subagent_end` | `audit-subagent-start.py`, `audit-subagent-end.py` | サブエージェントのライフサイクル |

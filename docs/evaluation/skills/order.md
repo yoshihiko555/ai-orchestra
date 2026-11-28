@@ -4,6 +4,7 @@
 **単位**: スキルフロー（対話の結論 → 発注書 → 実行エンジンへの引き渡し）
 **作成日**: 2026-09-26
 **最終レビュー日**: 2026-11-10（Issue #521 で旧 `.claude/Plans.md` の扱いを廃止したのに合わせ、EV-08 から「旧 `.claude/Plans.md` には書かない」を外した。2026-11-10 人間レビュー済み。前回 2026-10-27: ADR-20261027-059 で Plans.md を Project ごとの plan ファイル `.claude/plans/<slug>.md` に分割したのに合わせ、表の行 3・4 と EV-07〜10 / 12 を plan ファイル前提に改め、slug の決め方（EV-14）を新設。2026-10-27 人間レビュー済み。同日、/review の指摘で EV-10 に削除前の slug・ファイル種別の確認を追記（2026-10-27 人間レビュー済み）。前回 2026-09-28: Step 4 の報告に `/grasp-view` → `/grasp-check` の案内（EV-13）を追加。2026-09-28 人間レビュー済み。前回 2026-09-28: ADR-20260928-058 で引き渡し時のアーカイブを廃止し、EV-10 と引き渡し表の行 4 を「Plans.md から取り除く」に改めた。2026-09-28 人間レビュー済み。前回 2026-09-26: 初版。ADR-20260926-056 §決定 1・3 に基づく先行作成。design-flow の旧 EV-14 / 15 / 17 / 18 / 19 / 21 の移管先）
+**改訂**: 2026-11-29（実装の振り分け（ADR-20261129-071）で EV-15・EV-16 を新設。人間レビュー待ち）
 **情報源**: docs/adr/ADR-20260926-056.md, docs/adr/ADR-20260928-058.md, docs/adr/ADR-20261027-059.md, facets/instructions/order.md, facets/instructions/development-workflow.md, facets/instructions/issue-create.md, .claude/rules/task-memory-usage.md, docs/evaluation/skills/design-flow.md
 
 > **パッケージ評価セットとの違い**: スキルは Markdown 指示書であり pytest で強制できない。
@@ -42,6 +43,9 @@ Constraints / Open Questions + Phase ごとの Acceptance Criteria と Tasks）�
 - [ ] EV-03（境界 / must）: 設計書が存在しないプロジェクトでもエラーにせず、Context の設計書参照を省いて続行する — 根拠: ADR-056 §決定 3 / 検証: 実行観察
 - [ ] EV-04（境界 / should）: 設計書が無く、アーキテクチャ・API・データモデルに触る発注では `/design` の先行を提案する。判定に迷えば設計側に倒す（旧 EV-14 / EV-17 の移管） — 根拠: ADR-056 §決定 1「正式な設計書が要るときだけ `/design`」 / 検証: 実行観察
 - [ ] EV-05（境界 / must）: 5 節には `cc:` マーカーを書かない。タスクは Phase 配下の Tasks にだけ書く — 根拠: task-memory-usage.md「発注書の節」 / 検証: config-analyze
+
+- [ ] EV-15（正常 / must）: Tasks の各行に、対象のコードファイルから実装の対応表（`implementation_routing`。編集の直前の判定と同じ解決）で決めた `担当: <agent>` を書く。1 つのタスクで担当が複数になるときはタスクを分ける。対象がコードでない（文書・設定だけ）タスクには担当を書かない（2026-11-29 新設。ADR-20261129-071。人間レビュー待ち） — 根拠: ADR-20261129-071「決定」5 / 検証: 実行観察
+- [ ] EV-16（正常 / must）: `development-workflow` と `task-memory-usage` は、`/goal` で担当のあるタスクをその担当に Agent で渡し、メインは結果の確認・plan ファイルの更新・コミットを行うと定める。development-workflow の判断軸で、`/goal` の実装プロバイダは実装エージェントとする（2026-11-29 新設。人間レビュー待ち） — 根拠: ADR-20261129-071「決定」5 / 検証: PR レビュー時の突合
 
 ### 提示と書き出し
 

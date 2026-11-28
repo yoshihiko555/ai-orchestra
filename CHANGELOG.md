@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **メインのコード編集を担当の実装エージェントへ振り分ける hook を追加（ADR-20261129-071）**: メインのセッションが人の入力 1 回あたり 10 行を超えてコードを編集しようとすると拒否し、担当のエージェントを示す。担当は `cli-tools.yaml` の `implementation_routing`（拡張子の既定表と、プロジェクトのパスの上書き）で決まり、判定は audit の `impl_routing` に残る。既定で有効（下の Changed の BREAKING を参照）。
+
 - **`repo-reader` プロファイルを既定で配布**: Gemini の読み取り道具を local 設定なしで使える。
 
 - **API 委譲の共通 rule `api-delegation` を追加**: API を使う全サブエージェントに、ask / agent の使い分け、長時間実行の待機、本文より先の状態確認、partial の冒頭報告、根拠の裏取りと終了コード別の対応を共通化する。
@@ -29,6 +31,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **API キーで Anthropic / OpenAI / Gemini を呼ぶ共通基盤を追加**: `orchex auth set/status` と `orchex llm ask --profile` で認証情報の管理、検索・添付付きの一回の質問ができる。依存は `orchex[llm]` で導入し、researcher は既定の Gemini research プロファイルを必要な場面だけ使う。利用できない場合は Claude だけで調査を続ける。
 
 ### Changed
+
+- **BREAKING** **実装の振り分けを既定で有効にした**: 更新後は、メインが人の入力 1 回あたり 10 行を超えるコードを直接書けない。緩めるには `cli-tools.local.yaml` の `implementation_routing.max_direct_lines` を上げる。止めるには同じ場所で `implementation_routing.enabled: false` にする。`担当` の無い既存の plan ファイルを `/goal` で回す場合も、上限を超える編集は拒否される。メインそのものが実装役になるヘッドレス実行のうち、loop-harness の LP-2 の Maker は自動で止まる。TAKT などでは環境変数 `ORCHEX_IMPL_ROUTING=off` を渡す。
+
+- **`/order` がタスクに担当を書き、`/goal` は担当の実装エージェントへ渡す**: plan ファイルのタスク行に `担当: <agent>` が加わる。`/goal` の実装担当は Claude（メイン）から実装エージェントに変わり、サブエージェントの起動が増えるぶん、時間とトークンが増える。
 
 - **エージェントのリポジトリ探索をAPIへ接続**: spec-reviewerとreverse-coordinatorはrepo-readerで該当箇所を収集し、Claudeが裏取り・判定する。researcherはresearchのままWebはask、リポジトリはagentを使い分け、出力上限を16384トークンにする。APIが使えない場合はClaudeだけで進める。
 

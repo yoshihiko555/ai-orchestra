@@ -13,7 +13,10 @@ import argparse
 import datetime
 import os
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
+from collections.abc import Hashable
+from itertools import groupby
+from operator import itemgetter
 
 _hook_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks")
 if _hook_dir not in sys.path:
@@ -39,6 +42,73 @@ def filter_by_days(events: list[dict], days: int | None) -> list[dict]:
     return [e for e in events if e.get("ts", "") >= cutoff_str]
 
 
+def _event_fields(event: dict) -> dict:
+    fields = event.get("data")
+    return fields if isinstance(fields, dict) else {}
+
+
+def _count_denials_followed_by_start(session_events: list[dict]) -> int:
+    pending_denials: Counter[str] = Counter()
+    followed = 0
+    timestamp_key = itemgetter("ts")
+    for _, simultaneous_events in groupby(
+        sorted(session_events, key=timestamp_key), key=timestamp_key
+    ):
+        # EV-42 の時刻境界が、同時刻のイベントの記録順に左右されないようにする。
+        events_at_timestamp = list(simultaneous_events)
+        if any(event["type"] == "routing_suggestion" for event in events_at_timestamp):
+            pending_denials.clear()
+        for event in events_at_timestamp:
+            if event["type"] == "subagent_start":
+                agent_type = _event_fields(event).get("agent_type")
+                if isinstance(agent_type, str):
+                    followed += pending_denials.pop(agent_type, 0)
+        pending_denials.update(
+            _event_fields(event)["agent"]
+            for event in events_at_timestamp
+            if event["type"] == "impl_routing"
+        )
+    return followed
+
+
+def _summarize_implementation_routing(events: list[dict]) -> dict:
+    decision_counts = {"allow": 0, "deny": 0, "bash_write": 0}
+    deny_by_agent: Counter[str] = Counter()
+    events_by_session: dict[str, list[dict]] = defaultdict(list)
+    sessions_with_denials: set[str] = set()
+
+    for event in events:
+        event_type = event.get("type")
+        if event_type == "impl_routing":
+            fields = _event_fields(event)
+            decision = fields.get("decision")
+            if not isinstance(decision, str) or decision not in decision_counts:
+                continue
+            decision_counts[decision] += 1
+            agent = fields.get("agent")
+            if decision != "deny" or not isinstance(agent, str) or not agent:
+                continue
+            deny_by_agent[agent] += 1
+        elif event_type not in ("routing_suggestion", "subagent_start"):
+            continue
+
+        session_id = event.get("sid")
+        timestamp = event.get("ts")
+        if isinstance(session_id, str) and session_id and isinstance(timestamp, str) and timestamp:
+            events_by_session[session_id].append(event)
+            if event_type == "impl_routing":
+                sessions_with_denials.add(session_id)
+
+    return {
+        **decision_counts,
+        "deny_by_agent": dict(deny_by_agent),
+        "deny_followed_by_agent_start": sum(
+            _count_denials_followed_by_start(events_by_session[session_id])
+            for session_id in sessions_with_denials
+        ),
+    }
+
+
 def build_scorecard(events: list[dict]) -> dict:
     """KPI スコアカードを構築する。
 
@@ -46,7 +116,7 @@ def build_scorecard(events: list[dict]) -> dict:
         events: 集計対象のイベントリスト。
 
     Returns:
-        ルーティング・CLI・サブエージェント・品質ゲートの集計結果を含む辞書。
+        ルーティング・CLI・サブエージェント・品質ゲート・実装の振り分けの集計結果を含む辞書。
     """
     sessions = {e.get("sid", "") for e in events if e.get("sid")}
 
@@ -66,7 +136,10 @@ def build_scorecard(events: list[dict]) -> dict:
     )
 
     subagent_starts = [e for e in events if e.get("type") == "subagent_start"]
-    subagent_types = Counter((s.get("data") or {}).get("agent_type") for s in subagent_starts)
+    agent_types = (_event_fields(start).get("agent_type") for start in subagent_starts)
+    subagent_types = Counter(
+        agent_type for agent_type in agent_types if isinstance(agent_type, Hashable)
+    )
 
     quality_gates = [e for e in events if e.get("type") == "quality_gate"]
     quality_passed = sum(1 for g in quality_gates if (g.get("data") or {}).get("passed") is True)
@@ -94,6 +167,7 @@ def build_scorecard(events: list[dict]) -> dict:
             "total": len(quality_gates),
             "passed": quality_passed,
         },
+        "implementation_routing": _summarize_implementation_routing(events),
     }
 
 
@@ -148,6 +222,30 @@ def render_markdown(scorecard: dict, period: str) -> str:
     lines.append("## Quality Gates")
     lines.append(f"- Total: {qg['total']}")
     lines.append(f"- Passed: {qg['passed']}")
+
+    implementation_routing = scorecard.get("implementation_routing")
+    if implementation_routing is not None:
+        lines.extend(
+            [
+                "",
+                "## Implementation Routing",
+                "",
+                "| 指標 | 件数 |",
+                "| --- | ---: |",
+                f"| 許可 | {implementation_routing['allow']} |",
+                f"| 拒否 | {implementation_routing['deny']} |",
+                f"| Bash での書き込み（推定） | {implementation_routing['bash_write']} |",
+                "| 拒否の後に担当が起動 | "
+                f"{implementation_routing['deny_followed_by_agent_start']} |",
+            ]
+        )
+        deny_by_agent = implementation_routing["deny_by_agent"]
+        if deny_by_agent:
+            lines.extend(["", "- 担当ごとの拒否件数:"])
+            for agent, count in sorted(
+                deny_by_agent.items(), key=lambda entry: (-entry[1], entry[0])
+            ):
+                lines.append(f"  - {agent}: {count}")
 
     return "\n".join(lines) + "\n"
 

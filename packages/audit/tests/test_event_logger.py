@@ -125,6 +125,24 @@ class TestEmitEvent:
         assert record["type"] == "routing_suggestion"
         assert record["data"]["suggested"] == "tester"
 
+    def test_impl_routing_is_written(self, tmp_path: object) -> None:
+        """impl-routing-guard が記録する impl_routing を書き出せる（agent-routing EV-50）。"""
+        project_dir = str(tmp_path)
+        os.makedirs(os.path.join(project_dir, ".claude"), exist_ok=True)
+
+        event_logger.emit_event(
+            "impl_routing",
+            {"decision": "deny", "agent": "backend-python-dev", "lines": 12},
+            session_id="s1",
+            project_dir=project_dir,
+        )
+
+        path = event_logger.get_session_log_path("s1", project_dir)
+        with open(path, encoding="utf-8") as f:
+            record = json.loads(f.readline())
+        assert record["type"] == "impl_routing"
+        assert record["data"]["decision"] == "deny"
+
     def test_no_session_id_returns_record_without_write(self, tmp_path: object) -> None:
         """session_id が空の場合、書き込みせずにレコードを返すことを確認する。"""
         record = event_logger.emit_event("session_start", {"packages": []})

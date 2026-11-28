@@ -115,6 +115,15 @@ codex exec --model <codex.model> --sandbox <codex.sandbox.analysis> <codex.flags
 
 ---
 
+## 実装の担当
+
+- コードの実装は担当の実装エージェント（`backend-python-dev`・`frontend-dev`・`tester` など）が行い、メインは振り分けと結果の確認を行う（ADR-20261129-071）
+- 担当は `cli-tools.yaml` の `implementation_routing`（拡張子の既定表と、プロジェクトのパスの上書き）で決まる。メインがコードを人の入力 1 回あたり `max_direct_lines`（既定 10 行）を超えて書こうとすると、PreToolUse hook が拒否して担当を示す。示された担当に Agent で渡す
+- 拒否を Bash（リダイレクト・`sed -i`・heredoc など）での書き込みで迂回しない
+- サブエージェントの中の編集は止めない。メインそのものが実装役になるヘッドレスの実行（loop-harness の LP-2 の Maker など）は、環境変数 `ORCHEX_IMPL_ROUTING=off` で止める。プロジェクトで止めるときは `.local.yaml` の `implementation_routing.enabled: false`
+
+---
+
 ## 利用可能なエージェント
 
 > **Note**: 各エージェントの実行ツールは `cli-tools.yaml` の `agents.<name>.tool` で決まる。

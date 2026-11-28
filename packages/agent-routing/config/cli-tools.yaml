@@ -85,6 +85,43 @@ router:
     # 委譲不要（none）の確率がこの値を超えたら提案しない
     max_p_none: 0.5
 
+# メインセッションが人の入力 1 回で直接編集できるコードの行数（ADR-20261129-071）
+# .local.yaml で上書きできる。実行時だけ無効にするには ORCHEX_IMPL_ROUTING=off。
+implementation_routing:
+  enabled: true
+  max_direct_lines: 10
+  default_agent: general-purpose
+  test_agent: tester
+  code_extensions:
+    [
+      .py, .pyi, .ts, .tsx, .js, .jsx, .mjs, .cjs, .go, .rs, .java, .kt, .swift, .rb, .php,
+      .c, .h, .cpp, .hpp, .cs, .sql, .css, .scss, .sass, .less, .vue, .svelte, .sh, .bash, .zsh, .ipynb,
+    ]
+  test_patterns:
+    [
+      "test_*.py",
+      "*_test.py",
+      "*_test.go",
+      "*.test.*",
+      "*.spec.*",
+      "tests/**",
+      "**/tests/**",
+      "__tests__/**",
+      "**/__tests__/**",
+    ]
+  extensions:
+    .py: backend-python-dev
+    .go: backend-go-dev
+    .tsx: frontend-dev
+    .jsx: frontend-dev
+    .vue: frontend-dev
+    .svelte: frontend-dev
+    .css: frontend-dev
+    .scss: frontend-dev
+  # パスごとの上書きは上から順に照合し、最初の一致を使う。
+  # 例: [{ pattern: "server/**", agent: general-purpose }]
+  paths: []
+
 # Claude Code サブエージェントの設定
 subagent:
   # 全エージェント .md のフロントマター model に適用されるデフォルトモデル

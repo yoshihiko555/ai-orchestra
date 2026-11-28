@@ -94,6 +94,7 @@ AI Orchestra の全パッケージ一覧と詳細。`packages/*/agents` と `pac
 | 種別   | 名前                      | 説明                                                     |
 | ------ | ------------------------- | -------------------------------------------------------- |
 | hook   | `agent-router.py`         | UserPromptSubmit: プロンプトからエージェントを検出し提案 |
+| hook   | `impl-routing-guard.py`   | PreToolUse: メインのコード編集が人の入力 1 回あたりの上限（既定 10 行）を超えると拒否し、担当の実装エージェントを示す。UserPromptSubmit: 合計を数え直す（ADR-20261129-071） |
 | util   | `route_config.py`         | ルーティング設定読み込み・エージェント検出ロジック       |
 | util   | `jev_router.py`           | Jev による判定（`router.engine: jev` のときだけ使う）    |
 | agents | 28 定義                   | planner, architect, code-reviewer, general-purpose 等    |

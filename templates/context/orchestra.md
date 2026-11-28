@@ -6,7 +6,7 @@
 
 役割は固定しない。どのエージェントをどの CLI で動かすかは `.claude/config/agent-routing/cli-tools.yaml`（と `.local.yaml`）の `agents.<name>.tool` と呼び出し方で決まる（ADR-20260926-056）。
 
-- **Claude Code**: 計画・実装・コマンド実行・git 操作を担い、ルーティングに従ってサブエージェント経由で Codex に委譲する
+- **Claude Code**: 計画・振り分け・確認・コマンド実行・git 操作を担う。コードの実装は担当の実装エージェントに渡し（`cli-tools.yaml` の `implementation_routing`。ADR-20261129-071）、ルーティングに従ってサブエージェント経由で Codex に委譲する
 - **Codex CLI**: 呼び出し方と依頼内容に応じて次のいずれかで動く。モードは呼び出し方だけでなく依頼内容と sandbox で判定し、直接起動でも依頼が分析・レビューだけなら相談として扱う
   - **相談**: Claude Code からの `codex exec`（`--sandbox read-only`）。ファイルを編集せず、分析と推奨を返す
   - **委譲実装**: Claude Code の実装エージェント（tester / backend-python-dev 等）からの `codex exec`（`--sandbox workspace-write`）。委譲された範囲でファイル編集・コマンド実行・テストを行う。commit はせず、plan ファイルは呼び出し元が更新する
