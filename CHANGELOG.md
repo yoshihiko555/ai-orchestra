@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **`llm agent`: コードブロックで囲まれた回答から本文と根拠を取り出せるように修正**。json の言語指定がない場合や、前後に空白・改行がある場合も読み取る。正規表現などの不正なエスケープを含む回答からも、本文と根拠を取り出す。最後の回答とまとめは Markdown 本文と `CITATIONS:` 以降の根拠行を使う形式に変更し、従来の JSON と、未エスケープの引用符で壊れた JSON からの根拠抽出も支援する。救済した根拠も既存の読取記録で検証する。
 
-- **`meta-harness`: `tool: api` を含むルーティング候補の登録・検証と振る舞い評価を修正**。
+- **`fail-logs`: リダイレクト付きの検索コマンドなどの意図した非ゼロ終了を、教訓化の前段判定でも失敗として数えないように修正**。
 
 ### Added
 
@@ -35,6 +35,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **BREAKING** **実装の振り分けを既定で有効にした**: 更新後は、メインが人の入力 1 回あたり 10 行を超えるコードを直接書けない。緩めるには `cli-tools.local.yaml` の `implementation_routing.max_direct_lines` を上げる。止めるには同じ場所で `implementation_routing.enabled: false` にする。`担当` の無い既存の plan ファイルを `/goal` で回す場合も、上限を超える編集は拒否される。メインそのものが実装役になるヘッドレス実行のうち、loop-harness の LP-2 の Maker は自動で止まる。TAKT などでは環境変数 `ORCHEX_IMPL_ROUTING=off` を渡す。
 
 - **`/order` がタスクに担当を書き、`/goal` は担当の実装エージェントへ渡す**: plan ファイルのタスク行に `担当: <agent>` が加わる。`/goal` の実装担当は Claude（メイン）から実装エージェントに変わり、サブエージェントの起動が増えるぶん、時間とトークンが増える。
+
+- **loop-harness / meta-harness: 隔離実行用の buildx builder をビルドのたびに停止**: 使い終わった builder コンテナを常駐させない。次のビルドで自動起動し、BuildKit cache は残る。別のプロジェクトが同じ builder でビルド中なら止めない。
+
+- **loop-harness / meta-harness: buildx builder の既定名を `orchex-loop-harness` / `orchex-meta-harness` に変更**: コンテナ名が `buildx_buildkit_orchex-*` になり、一覧で見分けやすくなる。旧 builder は自動では止めも消しもしないので、不要なら `docker buildx rm loop-harness-builder meta-harness-builder` で消す（`.local.yaml` で `builder_name` を指定している場合は影響しない）。
 
 - **エージェントのリポジトリ探索をAPIへ接続**: spec-reviewerとreverse-coordinatorはrepo-readerで該当箇所を収集し、Claudeが裏取り・判定する。researcherはresearchのままWebはask、リポジトリはagentを使い分け、出力上限を16384トークンにする。APIが使えない場合はClaudeだけで進める。
 
