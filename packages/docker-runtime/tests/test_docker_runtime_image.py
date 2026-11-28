@@ -2410,7 +2410,6 @@ def test_load_valid_manifest_missing_file_returns_empty_but_other_errors_raise(
 
 def test_load_pin_ledger_missing_file_returns_empty_but_other_errors_raise(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """PR #320 review (fourth round, fix F / Codex P1-5): the critical case
     -- an unreadable-but-present pin ledger must fail closed (raise), never
@@ -2421,15 +2420,8 @@ def test_load_pin_ledger_missing_file_returns_empty_but_other_errors_raise(
     assert image._load_pin_ledger(missing_path) == {"leases": {}}
 
     unreadable_path = tmp_path / "unreadable.json"
-    unreadable_path.write_text('{"leases": {}}', encoding="utf-8")
-    original_read_text = Path.read_text
-
-    def flaky_read_text(self: Path, *args, **kwargs):
-        if self == unreadable_path:
-            raise OSError("Input/output error")
-        return original_read_text(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", flaky_read_text)
+    unreadable_path.mkdir()
+    unreadable_path.chmod(0o755)
 
     with pytest.raises(image.DockerImageError, match="could not read Docker image pin ledger"):
         image._load_pin_ledger(unreadable_path)
@@ -2437,7 +2429,6 @@ def test_load_pin_ledger_missing_file_returns_empty_but_other_errors_raise(
 
 def test_load_pending_journal_tolerates_non_missing_read_errors(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Unlike the manifest and pin ledger (fix F tests above), the pending
     journal is purely a reclaim optimization: an unreadable-but-present
@@ -2445,15 +2436,8 @@ def test_load_pending_journal_tolerates_non_missing_read_errors(
     rather than raising -- this asymmetry with the manifest/pin-ledger
     behavior is intentional (see `_load_pending_journal`'s docstring)."""
     unreadable_path = tmp_path / "pending.json"
-    unreadable_path.write_text('{"entries": {}}', encoding="utf-8")
-    original_read_text = Path.read_text
-
-    def flaky_read_text(self: Path, *args, **kwargs):
-        if self == unreadable_path:
-            raise OSError("Input/output error")
-        return original_read_text(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", flaky_read_text)
+    unreadable_path.mkdir()
+    unreadable_path.chmod(0o755)
 
     result = image._load_pending_journal(unreadable_path)
 
@@ -2746,6 +2730,382 @@ def test_prune_skips_when_pin_ledger_is_unreadable_but_ensure_still_succeeds(
     assert any(
         "skipping generation prune this round" in record.message for record in caplog.records
     )
+
+
+@pytest.fixture
+def symlinked_sidecar_manifest(tmp_path: Path) -> tuple[Path, Path]:
+    manifest_path = tmp_path / "cache.json"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    outside.chmod(0o755)
+    image._sidecar_dir(manifest_path).symlink_to(outside, target_is_directory=True)
+    return manifest_path, outside
+
+
+def test_atomic_write_json_sets_permissions_on_descriptor_before_publish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "cache.json"
+    payload = {"leases": {IMAGE_ID: "2026-07-17T00:00:00+00:00"}}
+    original_fchmod = os.fchmod
+    original_chmod = os.chmod
+    descriptor_chmods: list[tuple[int, int]] = []
+    path_chmods: list[Path] = []
+
+    def record_fchmod(fd, mode):
+        assert not path.exists()
+        original_fchmod(fd, mode)
+        descriptor_chmods.append((os.fstat(fd).st_ino, mode))
+
+    def record_chmod(target, mode, *args, **kwargs):
+        path_chmods.append(Path(target))
+        return original_chmod(target, mode, *args, **kwargs)
+
+    monkeypatch.setattr(image.os, "fchmod", record_fchmod)
+    monkeypatch.setattr(image.os, "chmod", record_chmod)
+
+    image._atomic_write_json(path, payload, error_message="JSON の保存に失敗しました")
+
+    assert json.loads(path.read_text(encoding="utf-8")) == payload
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert descriptor_chmods == [(path.stat().st_ino, image.FILE_MODE)]
+    assert path_chmods == []
+    assert list(tmp_path.glob(f".{path.name}.*")) == []
+
+
+def test_write_pending_journal_rejects_symlinked_sidecar_directory(
+    symlinked_sidecar_manifest: tuple[Path, Path],
+) -> None:
+    manifest_path, outside = symlinked_sidecar_manifest
+
+    with pytest.raises(image.DockerImageError):
+        image._write_pending_journal(
+            image._pending_journal_path(manifest_path),
+            {"entries": {}, "last_cleanup_at": None},
+        )
+
+    assert list(outside.iterdir()) == []
+    assert outside.stat().st_mode & 0o777 == 0o755
+
+
+def test_write_pin_ledger_rejects_symlinked_sidecar_directory(
+    symlinked_sidecar_manifest: tuple[Path, Path],
+) -> None:
+    manifest_path, outside = symlinked_sidecar_manifest
+
+    with pytest.raises(image.DockerImageError):
+        image._write_pin_ledger(image._pin_ledger_path(manifest_path), {"leases": {}})
+
+    assert list(outside.iterdir()) == []
+    assert outside.stat().st_mode & 0o777 == 0o755
+
+
+def test_cache_reuse_survives_symlinked_sidecar_without_writing_outside(
+    tmp_path: Path, context: Path
+) -> None:
+    policy = _policy(tmp_path)
+    recipe = _recipe(context)
+    fake = FakeDocker()
+    now = datetime(2026, 7, 16, tzinfo=UTC)
+    image.ensure_recipe_image(recipe, policy, runner=fake, clock=lambda: now)
+    sidecar_dir = image._sidecar_dir(policy.manifest_path)
+    sidecar_dir.rename(sidecar_dir.with_suffix(".saved"))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    outside.chmod(0o755)
+    sidecar_dir.symlink_to(outside, target_is_directory=True)
+
+    ensured = image.ensure_recipe_image(recipe, policy, runner=fake, clock=lambda: now)
+
+    assert ensured.built is False
+    assert ensured.image_id == IMAGE_ID
+    assert fake.build_count == 1
+    assert list(outside.iterdir()) == []
+    assert outside.stat().st_mode & 0o777 == 0o755
+
+
+@pytest.mark.parametrize("loader", [image._load_pending_journal, image._load_pin_ledger])
+def test_sidecar_loader_rejects_symlinked_file(tmp_path: Path, loader: Callable) -> None:
+    target = tmp_path / "outside.json"
+    payload = json.dumps({"entries": {}, "leases": {IMAGE_ID: "2026-07-17T00:00:00+00:00"}})
+    target.write_text(payload, encoding="utf-8")
+    target.chmod(0o644)
+    sidecar = image._pin_ledger_path(tmp_path / "cache.json")
+    sidecar.parent.mkdir()
+    sidecar.parent.chmod(0o755)
+    sidecar.symlink_to(target)
+
+    with pytest.raises(image.DockerImageError):
+        loader(sidecar)
+
+    assert target.read_text(encoding="utf-8") == payload
+    assert target.stat().st_mode & 0o777 == 0o644
+    assert sidecar.is_symlink()
+
+
+@pytest.mark.parametrize("loader", [image._load_pending_journal, image._load_pin_ledger])
+def test_sidecar_loader_does_not_follow_symlink_inserted_before_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, loader: Callable
+) -> None:
+    target = tmp_path / "outside.json"
+    payload = json.dumps({"entries": {}, "leases": {IMAGE_ID: "2026-07-17T00:00:00+00:00"}})
+    target.write_text(payload, encoding="utf-8")
+    target.chmod(0o644)
+    sidecar = image._pin_ledger_path(tmp_path / "cache.json")
+    sidecar.parent.mkdir()
+    sidecar.parent.chmod(0o755)
+    sidecar.write_text(payload, encoding="utf-8")
+    sidecar.chmod(0o644)
+    original_open = os.open
+    attempted = False
+
+    def replace_before_open(path, flags, *args, **kwargs):
+        nonlocal attempted
+        if Path(path) == sidecar:
+            attempted = True
+            assert flags & os.O_NOFOLLOW
+            sidecar.unlink()
+            sidecar.symlink_to(target)
+        return original_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(image.os, "open", replace_before_open)
+
+    if loader is image._load_pin_ledger:
+        with pytest.raises(image.DockerImageError):
+            loader(sidecar)
+    else:
+        assert loader(sidecar) == {"entries": {}, "last_cleanup_at": None}
+
+    assert attempted is True
+    assert target.read_text(encoding="utf-8") == payload
+
+
+def test_nonstring_pin_expiry_remains_protected_after_purge(tmp_path: Path) -> None:
+    path = image._pin_ledger_path(tmp_path / "cache.json")
+    now = datetime(2026, 7, 16, tzinfo=UTC)
+    image._write_pin_ledger(
+        path,
+        {"leases": {IMAGE_ID: 1234567890, OTHER_IMAGE_ID: (now - timedelta(days=1)).isoformat()}},
+    )
+
+    assert image._load_pin_ledger(path)["leases"][IMAGE_ID] == 1234567890
+    active = image._purge_expired_pin_leases(path, now)
+
+    assert active == {IMAGE_ID}
+    assert json.loads(path.read_text(encoding="utf-8"))["leases"] == {IMAGE_ID: 1234567890}
+
+
+def test_ensure_succeeds_when_pending_clear_write_fails_after_manifest_registration(
+    tmp_path: Path,
+    context: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    policy = _policy(tmp_path)
+    recipe = _recipe(context)
+    fake = FakeDocker()
+    now = datetime(2026, 7, 16, tzinfo=UTC)
+    original_write_manifest = image._write_manifest
+    original_write_journal = image._write_pending_journal
+    registered = False
+    failed_writes = 0
+    failure_message = "pending clear write failed"
+
+    def register_manifest(path, manifest):
+        nonlocal registered
+        original_write_manifest(path, manifest)
+        registered = True
+
+    def fail_after_registration(path, journal):
+        nonlocal failed_writes
+        if registered:
+            failed_writes += 1
+            raise image.DockerImageError(failure_message)
+        original_write_journal(path, journal)
+
+    monkeypatch.setattr(image, "_write_manifest", register_manifest)
+    monkeypatch.setattr(image, "_write_pending_journal", fail_after_registration)
+
+    with caplog.at_level("WARNING"):
+        ensured = image.ensure_recipe_image(recipe, policy, runner=fake, clock=lambda: now)
+
+    assert ensured.built is True
+    assert ensured.image_id == IMAGE_ID
+    assert failed_writes == 1
+    manifest = json.loads(policy.manifest_path.read_text(encoding="utf-8"))
+    assert manifest[ensured.recipe_hash]["image_id"] == IMAGE_ID
+    assert ensured.tag in image._load_pending_journal(_journal_path(policy))["entries"]
+    assert any(
+        record.levelname == "WARNING" and failure_message in record.message
+        for record in caplog.records
+    )
+
+
+def test_clear_pending_entry_does_not_hide_unexpected_write_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    policy = _policy(tmp_path)
+    image._write_pending_journal(_journal_path(policy), {"entries": {"tag": {}}})
+
+    def unexpected_error(path, journal):
+        raise RuntimeError("unexpected journal error")
+
+    monkeypatch.setattr(image, "_write_pending_journal", unexpected_error)
+
+    with pytest.raises(RuntimeError, match="unexpected journal error"):
+        image._clear_pending_entry(policy, "tag")
+
+
+def test_ensure_still_fails_when_manifest_registration_fails(
+    tmp_path: Path, context: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    policy = _policy(tmp_path)
+    recipe = _recipe(context)
+    fake = FakeDocker()
+
+    def fail_manifest_write(path, manifest):
+        raise image.DockerImageError("manifest registration failed")
+
+    monkeypatch.setattr(image, "_write_manifest", fail_manifest_write)
+
+    with pytest.raises(image.DockerImageError, match="manifest registration failed"):
+        image.ensure_recipe_image(recipe, policy, runner=fake)
+
+    assert (
+        image.recipe_tag(recipe, image.recipe_hash(recipe))
+        in image._load_pending_journal(_journal_path(policy))["entries"]
+    )
+
+
+def test_cleanup_runs_on_cache_hit_when_last_cleanup_is_in_future(
+    tmp_path: Path, context: Path
+) -> None:
+    policy = _policy(tmp_path)
+    recipe = _recipe(context)
+    fake = FakeDocker()
+    now = datetime(2026, 7, 16, tzinfo=UTC)
+    image.ensure_recipe_image(recipe, policy, runner=fake, clock=lambda: now)
+    image._write_pending_journal(
+        _journal_path(policy),
+        {"entries": {}, "last_cleanup_at": (now + timedelta(days=1)).isoformat()},
+    )
+    fake.commands.clear()
+
+    ensured = image.ensure_recipe_image(recipe, policy, runner=fake, clock=lambda: now)
+
+    assert ensured.built is False
+    assert any(command[:3] == ["docker", "image", "ls"] for command in fake.commands)
+    assert image._load_pending_journal(_journal_path(policy))["last_cleanup_at"] == now.isoformat()
+
+
+def test_cleanup_is_not_due_when_last_cleanup_equals_now() -> None:
+    now = datetime(2026, 7, 16, tzinfo=UTC)
+
+    assert image._cleanup_due(now.isoformat(), now) is False
+
+
+@pytest.mark.parametrize(
+    "operation", ["exclusive_file_lock", "_family_build_in_progress", "_hold_family_lock_if_free"]
+)
+def test_lock_permissions_are_set_on_open_descriptor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    policy = _policy(tmp_path)
+    lock_path = (
+        policy.lock_path
+        if operation == "exclusive_file_lock"
+        else image._family_lock_path(policy.lock_path, "scenario")
+    )
+    lock_path.parent.mkdir(parents=True)
+    lock_path.parent.chmod(0o755)
+    lock_path.write_text("", encoding="utf-8")
+    lock_path.chmod(0o644)
+    original_open = os.open
+    original_chmod = os.chmod
+    original_fchmod = os.fchmod
+    opened: list[int] = []
+    path_chmods: list[int] = []
+    descriptor_chmods: list[tuple[int, int]] = []
+
+    def record_open(path, flags, *args, **kwargs):
+        fd = original_open(path, flags, *args, **kwargs)
+        if Path(path) == lock_path:
+            assert flags & os.O_NOFOLLOW
+            opened.append(fd)
+        return fd
+
+    def record_chmod(path, mode, *args, **kwargs):
+        if Path(path) == lock_path:
+            path_chmods.append(mode)
+        return original_chmod(path, mode, *args, **kwargs)
+
+    def record_fchmod(fd, mode):
+        os.fstat(fd)
+        descriptor_chmods.append((fd, mode))
+        return original_fchmod(fd, mode)
+
+    monkeypatch.setattr(image.os, "open", record_open)
+    monkeypatch.setattr(image.os, "chmod", record_chmod)
+    monkeypatch.setattr(image.os, "fchmod", record_fchmod)
+
+    if operation == "exclusive_file_lock":
+        with image.exclusive_file_lock(lock_path):
+            assert lock_path.stat().st_mode & 0o777 == 0o600
+    elif operation == "_family_build_in_progress":
+        assert image._family_build_in_progress(policy, "scenario") is False
+    else:
+        with image._hold_family_lock_if_free(policy, "scenario") as held:
+            assert held is True
+
+    assert len(opened) == 1
+    assert descriptor_chmods == [(opened[0], image.FILE_MODE)]
+    assert path_chmods == []
+    assert lock_path.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize(
+    "operation", ["exclusive_file_lock", "_family_build_in_progress", "_hold_family_lock_if_free"]
+)
+def test_lock_fchmod_failure_closes_descriptor_and_preserves_failure_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    policy = _policy(tmp_path)
+    lock_path = (
+        policy.lock_path
+        if operation == "exclusive_file_lock"
+        else image._family_lock_path(policy.lock_path, "scenario")
+    )
+    original_open = os.open
+    opened: list[int] = []
+    failed: list[int] = []
+
+    def record_open(path, flags, *args, **kwargs):
+        fd = original_open(path, flags, *args, **kwargs)
+        if Path(path) == lock_path:
+            opened.append(fd)
+        return fd
+
+    def fail_fchmod(fd, mode):
+        failed.append(fd)
+        raise OSError("cannot set lock permissions")
+
+    monkeypatch.setattr(image.os, "open", record_open)
+    monkeypatch.setattr(image.os, "fchmod", fail_fchmod)
+
+    if operation == "exclusive_file_lock":
+        with pytest.raises(image.DockerImageError):
+            with image.exclusive_file_lock(lock_path):
+                pytest.fail("権限設定に失敗したロックで処理を継続しました")
+    elif operation == "_family_build_in_progress":
+        assert image._family_build_in_progress(policy, "scenario") is True
+    else:
+        with image._hold_family_lock_if_free(policy, "scenario") as held:
+            assert held is False
+
+    assert len(opened) == 1
+    assert failed == opened
+    with pytest.raises(OSError):
+        os.fstat(opened[0])
 
 
 def test_prune_image_family_skips_pruning_when_pin_ledger_read_fails(
