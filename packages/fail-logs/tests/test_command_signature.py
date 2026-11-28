@@ -131,3 +131,52 @@ def test_quoted_semicolon_is_a_shell_word() -> None:
 
 def test_heredoc_and_output_targets_are_not_command_tokens() -> None:
     assert command_signature.last_simple_command_tokens("cat > run.sh <<EOF") == ["cat"]
+
+
+def test_commented_search_does_not_replace_build_command() -> None:
+    command = "make build # investigate; grep error build.log"
+    data = {"command": command, "detected_by": "exit_code", "exit_code": 1}
+
+    assert command_signature.split_simple_commands(command) == [["make", "build"]]
+    assert command_signature.last_simple_command_tokens(command) == ["make", "build"]
+    assert not inject._is_expected_nonzero(data, EXPECTED_COMMANDS)
+    assert not command_signature.is_expected_nonzero(command, 1, EXPECTED_COMMANDS)
+
+
+def test_comment_with_unmatched_quote_ends_at_newline() -> None:
+    command = "make build # don't\ngrep error log"
+
+    assert command_signature.split_simple_commands(command) == [
+        ["make", "build"],
+        ["grep", "error", "log"],
+    ]
+
+
+def test_comment_immediately_after_separator_is_ignored() -> None:
+    assert command_signature.last_simple_command_tokens("make build;# grep x") == [
+        "make",
+        "build",
+    ]
+
+
+def test_redirect_before_comment_keeps_build_command() -> None:
+    assert command_signature.last_simple_command_tokens("make build 2>&1 # c; grep x") == [
+        "make",
+        "build",
+    ]
+
+
+def test_hash_inside_word_is_not_a_comment() -> None:
+    assert command_signature.split_simple_commands("echo a#b") == [["echo", "a#b"]]
+
+
+def test_double_quoted_hash_is_not_a_comment() -> None:
+    assert command_signature.last_simple_command_tokens('grep "#" x') == ["grep", "#", "x"]
+
+
+def test_single_quoted_hash_is_not_a_comment() -> None:
+    assert command_signature.last_simple_command_tokens("grep '#' x") == ["grep", "#", "x"]
+
+
+def test_escaped_hash_is_not_a_comment() -> None:
+    assert command_signature.last_simple_command_tokens(r"grep \# x") == ["grep", "#", "x"]
