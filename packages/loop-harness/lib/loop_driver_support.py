@@ -99,6 +99,9 @@ def maker_env(
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_CONFIG_GLOBAL"] = "/dev/null"
     env["GIT_CONFIG_SYSTEM"] = "/dev/null"
+    # The Maker/Checker child is itself the implementer, so the project's implementation
+    # routing guard (ADR-20261129-072) must not make it delegate to subagents.
+    env["ORCHEX_IMPL_ROUTING"] = "off"
     for key in _PUSH_AUTH_ENV_KEYS_TO_STRIP:
         env.pop(key, None)
     if scratch_home is not None:

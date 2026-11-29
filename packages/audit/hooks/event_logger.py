@@ -88,6 +88,7 @@ EVENT_TYPES = frozenset(
         "route_decision",
         # agent-routing の agent-router.py が記録するルーターの判定（ADR-20261029-062）
         "routing_suggestion",
+        "impl_routing",
         "cli_call",
         "subagent_start",
         "subagent_end",

@@ -160,6 +160,8 @@ def test_maker_env_strips_push_credentials_layer2() -> None:
     # SEC-H3: global/system git config (incl. any credential.helper) is always neutralized.
     assert env["GIT_CONFIG_GLOBAL"] == "/dev/null"
     assert env["GIT_CONFIG_SYSTEM"] == "/dev/null"
+    # ADR-20261129-072: the headless implementer is exempt from the implementation routing guard.
+    assert env["ORCHEX_IMPL_ROUTING"] == "off"
     # unrelated env vars survive untouched
     assert env["PATH"] == "/usr/bin"
     # omitting scratch_home leaves HOME untouched (backward compatible 1-arg call)

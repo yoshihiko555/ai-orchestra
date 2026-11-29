@@ -4,10 +4,14 @@
   "description": "cli-tools.yaml 駆動のエージェントルーティング提案",
   "depends": ["core"],
   "hooks": {
-    "UserPromptSubmit": ["agent-router.py"]
+    "UserPromptSubmit": ["agent-router.py", "impl-routing-guard.py"],
+    "PreToolUse": [
+      { "file": "impl-routing-guard.py", "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash" }
+    ]
   },
   "files": [
     "hooks/agent-router.py",
+    "hooks/impl-routing-guard.py",
     "hooks/jev_router.py",
     "hooks/route_config.py"
   ],

@@ -5,7 +5,10 @@ from __future__ import annotations
 import os
 import re
 import sys
-from collections.abc import Collection
+from collections.abc import Callable, Collection, Mapping
+from fnmatch import fnmatchcase
+from pathlib import PurePosixPath
+from typing import TypeGuard
 
 _hook_dir = os.path.dirname(os.path.abspath(__file__))
 
@@ -33,6 +36,175 @@ from hook_common import (  # noqa: E402, F401
     resolve_agent_routing,
     resolve_agent_sandbox,
 )
+
+DEFAULT_IMPL_MAX_DIRECT_LINES = 10
+DEFAULT_IMPL_AGENT = "general-purpose"
+DEFAULT_IMPL_TEST_AGENT = "tester"
+DEFAULT_IMPL_CODE_EXTENSIONS = frozenset(
+    """
+    .py .pyi .ts .tsx .js .jsx .mjs .cjs .go .rs .java .kt .swift .rb .php
+    .c .h .cpp .hpp .cs .sql .css .scss .sass .less .vue .svelte .sh .bash .zsh .ipynb
+    """.split()
+)
+DEFAULT_IMPL_TEST_PATTERNS = (
+    "test_*.py",
+    "*_test.py",
+    "*_test.go",
+    "*.test.*",
+    "*.spec.*",
+    "tests/**",
+    "**/tests/**",
+    "__tests__/**",
+    "**/__tests__/**",
+)
+DEFAULT_IMPL_EXTENSION_AGENTS = {
+    ".py": "backend-python-dev",
+    ".go": "backend-go-dev",
+    ".tsx": "frontend-dev",
+    ".jsx": "frontend-dev",
+    ".vue": "frontend-dev",
+    ".svelte": "frontend-dev",
+    ".css": "frontend-dev",
+    ".scss": "frontend-dev",
+}
+_IMPL_AGENT_NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
+
+
+def _is_nonempty_string(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _is_impl_extension(value: object) -> bool:
+    return isinstance(value, str) and value.startswith(".")
+
+
+def _is_impl_agent_name(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and _IMPL_AGENT_NAME_PATTERN.fullmatch(value) is not None
+
+
+def warn_invalid_impl_setting(field: str | None = None) -> None:
+    setting = "implementation_routing" if field is None else f"implementation_routing.{field}"
+    print(
+        f"impl-routing-guard: {setting} に不正な値があったため、その値を無視しました",
+        file=sys.stderr,
+    )
+
+
+def _validated_impl_string_list(
+    settings: Mapping[str, object],
+    field: str,
+    default: Collection[str],
+    is_valid: Callable[[object], bool] = _is_nonempty_string,
+) -> Collection[str]:
+    if field not in settings:
+        return default
+    values = settings[field]
+    if isinstance(values, list):
+        valid_values = [value for value in values if is_valid(value)]
+        if len(valid_values) == len(values):
+            return valid_values
+        warn_invalid_impl_setting(field)
+        return valid_values or default
+    warn_invalid_impl_setting(field)
+    return default
+
+
+def validated_impl_code_extensions(settings: Mapping[str, object]) -> frozenset[str]:
+    return frozenset(
+        ext.lower()
+        for ext in _validated_impl_string_list(
+            settings, "code_extensions", DEFAULT_IMPL_CODE_EXTENSIONS, _is_impl_extension
+        )
+    )
+
+
+def _validated_impl_agent_name(settings: Mapping[str, object], field: str, default: str) -> str:
+    agent = settings.get(field, default)
+    if _is_impl_agent_name(agent):
+        return agent
+    warn_invalid_impl_setting(field)
+    return default
+
+
+def _validated_impl_paths(settings: Mapping[str, object]) -> list[dict[str, str]]:
+    paths = settings.get("paths", [])
+    if not isinstance(paths, list):
+        warn_invalid_impl_setting("paths")
+        return []
+    valid_paths = [
+        entry
+        for entry in paths
+        if isinstance(entry, dict)
+        and _is_nonempty_string(entry.get("pattern"))
+        and _is_impl_agent_name(entry.get("agent"))
+    ]
+    if len(valid_paths) != len(paths):
+        warn_invalid_impl_setting("paths")
+    return valid_paths
+
+
+def _validated_impl_extension_agents(settings: Mapping[str, object]) -> dict[str, str]:
+    extensions = settings.get("extensions", DEFAULT_IMPL_EXTENSION_AGENTS)
+    if not isinstance(extensions, Mapping):
+        warn_invalid_impl_setting("extensions")
+        return DEFAULT_IMPL_EXTENSION_AGENTS
+    valid_extensions = [
+        (ext.lower(), agent)
+        for ext, agent in extensions.items()
+        if _is_impl_extension(ext) and _is_impl_agent_name(agent)
+    ]
+    if len(valid_extensions) != len(extensions):
+        warn_invalid_impl_setting("extensions")
+        if not valid_extensions:
+            return DEFAULT_IMPL_EXTENSION_AGENTS
+    return dict(valid_extensions)
+
+
+def _matches_impl_pattern(path: PurePosixPath, pattern: str) -> bool:
+    # `/` を含むパターンでは、fnmatchcase の `*` は階層をまたいで一致する。
+    return fnmatchcase(path.as_posix() if "/" in pattern else path.name, pattern)
+
+
+def resolve_impl_agent(
+    rel_posix_path: str, settings: Mapping[str, object], installed: set[str] | None
+) -> str:
+    """プロジェクト相対パスと実装ルーティング設定から委譲先を決める。"""
+    agent, _ = resolve_impl_agent_with_source(rel_posix_path, settings, installed)
+    return agent
+
+
+def resolve_impl_agent_with_source(
+    rel_posix_path: str, settings: Mapping[str, object], installed: set[str] | None
+) -> tuple[str, str]:
+    """委譲先と、その決め手になった設定を返す。"""
+    path = PurePosixPath(rel_posix_path)
+    default_agent = _validated_impl_agent_name(settings, "default_agent", DEFAULT_IMPL_AGENT)
+    test_agent = _validated_impl_agent_name(settings, "test_agent", DEFAULT_IMPL_TEST_AGENT)
+    test_patterns = _validated_impl_string_list(
+        settings, "test_patterns", DEFAULT_IMPL_TEST_PATTERNS
+    )
+    extensions = _validated_impl_extension_agents(settings)
+    paths = _validated_impl_paths(settings)
+
+    for entry in paths:
+        if _matches_impl_pattern(path, entry["pattern"]):
+            agent, source = entry["agent"], "paths"
+            break
+    else:
+        extension = path.suffix.lower()
+        if any(_matches_impl_pattern(path, pattern) for pattern in test_patterns):
+            agent, source = test_agent, "test_patterns"
+        elif extension in extensions:
+            agent, source = extensions[extension], "extensions"
+        else:
+            agent, source = default_agent, "default"
+
+    if source != "paths" and installed is not None and agent not in installed:
+        fallback = default_agent if default_agent in installed else DEFAULT_IMPL_AGENT
+        if fallback != agent:
+            return fallback, "not_installed"
+    return agent, source
+
 
 # エージェントルーティング設定（catch-all の general-purpose を除く 29 エージェント分）
 AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
