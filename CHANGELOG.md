@@ -20,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **TypeScript のバックエンドの実装エージェント `backend-ts-dev` を追加**: Node.js（Hono・Express）・CLI・MCP サーバーの TypeScript を担当する。既定の対応表は変えず（`.ts` は general-purpose のまま）、`cli-tools.local.yaml` の `implementation_routing.paths` で選ぶ。
 
-- **実装の担当をパスごとに解く CLI `resolve_impl_agent.py` を追加**: 編集の直前の判定と同じ関数で担当を出す。`/order`・`/review` の自動修正・`/tdd` はこの CLI で担当を決め、`/order` は実装と一緒に書くテストを実装のタスクに含める（ADR-20261129-073）。
+- **実装の担当をパスごとに解く CLI `resolve_impl_agent.py` を追加**: 編集の直前の判定と同じ関数で、担当とテストのファイルかどうかを出す（`path<TAB>agent<TAB>source<TAB>test`）。`/order`・`/review` の自動修正・`/tdd` はこの CLI で担当を決め、`/order` は実装と一緒に書くテストを実装のタスクに含める（`implementation_routing.paths` にテストの行を書いた設定でも同じ。ADR-20261129-073）。
 
 - **メインのコード編集を担当の実装エージェントへ振り分ける hook を追加（ADR-20261129-072）**: メインのセッションが人の入力 1 回あたり 10 行を超えてコードを編集しようとすると拒否し、担当のエージェントを示す。担当は `cli-tools.yaml` の `implementation_routing`（拡張子の既定表と、プロジェクトのパスの上書き）で決まり、判定は audit の `impl_routing` に残る。既定で有効（下の Changed の BREAKING を参照）。
 

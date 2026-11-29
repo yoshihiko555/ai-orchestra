@@ -97,7 +97,7 @@ AI Orchestra の全パッケージ一覧と詳細。`packages/*/agents` と `pac
 | hook   | `impl-routing-guard.py`   | PreToolUse: メインのコード編集が人の入力 1 回あたりの上限（既定 10 行）を超えると拒否し、担当の実装エージェントを示す。UserPromptSubmit: 合計を数え直し、7 日より古い状態ファイルを消す（ADR-20261129-072） |
 | util   | `route_config.py`         | ルーティング設定読み込み・エージェント検出ロジック       |
 | util   | `jev_router.py`           | Jev による判定（`router.engine: jev` のときだけ使う）    |
-| script | `resolve_impl_agent.py`   | 実装の担当をパスごとに解く CLI（hook と同じ関数。`path<TAB>agent<TAB>source`）。`/order`・`/review`・`/tdd` が使う |
+| script | `resolve_impl_agent.py`   | 実装の担当をパスごとに解く CLI（hook と同じ関数。`path<TAB>agent<TAB>source<TAB>test`）。`/order`・`/review`・`/tdd` が使う |
 | agents | 29 定義                   | planner, architect, code-reviewer, general-purpose 等    |
 | rule   | `orchestra-usage.md`      | AI Orchestra 使用ガイド                                  |
 | rule   | `agent-routing-policy.md` | エージェントルーティングポリシー                         |

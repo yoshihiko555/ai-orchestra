@@ -48,14 +48,15 @@
   "${AI_ORCHESTRA_PYTHON:-python3}" "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" <対象ファイル>...
   ```
 
-  - 出力は対象ごとに `path<TAB>agent<TAB>source` の 1 行。`source` が `test_patterns` の行はテストのファイル、
-    `agent` が `-` の行は担当の要らない対象（コードでない・`.claude/` 配下・プロジェクトの外）
-  - 担当は、テストでないコードの対象（`agent` が `-` でなく、`source` が `test_patterns` でない行）の `agent` に
+  - 出力は対象ごとに `path<TAB>agent<TAB>source<TAB>test` の 1 行。4 列目が `test` の行はテストのファイル
+    （`test_patterns` に当たる。`paths` で担当が決まったテストも `source` は `paths` になるので、`source` では
+    見分けない）、`agent` が `-` の行は担当の要らない対象（コードでない・`.claude/` 配下・プロジェクトの外）
+  - 担当は、テストでないコードの対象（`agent` が `-` でなく、4 列目が `test` でない行）の `agent` に
     する。実装と一緒に書くテストは同じタスクに含め、テストのためにタスクを分けない。テストでないコードの対象が
     無く、テストのファイルがあるタスク（テストだけを書く）は、テストの行の `agent`（既定は tester）にする
     （ADR-20261129-073）
-  - テストでない対象の `agent` が複数になるときはタスクを分ける。`agent` が `-` の対象だけのタスク（文書・
-    設定だけ）には担当を書かない
+  - テストでない対象の `agent` が複数になるときはタスクを分ける。テストだけを書くタスクで、テストの行の `agent` が
+    複数になるときも分ける。`agent` が `-` の対象だけのタスク（文書・設定だけ）には担当を書かない
   - 対象のパスは、プロジェクトのルートからの相対パス（または絶対パス）で渡す。CLI はカレントディレクトリでは
     なくプロジェクトを基準に解く
   - CLI を実行できない（`AI_ORCHESTRA_DIR` が無い、終了コードが 0 でない、出力の行数が対象の数と合わない）

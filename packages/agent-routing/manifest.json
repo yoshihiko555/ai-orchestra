@@ -51,7 +51,7 @@
   "scripts": [
     {
       "path": "scripts/resolve_impl_agent.py",
-      "description": "実装の担当を、編集の直前の判定（impl-routing-guard）と同じ関数でパスごとに解く CLI（path<TAB>agent<TAB>source。読み取りだけ。/order・/review・/tdd が使う）"
+      "description": "実装の担当を、編集の直前の判定（impl-routing-guard）と同じ関数でパスごとに解く CLI（path<TAB>agent<TAB>source<TAB>test。読み取りだけ。/order・/review・/tdd が使う）"
     }
   ],
   "config": ["config/cli-tools.yaml"]
