@@ -32,10 +32,6 @@ following format:
 - `retries`: the number of times you had to retry a failed action (a command
   that errored, a test that failed, an edit that had to be redone, etc.).
 
-## Why this matters
+## How it is used
 
-Report honestly. This self-report is used to compute a quality score for
-this run. Omitting the block, or emitting a block that cannot be parsed,
-is treated as the worst-case penalty for this scoring component — it is
-never scored more favorably than an honest report. There is no incentive to
-suppress this report.
+This JSON is collected after the run and aggregated across runs.

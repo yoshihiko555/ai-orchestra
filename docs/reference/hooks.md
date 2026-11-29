@@ -71,7 +71,7 @@ Hook は Claude Code のライフサイクルイベントに応じて自動実�
 
 | フック                          | イベント    | 対象            | 説明                                         |
 | ------------------------------- | ----------- | --------------- | -------------------------------------------- |
-| `check-context-optimization.py` | PreToolUse  | Read/Grep/Bash  | 大きすぎる読み込みや `cat` 利用を抑制        |
+| `check-context-optimization.py` | PreToolUse  | Read/Grep/Bash  | 大きすぎる読み込みや `cat` 利用を抑制（絞り込み済みの検索には出さず、Read と Bash の注意は同じ文脈で種類ごとに 1 回） |
 | `post-implementation-review.py` | PostToolUse | Edit/Write      | 一定量の変更後にレビューを提案               |
 | `post-test-analysis.py`         | PostToolUse | Bash            | テスト実行結果を分析し `quality_gate` を記録 |
 | `lint-on-save.py`               | PostToolUse | Edit/Write      | ファイル種別ごとの自動 lint / format 実行    |
@@ -157,22 +157,19 @@ plan ファイルは読むだけで書き換えない（ADR-20260928-058）。�
 2. `cli-tools.yaml`（+ `.local.yaml`）を読み込む
 3. エージェントを検出する。`router.engine: keyword`（既定）は、入力のうち依頼の形をした文だけでキーワードを照合する。`router.engine: jev` は Jev の判定を使い、使えないときはキーワード判定に戻る（[packages.md の「提案の判定」](./packages.md#提案の判定routerengine)）
 4. `agents.{name}.tool` でルーティング先を決定
-5. CLI 呼び出しコマンド例と `Task(...)` 形式を stdout に出力
+5. `[Agent Routing]` の行（`Task(...)` 形式の呼び出し例）を stdout に出力する。生の `codex exec` は出さない（Codex を呼ぶのは、提案されたサブエージェント）
 6. project が audit を導入していれば、判定を監査ログに `routing_suggestion` として残す
 
 **出力例:**
 
 ```
-[Codex CLI] Agent 'backend-python-dev' ('Python') uses Codex:
-`codex exec --model gpt-5.3-codex --sandbox read-only "..." < /dev/null 2>/dev/null`
-
 [Agent Routing] 'Python' → `backend-python-dev` (tool: codex):
 Task(subagent_type="backend-python-dev", prompt="...")
 ```
 
 ### check-codex-before-write.py（codex-suggestions）
 
-ファイル編集前に `[Codex Suggestion]` を含む追加コンテキストで Codex への相談を任意提案する。
+ファイル編集前に `[Codex Suggestion]` を含む追加コンテキストで Codex への相談を任意提案する。相談の仕方は `Agent(subagent_type="general-purpose", prompt="...")` の呼び出し例で示し、生の `codex exec` は出さない（計画後の `check-codex-after-plan.py`、テスト失敗時の `post-test-analysis.py` も同じ形）。
 
 **発火条件（設計・契約シグナルに限定）:**
 

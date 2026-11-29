@@ -24,7 +24,7 @@
 
 - 相談済み・軽微・適用外の場合は、そのまま編集を続行してよい。それ以外でも追加相談は任意であり、採否やスキップ理由を毎回説明する義務はない。
 - 設計上の不確実性があり相談が有用なら、相談内容を絞ってサブエージェント等へ依頼する。
-- 相談する場合は `codex-delegation.md` / `codex-system` の既存手順に従う。`[Resolved Routing]` があればその解決結果を使い、なければ base + `.local.yaml` から enabled / tool / model / sandbox / flags を解決する。sandbox の無効化条件、内側 sandbox と flags の安全性検証、prompt の安全な受け渡し、非対話実行条件を省略しない。
+- 相談する場合は、提案文の呼び出し例（`Agent(subagent_type="general-purpose", prompt="...")`）のとおりサブエージェントに渡し、メインから `codex exec` を直接呼ばない。サブエージェントは `codex-delegation.md` / `codex-system` の既存手順に従う。`[Resolved Routing]` があればその解決結果を使い、なければ base + `.local.yaml` から enabled / tool / model / sandbox / flags を解決する。sandbox の無効化条件、内側 sandbox と flags の安全性検証、prompt の安全な受け渡し、非対話実行条件を省略しない。
 
 ## 通知の抑制と相談済み判断
 

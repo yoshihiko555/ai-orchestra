@@ -275,43 +275,6 @@ class TestShouldSuggestCodex:
         assert result is False
 
 
-class TestBuildCodexCommand:
-    """_build_codex_command のテスト。"""
-
-    def test_defaults(self):
-        """デフォルト値でコマンドを構築。
-
-        フォールバック既定値は hook_common の SSOT 定数を参照するため、
-        モデル名を literal で固定せず定数と照合する（モデル変更で壊れない）。
-        DEFAULT_CODEX_FLAGS は空文字（`--full-auto` は codex exec が未知引数として
-        拒否するためフォールバックから除去済み）。空文字定数は `in` が常に真になり
-        検証が無意味化するため、ここでは「無効フラグを含まない」ことを確認する。
-        """
-        # 空文字定数では `in` が常に真になり検証が無意味化するため非空をガード
-        assert codex_write.DEFAULT_CODEX_MODEL
-        assert codex_write.DEFAULT_CODEX_FLAGS == ""
-        result = codex_write._build_codex_command({})
-        assert codex_write.DEFAULT_CODEX_MODEL in result
-        assert codex_write.DEFAULT_CODEX_SANDBOX_ANALYSIS in result
-        assert "--full-auto" not in result
-        assert "  " not in result
-        assert "< /dev/null" in result
-
-    def test_custom_config(self):
-        """カスタム設定でコマンドを構築。"""
-        config = {
-            "codex": {
-                "model": "o3-pro",
-                "sandbox": {"analysis": "workspace-write"},
-                "flags": "--quiet",
-            }
-        }
-        result = codex_write._build_codex_command(config)
-        assert "o3-pro" in result
-        assert "workspace-write" in result
-        assert "--quiet" in result
-
-
 class TestCodexWriteMain:
     """check-codex-before-write main() のテスト。"""
 

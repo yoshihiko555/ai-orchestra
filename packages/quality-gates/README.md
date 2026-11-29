@@ -6,7 +6,7 @@
 ## 何をするか
 
 編集直後の formatter/lint 実行、変更規模に応じたレビュー・テスト実行の提案、テスト実行結果の
-分析と Codex への相談提案、テスト改ざん（skip 追加・抑制コメント・テストファイル削除）の検知、
+分析とサブエージェント経由の Codex への相談の提案、テスト改ざん（skip 追加・抑制コメント・テストファイル削除）の検知、
 テストファイル変更時の評価セット（`docs/evaluation/<pkg>.md`）突合案内、ターン終了時の軽量
 サマリー通知を行う。`final-text-enforcer.py` は、最後の assistant メッセージにテキストが
 ないターンを block して、結果の要約を最後のテキストとして出してから終了するよう促す。
@@ -24,9 +24,9 @@
 
 | フック                          | タイミング                                     | 内容                                                                                        |
 | ------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `check-context-optimization.py` | PreToolUse (Read/Grep/Bash)                    | 大きすぎる読み込みや `cat` 利用等を検出し、エスカレーション戦略への切り替えを提案           |
+| `check-context-optimization.py` | PreToolUse (Read/Grep/Bash)                    | 大きすぎる読み込みや `cat` 利用等を検出し、エスカレーション戦略への切り替えを提案。絞り込み済みの検索（`-c`・`-l`・`-maxdepth`、`\| head`・`\| wc -l`）には出さず、Read と Bash の注意は同じセッションでは種類ごとに 1 回（サブエージェントは別に 1 回） |
 | `post-implementation-review.py` | PostToolUse (Edit/Write)                       | 変更ファイル数3以上または変更行数100以上でレビューを提案（TTL 24時間で再武装）              |
-| `post-test-analysis.py`         | PostToolUse (Bash)                             | テスト実行結果を分析し `quality_gate` イベントを記録。失敗時は既定でブロック（exit code 2） |
+| `post-test-analysis.py`         | PostToolUse (Bash)                             | テスト実行結果を分析し `quality_gate` イベントを記録。失敗時は既定でブロック（exit code 2）し、Codex への相談を `general-purpose` サブエージェントに渡す呼び出し例を示す |
 | `lint-on-save.py`               | PostToolUse (Edit/Write)                       | ファイル種別ごとの formatter/linter を実行し結果を報告                                      |
 | `test-tampering-detector.py`    | PostToolUse (Edit/Write/Bash/Delete/MultiEdit) | skip 追加・抑制コメント・テストファイル削除を検知                                           |
 | `test-gate-checker.py`          | PostToolUse (Edit/Write)                       | 大きな変更後にテスト未実行を検知し実行を提案                                                |

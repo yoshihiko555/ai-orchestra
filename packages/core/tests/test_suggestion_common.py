@@ -83,13 +83,32 @@ def test_agent_type_only_can_claim_as_main_context(tmp_path, with_session) -> No
         assert not (tmp_path / ".claude").exists()
 
 
-@pytest.mark.parametrize("payload", [{}, {"session_id": ""}, {"session_id": None}])
+@pytest.mark.parametrize(
+    "payload", [{}, {"session_id": ""}, {"session_id": " \t\n"}, {"session_id": None}]
+)
 def test_missing_session_allows_each_claim_without_persisting_state(tmp_path, payload) -> None:
     for _ in range(3):
         assert (
             suggestion_common.claim_suggestion(payload, str(tmp_path), "codex", "DESIGN.md") is True
         )
     assert not (tmp_path / ".claude").exists()
+
+
+@pytest.mark.parametrize("session_id", ["", " \t\n", None, 123])
+def test_session_marker_without_usable_session_creates_no_state(tmp_path, session_id) -> None:
+    payload = {"session_id": session_id}
+    for _ in range(3):
+        assert suggestion_common.claim_session_marker(payload, str(tmp_path), "ns", "t") is True
+    assert not (tmp_path / ".claude").exists()
+
+
+def test_session_marker_can_be_claimed_once_by_a_subagent(tmp_path) -> None:
+    payload = {"session_id": "subagent-session", "agent_id": "child"}
+    assert suggestion_common.claim_session_marker(payload, str(tmp_path), "context", "read") is True
+    assert (
+        suggestion_common.claim_session_marker(payload, str(tmp_path), "context", "read") is False
+    )
+    assert _marker_path(tmp_path, "subagent-session", "context", "read").read_bytes() == b""
 
 
 def test_tool_input_subagent_type_does_not_prevent_claim(tmp_path) -> None:

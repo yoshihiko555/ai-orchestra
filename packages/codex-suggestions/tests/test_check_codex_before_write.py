@@ -357,7 +357,14 @@ def test_main_outputs_suggestion_when_project_local_config_exists(tmp_path, monk
 
     output = json.loads(stdout)
     context = output["hookSpecificOutput"]["additionalContext"]
-    assert "[Codex Suggestion]" in context
+    assert context.startswith("[Codex Suggestion] 契約・抽象インターフェース宣言の変更. ")
+    assert context.splitlines()[-1] == (
+        'Agent(subagent_type="general-purpose", prompt="Codex に相談してください: '
+        '{対象ファイル} の設計・契約の変更（{変更の要点}）の妥当性とリスク")'
+    )
+    assert "codex exec" not in context
+    assert "--sandbox" not in context
+    assert "< /dev/null" not in context
 
 
 # --- EV-19: プロジェクト外パスの除外 ---
@@ -1014,28 +1021,34 @@ def test_main_project_root_config_and_local_override_outrank_cwd_shadow(
     else:
         context = json.loads(stdout)["hookSpecificOutput"]["additionalContext"]
         assert "[Codex Suggestion]" in context
-        assert "root-model" in context
-        assert "shadow-model" not in context
         assert len([path for path in state_dir.rglob("*") if path.is_file()]) == 1
         assert _run_main_with_stdin(payload) == ("", "", 0)
     assert not (subdir / ".claude/state").exists()
 
 
+@pytest.mark.parametrize("env_value", [None, ""], ids=["unset", "empty"])
 @pytest.mark.parametrize("enabled", [False, True])
-def test_main_without_project_env_uses_cwd_config(tmp_path, monkeypatch, enabled) -> None:
-    """環境変数がなければ親ではなく payload の cwd が設定・marker の基準になる。"""
+def test_main_without_project_env_uses_cwd_config(
+    tmp_path, monkeypatch, enabled, env_value
+) -> None:
+    """環境変数が未設定・空なら親ではなく payload の cwd が設定・marker の基準になる。
+
+    親と cwd で codex.enabled を逆にし、正しい root の設定が使われたときだけ
+    提案が出る（有効 cwd + 無効親 → 出る / 無効 cwd + 有効親 → 出ない）。
+    """
     project_dir = tmp_path / "project"
     subdir = project_dir / "src"
-    for directory, is_enabled, model in [
-        (project_dir, not enabled, "parent-model"),
-        (subdir, enabled, "cwd-model"),
+    for directory, is_enabled in [
+        (project_dir, not enabled),
+        (subdir, enabled),
     ]:
         config_path = directory / ".claude/config/agent-routing/cli-tools.yaml"
         config_path.parent.mkdir(parents=True)
-        config_path.write_text(
-            f"codex:\n  enabled: {str(is_enabled).lower()}\n  model: {model}\n", encoding="utf-8"
-        )
-    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+        config_path.write_text(f"codex:\n  enabled: {str(is_enabled).lower()}\n", encoding="utf-8")
+    if env_value is None:
+        monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    else:
+        monkeypatch.setenv("CLAUDE_PROJECT_DIR", env_value)
     stdout, stderr, exit_code = _run_main_with_stdin(
         {
             "tool_name": "Write",
@@ -1049,8 +1062,6 @@ def test_main_without_project_env_uses_cwd_config(tmp_path, monkeypatch, enabled
     if enabled:
         context = json.loads(stdout)["hookSpecificOutput"]["additionalContext"]
         assert "[Codex Suggestion]" in context
-        assert "cwd-model" in context
-        assert "parent-model" not in context
         assert len([path for path in (subdir / ".claude/state").rglob("*") if path.is_file()]) == 1
     else:
         assert stdout == ""

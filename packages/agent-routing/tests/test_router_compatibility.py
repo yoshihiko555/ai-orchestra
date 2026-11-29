@@ -36,13 +36,6 @@ def test_legacy_tool_aliases_belong_to_direct_execution(legacy_tool: str) -> Non
     assert route_config.get_agent_tool("researcher", config) == "claude-direct"
 
 
-@pytest.mark.parametrize("legacy_tool", ["antigravity", "gemini"])
-def test_legacy_tool_does_not_propose_a_cli_command(legacy_tool: str) -> None:
-    config = {legacy_tool: {"enabled": True, "model": "obsolete-model"}}
-
-    assert route_config.build_cli_suggestion(legacy_tool, "researcher", "調査", config) is None
-
-
 @pytest.mark.parametrize("codex_enabled", [True, False])
 def test_auto_aliases_offer_only_available_codex(codex_enabled: bool) -> None:
     config = {

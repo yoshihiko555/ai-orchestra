@@ -57,27 +57,6 @@ class TestPostImplementationReview:
 class TestPostTestAnalysis:
     """post-test-analysis.py のテスト。"""
 
-    def test_build_codex_command_uses_loaded_config(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """cli-tools 設定から Codex コマンドを組み立てる。"""
-        monkeypatch.setattr(
-            post_test_analysis,
-            "load_package_config",
-            lambda *args: {
-                "codex": {
-                    "model": "gpt-test",
-                    "sandbox": {"analysis": "workspace-write"},
-                    "flags": "--dangerously-fast",
-                }
-            },
-        )
-
-        command = post_test_analysis._build_codex_command({"cwd": "/project"})
-
-        assert "gpt-test" in command
-        assert "workspace-write" in command
-        assert "--dangerously-fast" in command
-        assert "< /dev/null" in command
-
     def test_main_successful_exit_with_error_text_does_not_block_quality_gate(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -94,11 +73,6 @@ class TestPostTestAnalysis:
             post_test_analysis, "load_trace_state", lambda **_kwargs: {"tid": "tid-1"}
         )
         monkeypatch.setattr(post_test_analysis, "emit_event", lambda *_args, **_kwargs: None)
-        monkeypatch.setattr(
-            post_test_analysis,
-            "load_package_config",
-            lambda *args: {"codex": {"model": "gpt-test", "sandbox": {"analysis": "read-only"}}},
-        )
         _make_stdin(
             {
                 "tool_name": "Bash",

@@ -20,9 +20,6 @@ if _orchestra_dir:
         sys.path.insert(0, _core_hooks)
 
 from hook_common import (  # noqa: E402, F401
-    DEFAULT_CODEX_FLAGS,
-    DEFAULT_CODEX_MODEL,
-    DEFAULT_CODEX_SANDBOX_ANALYSIS,
     TASK_NOTIFICATION_TAG,
     configured_agent_tool,
     get_agent_tool,
@@ -643,20 +640,3 @@ def build_aliases(config: dict) -> dict[str, list[str]]:
         if task_alias not in aliases[tool]:
             aliases[tool].append(task_alias)
     return aliases
-
-
-def build_cli_suggestion(tool: str, agent: str, trigger: str, config: dict) -> str | None:
-    """CLI コマンド提案文字列を構築。CLI 無効または claude-direct の場合は None。"""
-    if tool == "codex":
-        if not is_cli_enabled("codex", config):
-            return None
-        c = config.get("codex", {})
-        model = c.get("model", DEFAULT_CODEX_MODEL)
-        sandbox = c.get("sandbox", {}).get("analysis", DEFAULT_CODEX_SANDBOX_ANALYSIS)
-        flags = c.get("flags", DEFAULT_CODEX_FLAGS)
-        flags_part = f"{flags} " if flags else ""
-        return (
-            f"[Codex CLI] Agent '{agent}' ('{trigger}') uses Codex:\n"
-            f'`codex exec --model {model} --sandbox {sandbox} {flags_part}"..." < /dev/null 2>/dev/null`'
-        )
-    return None

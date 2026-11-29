@@ -540,7 +540,7 @@ check と集計テストは API 不要です。実評価は人の了承後にだ
 `[Codex Suggestion]` は、操作の保留や追加相談を求める必須指示ではありません。
 相談済み・軽微・適用外ならそのまま続行でき、採否を毎回説明する必要もありません。
 一方、`[Resolved Routing]` / `agents.<name>.tool` の指定とスキル固有の委譲義務は引き続き必須です。
-相談する場合も、既存の config 解決・sandbox 安全条件に従います。
+相談する場合は、提案文の `Agent(subagent_type="general-purpose", prompt="...")` の例のとおりサブエージェントに渡し、メインから `codex exec` を直接呼びません。サブエージェントは既存の config 解決・sandbox 安全条件に従います。
 
 - **Codex（編集前）**: `DESIGN.md` / `ARCHITECTURE.md` の basename、明確な設計パス（`design/`・`architecture/`・`schema/`・`schemas/`・`interfaces/`・`contracts/` 等）、契約宣言の変更に限定します。TS/JS の `interface` は通常パスではコードシグナルとせず、設計パス内の変更としてのみ対象にします。`Props` という名前だけでは除外しません。`core` / `config` / `model`・通常の class・文字数・`src/` だけでは提案しません。
 - **宣言の差分**: Edit は old/new、設計パス以外のソース（`.py` / `.pyi` / `.ts` / `.tsx` / `.js` / `.jsx` / `.java`）への Write はディスク上の旧本文と新本文の宣言を比較し、同じならコードシグナルを抑制します。新規ファイルの旧本文は空とします。旧本文が読取不能・大き過ぎ・非通常ファイル・非 UTF-8 の場合は任意通知を抑制し、exit 0 にします。設計パスは旧本文比較と独立に判定します。
