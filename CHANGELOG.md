@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.10] - 2026-11-30
+
 ### Changed
 
 - **BREAKING** **Anthropic のプロファイルの出力上限の既定を16000にし、`llm ask` の要求に effort `medium` を付けた**: `max_output_tokens` を指定しないプロファイルが対象で、ほかのプロバイダは4096のまま。local 設定で古いモデルを選んだプロファイルは、effort を受け付けない（Sonnet 4.5・Haiku 4.5 など）か、出力上限が16000より低いと API エラー（終了コード7）になる。その場合は `max_output_tokens` を指定するか、新しいモデルにする。
