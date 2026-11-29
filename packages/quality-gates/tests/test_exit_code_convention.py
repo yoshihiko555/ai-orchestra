@@ -1,7 +1,7 @@
 """EV-18: exit code 規約の横断テスト。
 
-8 hook（evaluation-set-checker.py 含む）について、post-test-analysis.py が
-blocking 規約の exit code 2 を使い、他の 7 hook は非ゼロ exit を使わないことを
+9 hook（evaluation-set-checker.py、final-text-enforcer.py 含む）について、post-test-analysis.py が
+blocking 規約の exit code 2 を使い、他の 8 hook は非ゼロ exit を使わないことを
 それぞれ独立に保証する。
 """
 
@@ -23,6 +23,7 @@ _ALL_HOOKS = (
     "test-gate-checker.py",
     "turn-end-summary.py",
     "evaluation-set-checker.py",
+    "final-text-enforcer.py",
 )
 
 _BLOCKING_HOOK = "post-test-analysis.py"

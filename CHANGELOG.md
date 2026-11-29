@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **最後のテキスト出力を促す Stop hook `final-text-enforcer` を追加**: テキストなしで終了するターンを block し、結果の要約を出してから終了するよう促す。既定オンで、quality-gates の local 設定から無効化できる。
+
 - **TypeScript のバックエンドの実装エージェント `backend-ts-dev` を追加**: Node.js（Hono・Express）・CLI・MCP サーバーの TypeScript を担当する。既定の対応表は変えず（`.ts` は general-purpose のまま）、`cli-tools.local.yaml` の `implementation_routing.paths` で選ぶ。
 
 - **実装の担当をパスごとに解く CLI `resolve_impl_agent.py` を追加**: 編集の直前の判定と同じ関数で担当を出す。`/order`・`/review` の自動修正・`/tdd` はこの CLI で担当を決め、`/order` は実装と一緒に書くテストを実装のタスクに含める（ADR-20261129-073）。

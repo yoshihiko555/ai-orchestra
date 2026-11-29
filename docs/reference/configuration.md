@@ -581,6 +581,9 @@ quality-gates の機能フラグと状態ディレクトリの管理。Issue #15
     },
     "evaluation_set_check": {
       "enabled": true
+    },
+    "final_text_enforcer": {
+      "enabled": true
     }
   },
   "paths": {
@@ -594,6 +597,7 @@ quality-gates の機能フラグと状態ディレクトリの管理。Issue #15
 | `quality_gate`         | 品質ゲート（レビュー提案・テスト分析・ブロック等）の設定 | 有効       |
 | `context_optimization` | 大きすぎる読み込みや `cat` 利用の抑制                    | 有効       |
 | `evaluation_set_check` | 評価セット突合案内の有効/無効                            | 有効       |
+| `final_text_enforcer`  | 最後のテキスト出力を促す Stop hook。`enabled=false` で無効（`quality_gate.enabled=false` でも無効） | 有効 |
 
 `.claude/config/quality-gates/quality-gates.local.json`（opt-out 例）:
 

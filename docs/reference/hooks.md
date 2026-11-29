@@ -78,6 +78,7 @@ Hook は Claude Code のライフサイクルイベントに応じて自動実�
 | `test-tampering-detector.py`    | PostToolUse | Edit/Write/Bash | skip/disable 追加やテスト削除を警告          |
 | `test-gate-checker.py`          | PostToolUse | Edit/Write      | テスト品質ゲートチェック                     |
 | `turn-end-summary.py`           | Stop        | —               | 次ターン向け `systemMessage` を生成          |
+| `final-text-enforcer.py`        | Stop        | —               | 最後の assistant メッセージにテキストがなければ、固定 reason の `decision: block` で最後のテキスト出力を促す |
 
 ### audit
 
@@ -314,6 +315,7 @@ if __name__ == "__main__":
 ### Stop
 
 - `turn-end-summary.py`（quality-gates）
+- `final-text-enforcer.py`（quality-gates。再入・サブエージェント・transcript 読取失敗では無出力）
 
 ---
 
