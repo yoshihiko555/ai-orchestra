@@ -434,7 +434,7 @@ uv tool install -e .
 | ---------------- | ----------------------------------------------------------------------------------------------------------- |
 | コア             | `planner` `researcher` `requirements`                                                                       |
 | 設計             | `architect` `api-designer` `data-modeler` `auth-designer` `spec-writer`                                     |
-| 実装             | `frontend-dev` `backend-python-dev` `backend-go-dev`                                                        |
+| 実装             | `frontend-dev` `backend-python-dev` `backend-go-dev` `backend-ts-dev`                                       |
 | AI/ML            | `ai-architect` `ai-dev` `prompt-engineer` `rag-engineer`                                                    |
 | テスト・デバッグ | `debugger` `tester`                                                                                         |
 | レビュー（実装） | `code-reviewer` `security-reviewer` `performance-reviewer` `adversarial-reviewer`                           |
@@ -454,11 +454,13 @@ UserPromptSubmit のエージェント提案は、プロジェクトに `.claude
 そこに `<name>.md` が実在するエージェントだけを対象にする。ディレクトリが無い場合は従来の検出を維持する。
 
 既定（`router.engine: keyword`）では、入力のうち依頼の形をした文（「〜して」「〜してください」「please / can you + 動詞」等）だけでトリガー語を照合し、報告・過去形・否定・引用だけの入力には提案しない。
+`backend-ts-dev` は `Node.js`、`Hono`、「Express で」、`express server` などで提案する。
 `cli-tools.local.yaml` で `router.engine: jev` にし、TypeSafe の API キーを置くと、TypeSafe の Jev で判定する（任意）。入力の先頭最大 1200 文字を、既知の秘密情報・URL 等を伏せたうえで外部（api.typesafe.ai）に送る。使えないときはキーワード判定に戻る。
 手順・送る内容・費用・遅れは [提案の判定（`router.engine`）](docs/reference/packages.md#提案の判定routerengine) を参照。
 
 コードの実装は、担当の実装エージェントが行う（ADR-20261129-072）。メインのセッションが人の入力 1 回あたり 10 行を超えてコードを編集しようとすると、`impl-routing-guard.py` が拒否して担当（`backend-python-dev`・`frontend-dev`・`tester` など）を示す。
-`/order` は plan ファイルのタスクに `担当: <agent>` を書き、`/goal` はその担当に渡す。既定で有効で、止めるには `cli-tools.local.yaml` で `implementation_routing.enabled: false` にする。担当の決め方と緩め方は [implementation_routing セクション](docs/reference/configuration.md#implementation_routing-セクション) を参照。
+`/order` は plan ファイルのタスクに、hook と同じ関数で解く CLI（`packages/agent-routing/scripts/resolve_impl_agent.py`）で決めた `担当: <agent>` を書き、`/goal` はその担当に渡す。実装と一緒に書くテストは実装のタスクに含める（ADR-20261129-073）。既定で有効で、止めるには `cli-tools.local.yaml` で `implementation_routing.enabled: false` にする。担当の決め方と緩め方は [implementation_routing セクション](docs/reference/configuration.md#implementation_routing-セクション) を参照。
+CLI のファイルパスと `--project` には、半角スペースを含む印字可能な文字を使える。
 
 `spec-reviewer` と `/reverse` の `reverse-coordinator` は既定で `repo-reader`（Gemini）に結び付き、実装・設計書やリポジトリの概観に必要な該当箇所を agent で集めます。裏取りと判定は Claude 自身が行います。
 `researcher` は `research` のまま、Web・添付の調査には `orchex llm ask --profile research`、リポジトリの調査には `orchex llm agent --profile research` を使い分けます。3エージェントとも、キー未設定・プロバイダ無効・SDK未導入の場合は理由付きで `claude-direct` に戻り、Claude だけで調査を完結させます。

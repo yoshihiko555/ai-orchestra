@@ -94,10 +94,11 @@ AI Orchestra の全パッケージ一覧と詳細。`packages/*/agents` と `pac
 | 種別   | 名前                      | 説明                                                     |
 | ------ | ------------------------- | -------------------------------------------------------- |
 | hook   | `agent-router.py`         | UserPromptSubmit: プロンプトからエージェントを検出し提案 |
-| hook   | `impl-routing-guard.py`   | PreToolUse: メインのコード編集が人の入力 1 回あたりの上限（既定 10 行）を超えると拒否し、担当の実装エージェントを示す。UserPromptSubmit: 合計を数え直す（ADR-20261129-072） |
+| hook   | `impl-routing-guard.py`   | PreToolUse: メインのコード編集が人の入力 1 回あたりの上限（既定 10 行）を超えると拒否し、担当の実装エージェントを示す。UserPromptSubmit: 合計を数え直し、7 日より古い状態ファイルを消す（ADR-20261129-072） |
 | util   | `route_config.py`         | ルーティング設定読み込み・エージェント検出ロジック       |
 | util   | `jev_router.py`           | Jev による判定（`router.engine: jev` のときだけ使う）    |
-| agents | 28 定義                   | planner, architect, code-reviewer, general-purpose 等    |
+| script | `resolve_impl_agent.py`   | 実装の担当をパスごとに解く CLI（hook と同じ関数。`path<TAB>agent<TAB>source`）。`/order`・`/review`・`/tdd` が使う |
+| agents | 29 定義                   | planner, architect, code-reviewer, general-purpose 等    |
 | rule   | `orchestra-usage.md`      | AI Orchestra 使用ガイド                                  |
 | rule   | `agent-routing-policy.md` | エージェントルーティングポリシー                         |
 | rule   | `api-delegation.md`       | API 利用サブエージェントの呼出し・待機・根拠確認          |
@@ -155,7 +156,7 @@ AI Orchestra の全パッケージ一覧と詳細。`packages/*/agents` と `pac
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Planning       | planner, researcher, requirements                                                                                                                 |
 | Design         | architect, api-designer, data-modeler, auth-designer, spec-writer                                                                                 |
-| Implementation | frontend-dev, backend-python-dev, backend-go-dev                                                                                                  |
+| Implementation | frontend-dev, backend-python-dev, backend-go-dev, backend-ts-dev                                                                                  |
 | AI/ML          | ai-architect, ai-dev, prompt-engineer, rag-engineer                                                                                               |
 | Test/Debug     | debugger, tester                                                                                                                                  |
 | Review         | code-reviewer, security-reviewer, performance-reviewer, spec-reviewer, architecture-reviewer, ux-reviewer, adversarial-reviewer, finding-verifier |

@@ -27,6 +27,7 @@
     "agents/auth-designer.md",
     "agents/backend-go-dev.md",
     "agents/backend-python-dev.md",
+    "agents/backend-ts-dev.md",
     "agents/code-reviewer.md",
     "agents/data-modeler.md",
     "agents/debugger.md",
@@ -80,7 +81,7 @@
       "config/core/task-memory.yaml": "c059d1d84cd186fcf7f20bb9ffcb7475b3355784a3a0c890f1a39312f4ffe9b1"
     },
     "agent-routing": {
-      "config/agent-routing/cli-tools.yaml": "af07bae3dbc5ba35e886d876d0d1f20621e0a079190cf2729d0246ea75052baf",
+      "config/agent-routing/cli-tools.yaml": "ec356aa6321261018dcaae5d1d671870d594cce90a700c10ea9e13f9fc9bf987",
       "agents/ai-architect.md": "18b68a981f995bf63d8a5e5b6d611c4b9911554f46b5c215faee810dca4a77d0",
       "agents/ai-dev.md": "3eb5e70c7fc685616fa8de6cdd867273da02c108519b835d8a0ff7b8514b1cbd",
       "agents/api-designer.md": "60a42c33973e169e31e91a46982139cde56aafe899f6797a59dc365e5c0110c0",
@@ -89,6 +90,7 @@
       "agents/auth-designer.md": "6e7291a42a84fa90b6ecdc3a0fb4ad4de5509a58c55396d034b2ccf756a60aff",
       "agents/backend-go-dev.md": "5f0cf121b02d64f8ab501c916c4f6a6b333d398429e887e450869388057be181",
       "agents/backend-python-dev.md": "da4b30a7c7e277e43f3190bc290b74fdbf15a6a5fcbcd545126052fb0d8130e2",
+      "agents/backend-ts-dev.md": "ccee2feb3a7a3f04060bfd71aeb81295fc5088d04015116084f0374f632cf39c",
       "agents/code-reviewer.md": "63c518f75f2704414aac6a88c9366cdca84e5b484988b1b510fd80172f2225ba",
       "agents/data-modeler.md": "6bd59133cfc0950fa47b193f3e9ef73d97ff2bd79b5d63c67e4e3377d3256361",
       "agents/debugger.md": "294e89ee9a337f68e8f10d71f8f7406c047cb9c563c77553f72cdfbabbb4ace2",
@@ -129,7 +131,7 @@
       "config/image-generation/styles/industrial-orange.md": "1b196042aec22a7d423b44d43df2976ec392ed117a4c0d50c1c27813776c9b51"
     },
     "loop-harness": {
-      "config/loop-harness/loop-harness.yaml": "b9c0e7f287e43b4296aca425bc676b3b003388621a2e315bc318fb27bd10b1a3",
+      "config/loop-harness/loop-harness.yaml": "628918f3c15b19de5b462969094be8b78bbffd00f192224138325a319d00acc1",
       "config/loop-harness/loops/issue-loop.yaml": "f0355b7d55a1dc603fbf65ec5721056511e7891a794d523934f02062832f5257"
     },
     "fail-logs": {

@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **TypeScript のバックエンドの実装エージェント `backend-ts-dev` を追加**: Node.js（Hono・Express）・CLI・MCP サーバーの TypeScript を担当する。既定の対応表は変えず（`.ts` は general-purpose のまま）、`cli-tools.local.yaml` の `implementation_routing.paths` で選ぶ。
+
+- **実装の担当をパスごとに解く CLI `resolve_impl_agent.py` を追加**: 編集の直前の判定と同じ関数で担当を出す。`/order`・`/review` の自動修正・`/tdd` はこの CLI で担当を決め、`/order` は実装と一緒に書くテストを実装のタスクに含める（ADR-20261129-073）。
+
 - **メインのコード編集を担当の実装エージェントへ振り分ける hook を追加（ADR-20261129-072）**: メインのセッションが人の入力 1 回あたり 10 行を超えてコードを編集しようとすると拒否し、担当のエージェントを示す。担当は `cli-tools.yaml` の `implementation_routing`（拡張子の既定表と、プロジェクトのパスの上書き）で決まり、判定は audit の `impl_routing` に残る。既定で有効（下の Changed の BREAKING を参照）。
 
 - **`repo-reader` プロファイルを既定で配布**: Gemini の読み取り道具を local 設定なしで使える。
@@ -33,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **BREAKING** **実装の振り分けを既定で有効にした**: 更新後は、メインが人の入力 1 回あたり 10 行を超えるコードを直接書けない。緩めるには `cli-tools.local.yaml` の `implementation_routing.max_direct_lines` を上げる。止めるには同じ場所で `implementation_routing.enabled: false` にする。`担当` の無い既存の plan ファイルを `/goal` で回す場合も、上限を超える編集は拒否される。メインそのものが実装役になるヘッドレス実行のうち、loop-harness の LP-2 の Maker は自動で止まる。TAKT などでは環境変数 `ORCHEX_IMPL_ROUTING=off` を渡す。
+
+- **`/review` の自動修正と `/tdd` の実装の担当を、編集の直前の判定と同じ対応表で決めるように変更**: 固定の表で `frontend-dev` にしていた `.ts`・`.js` は、既定では `general-purpose` になる（テストのファイルは `tester`）。TypeScript のプロジェクトは `implementation_routing.paths` で担当を選ぶ。
 
 - **`/order` がタスクに担当を書き、`/goal` は担当の実装エージェントへ渡す**: plan ファイルのタスク行に `担当: <agent>` が加わる。`/goal` の実装担当は Claude（メイン）から実装エージェントに変わり、サブエージェントの起動が増えるぶん、時間とトークンが増える。
 

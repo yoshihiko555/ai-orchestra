@@ -198,6 +198,9 @@ agents:
   backend-python-dev:
     tool: codex
     sandbox: workspace-write
+  backend-ts-dev:
+    tool: codex
+    sandbox: workspace-write
   frontend-dev:
     tool: codex
     sandbox: workspace-write

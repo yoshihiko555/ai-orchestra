@@ -156,7 +156,7 @@ agents:
 | tool 値         | エージェント                                                                                                                                                                                                                                                                                                                                        |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `claude-direct` | architect, api-designer, code-reviewer, finding-verifier, security-reviewer, performance-reviewer, adversarial-reviewer, ux-reviewer, architecture-reviewer, auth-designer, data-modeler, docs-writer, planner, prompt-engineer, requirements, specialized-mcp-builder, support-executive-summary-generator, testing-reality-checker, engineering-privacy-engineer, engineering-identity-access-engineer, engineering-payments-billing-engineer, engineering-database-reliability-engineer, engineering-minimal-change-engineer |
-| `codex`         | ai-dev, backend-go-dev, backend-python-dev, debugger, frontend-dev, rag-engineer, spec-writer, tester                                                                                                                                                                                                                                               |
+| `codex`         | ai-dev, backend-go-dev, backend-python-dev, backend-ts-dev, debugger, frontend-dev, rag-engineer, spec-writer, tester                                                                                                                                                                                                                                               |
 | `auto`          | ai-architect, general-purpose                                                                                                                                                                                                                                                                                                                       |
 | `api`           | spec-reviewer、reverse-coordinator（api_profile: repo-reader。該当箇所の収集にagentを使用）、researcher（api_profile: research。Webはask、リポジトリはagent） |
 
@@ -183,7 +183,7 @@ implementation_routing:
 - 対象は、メインのセッション（サブエージェントの中ではない）がプロジェクト内のコードファイルを `Edit` / `Write` / `MultiEdit` / `NotebookEdit` で編集するときだけ。`.claude/` 配下、プロジェクトの外、コード以外のファイルは対象外
 - 上限を超える編集は拒否され、担当のエージェントと、あと何行まで直接直せるかが示される。合計は人の入力のたびに数え直す
 - Bash による書き込みは止めず、コードファイルへの書き込みと推定したものを audit の `impl_routing`（`decision: bash_write`）に記録する
-- 既定の対応表で担当が決まるのは `.py`（backend-python-dev）、`.go`（backend-go-dev）、`.tsx`・`.jsx`・`.vue`・`.svelte`・`.css`・`.scss`（frontend-dev）と、テストファイル（tester）。`.ts`・`.js` など表にないコードは general-purpose になる。TypeScript が中心のプロジェクトは `paths` か `extensions` で上書きする
+- 既定の対応表で担当が決まるのは `.py`（backend-python-dev）、`.go`（backend-go-dev）、`.tsx`・`.jsx`・`.vue`・`.svelte`・`.css`・`.scss`（frontend-dev）と、テストファイル（tester）。`.ts`・`.js` など表にないコードは general-purpose になる。TypeScript が中心のプロジェクトは `paths` か `extensions` で上書きする。サーバー・CLI・MCP サーバーなどのバックエンドの TypeScript は `backend-ts-dev` を選べる（`.ts` はフロントにも使うため、既定の表には入れていない）
 - `.local.yaml` との重ね方: `extensions` はキーごとに重なる。`paths`・`test_patterns`・`code_extensions` のような配列は、local に書くとベースの配列を置き換える（1 つ足すだけでも全件を書く）
 - 不正な値は、その要素だけを捨てて stderr に 1 行警告を出す。`enabled` は `false`（`0`、文字列の `false` / `off` / `no` / `0` / `disabled` も可）で止まる。`implementation_routing: false` と書いても止まる
 - 担当名は、英数字で始まり英数字と `_` `.` `:` `-` だけからなる 64 文字以内の名前にする（拒否の理由文に入るため、合わない名前は捨てる）。`paths` で指定した担当は、`.claude/agents` に無くても置き換えない
@@ -192,6 +192,8 @@ implementation_routing:
   - 共通の先頭と末尾を除いた残りが 300 行を超える編集は、比べずに多いほうの行数として数える。1 回の Write で離れた複数の場所を直すと、実際より多く数えて拒否されることがある。小さな修正は Edit で行う
   - 設定の YAML が読めない（構文エラーなど）と既定値で動き、`enabled: false` も効かない。確実に止めるには環境変数 `ORCHEX_IMPL_ROUTING=off` を使う
   - `.claude` が symlink だと合計を保存できず、1 回ごとの判定になる（stderr に警告が出る）
+  - 同じセッションの合計のロックを 2 秒待っても取れないときも、その編集の行数だけで判定する（stderr に同じ警告が出る。その編集の行数は合計に足されない）
+- 合計の状態は `.claude/state/impl-routing/` にセッションごとのファイルで持つ。人の入力のときに、7 日より古いファイル（現在のセッションの分を除く）を消す
 
 プロジェクトで担当を変える例（`cli-tools.local.yaml`）:
 
@@ -202,7 +204,22 @@ implementation_routing:
       agent: tester
     - pattern: "web/**"
       agent: frontend-dev
+    - pattern: "server/**"
+      agent: backend-ts-dev
 ```
+
+計画やスキルで担当を前もって決めるときは、hook と同じ関数で解く CLI を使う。`/order`・`/review`（自動修正）・`/tdd` はこの CLI で担当を決める。
+
+```bash
+python3 "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" server/app.ts web/App.tsx README.md
+# server/app.ts	backend-ts-dev	paths
+# web/App.tsx	frontend-dev	paths
+# README.md	-	not_code
+```
+
+- 出力はパスごとに `path<TAB>agent<TAB>source` の 1 行。`source` は担当の決まり方（`paths` / `test_patterns` / `extensions` / `default` / `not_installed`）か、対象にならない理由（`not_code` / `claude_dir` / `outside_project`。このとき `agent` は `-`）
+- `--project` を省くと `CLAUDE_PROJECT_DIR`、それも無ければカレントディレクトリを使う。相対パスはプロジェクトのルートを基準に解く（カレントディレクトリではない）。パスは存在しなくてよい
+- `enabled: false` や `ORCHEX_IMPL_ROUTING=off` でも担当を出す（止まるのは編集の直前の判定だけ）
 
 止める方法:
 

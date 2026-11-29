@@ -1468,6 +1468,7 @@ maker:
     - ai-dev
     - backend-go-dev
     - backend-python-dev
+    - backend-ts-dev
     - debugger
     - frontend-dev
     - general-purpose

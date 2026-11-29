@@ -593,3 +593,43 @@ def test_request_clauses_handle_many_blank_lines_quickly() -> None:
 def test_request_clauses_drop_indented_quoted_lines() -> None:
     prompt = "  > 単体テストを追加してください\n\t> README を直してください\n引用だけです"
     assert route_config._routing_request_clauses(prompt) == []
+
+
+def test_backend_ts_dev_matches_hono_request() -> None:
+    assert _requested_agent("Hono で API を実装して") == "backend-ts-dev"
+
+
+def test_backend_ts_dev_matches_node_js_request() -> None:
+    assert _requested_agent("Node.js のバックエンドを実装してください") == "backend-ts-dev"
+
+
+def test_backend_ts_dev_matches_english_typescript_backend_request() -> None:
+    assert _requested_agent("implement a typescript backend service") == "backend-ts-dev"
+
+
+def test_backend_ts_dev_does_not_match_typescript_alone() -> None:
+    assert _requested_agent("TypeScript でログイン画面を実装して") != "backend-ts-dev"
+
+
+def test_backend_ts_dev_does_not_match_expression() -> None:
+    assert _requested_agent("fix the regular expression parser") != "backend-ts-dev"
+
+
+def test_backend_ts_dev_is_skipped_when_not_allowed() -> None:
+    prompt = "Hono で API を実装して"
+    request = "\n".join(route_config._routing_request_clauses(prompt))
+    agent, _ = route_config.detect_agent(request, allowed_agents={"frontend-dev"})
+    assert agent != "backend-ts-dev"
+
+
+def test_backend_ts_dev_matches_japanese_express_request() -> None:
+    assert _requested_agent("Express で API サーバーを実装して") == "backend-ts-dev"
+
+
+def test_backend_ts_dev_matches_english_express_server_request() -> None:
+    assert _requested_agent("implement an express server for uploads") == "backend-ts-dev"
+
+
+def test_backend_ts_dev_does_not_match_express_as_a_verb() -> None:
+    prompt = "implement a helper to express the intent of this function"
+    assert _requested_agent(prompt) != "backend-ts-dev"

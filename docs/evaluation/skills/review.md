@@ -3,6 +3,7 @@
 **対象スキル群**: `review`（正本: `facets/instructions/review.md`, `facets/output-contracts/tiered-review.md`）
 **単位**: スキルフロー（`/review` は Phase 0-7（Phase 3 と Phase 4 の間に指摘検証の Phase 3.5 を挟む） — コンテキスト収集 → スマート選定 → 並列レビュー → 指摘検証 → 集約 → Pass/Fail 判定 → Auto-Fix → 再レビュー — の多段フローであり、複数エージェントが成果物（diff・指摘・修正）を介して連続する。スキル名は単一だが「フロー単位で作る」ポリシーに沿うフローとして扱う）
 **作成日**: 2026-07-23
+**改訂**: 2026-11-29（Phase 6 の修正エージェントを拡張子の固定の表ではなく、agent-routing の解決 CLI（`resolve_impl_agent.py`）で決めることに合わせ、表の行 8 と EV-10 を改訂。人間レビュー待ち（本 PR））
 **最終レビュー日**: 2026-09-26（ADR-20260926-056: design-flow の旧 EV-20（設計書との突合）を EV-24 として移管。前回: 2026-07-26（Phase 3.5 指摘検証・`finding-verifier` エージェント追加を反映））
 **情報源**: `facets/instructions/review.md` / `facets/output-contracts/tiered-review.md` / `packages/agent-routing/agents/adversarial-reviewer.md` / `packages/agent-routing/agents/finding-verifier.md` / `facets/instructions/skill-review-policy.md` / `cli-tools.yaml` の `review` セクション
 
@@ -32,7 +33,7 @@
 | 5        | review Phase 3.5  | 各レビュアーの Critical/High 指摘     | `finding-verifier` による反証検証（confirmed / refuted / uncertain）。`review.verify_findings: false` ならスキップ          |
 | 6        | review Phase 4    | 各レビュアーの Tiered 報告 + 検証結果 | 重複統合済みの Review Summary（refuted は除外し「Refuted Findings」に理由付き表示、severity 過大は格下げ）                  |
 | 7        | review Phase 5    | 集約結果 + `review.*` config          | Pass/Fail 判定（`critical_zero`。uncertain Critical も Fail 扱い）                                                          |
-| 8        | review Phase 6    | Critical 指摘（confirmed のみ）       | 拡張子マッピングに基づく修正エージェントによる自動修正                                                                      |
+| 8        | review Phase 6    | Critical 指摘（confirmed のみ）       | 解決 CLI（`resolve_impl_agent.py`）で決めた修正エージェントによる自動修正                                                  |
 | 9        | review Phase 7    | 修正後の新 diff                       | 再レビューループ（`max_loops` 上限）。新規/変更 Critical/High は再検証し、flip-flop は NEEDS_REVIEW で停止して Final Report |
 
 ## 3. 評価観点
@@ -65,7 +66,7 @@
 ### 集約・品質ゲート（Phase 4-7）
 
 - [ ] EV-09（正常 / must）: 全レビュアーの結果は Tiered Output に集約され、同一ファイル・同一箇所の重複指摘は最高 severity に統合しレビュアー名を併記する（`review.verify_findings: true` の場合は Phase 3.5 で refuted と判定された指摘を除く） — 根拠: `facets/instructions/review.md` Phase 4 / 検証: 実行観察
-- [ ] EV-10（正常 / must）: `review.auto_fix: true` かつ Critical > 0 のとき、拡張子マッピングに従う修正エージェントで自動修正し、Phase 0 から再レビューする（`review.verify_findings: true` の場合は confirmed Critical のみが自動修正対象、EV-22 参照） — 根拠: 同 Phase 5-7 / 検証: 実行観察
+- [ ] EV-10（正常 / must）: `review.auto_fix: true` かつ Critical > 0 のとき、対象ファイルを agent-routing の解決 CLI（`resolve_impl_agent.py`。編集の直前の判定と同じ関数。agent-routing EV-53）に渡して決めた修正エージェントで自動修正し（`agent` が `-` のファイルと CLI が使えないときは `general-purpose`。2026-11-29 改訂、人間レビュー待ち）、Phase 0 から再レビューする（`review.verify_findings: true` の場合は confirmed Critical のみが自動修正対象、EV-22 参照） — 根拠: 同 Phase 5-7 / 検証: 実行観察
 - [ ] EV-11（正常 / must）: `pass_threshold: critical_zero` のもと Critical 0 件で PASSED の Final Report を出力して終了する（`review.verify_findings: true` の場合 uncertain Critical は 0 件に含めず Fail 扱い、EV-22 参照） — 根拠: 同 Phase 5 / 検証: 実行観察
 - [ ] EV-12（異常 / must）: `review.auto_fix: false` のときは Review Summary の報告のみで終了する（従来動作） — 根拠: 同 Phase 5 / 検証: 実行観察
 - [ ] EV-13（異常 / must）: `max_loops` 到達時は残存 Critical/High を含む Final Report（FAILED）を出力して終了する — 根拠: 同 Phase 7 / 検証: 実行観察

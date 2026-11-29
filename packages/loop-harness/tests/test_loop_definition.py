@@ -394,3 +394,8 @@ def test_project_override_issue_loop_also_marks_pr_ready_on_success() -> None:
     effective = ld.load_all_definitions(str(REPO_ROOT))["issue-loop"]
     assert effective.source_path == str(override_path)
     assert _pr_review_response_on_success_exec(effective) == ["pr_mark_ready"]
+
+
+def test_default_maker_allowed_agents_include_backend_ts_dev(tmp_path: Path) -> None:
+    config = ld.load_config(str(tmp_path))
+    assert "backend-ts-dev" in config["maker"]["allowed_agents"]

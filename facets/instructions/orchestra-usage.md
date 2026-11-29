@@ -79,6 +79,8 @@ codex exec --model <codex.model> --sandbox <codex.sandbox.analysis> <codex.flags
 - コードの実装は担当の実装エージェント（`backend-python-dev`・`frontend-dev`・`tester` など）が行い、メインは振り分けと結果の確認を行う（ADR-20261129-072）
 - 担当は `cli-tools.yaml` の `implementation_routing`（拡張子の既定表と、プロジェクトのパスの上書き）で決まる。メインがコードを人の入力 1 回あたり `max_direct_lines`（既定 10 行）を超えて書こうとすると、PreToolUse hook が拒否して担当を示す。示された担当に Agent で渡す
 - 拒否を Bash（リダイレクト・`sed -i`・heredoc など）での書き込みで迂回しない
+- 計画やスキルで担当を前もって決めるときは、`python3 "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" <ファイル>...` を使う。hook と同じ関数で解き、ファイルごとに `path<TAB>agent<TAB>source` を出す
+- TypeScript のバックエンド（`backend-ts-dev`）は既定の表に入っていない（`.ts`・`.js` は general-purpose）。使うプロジェクトは `.local.yaml` の `implementation_routing.paths` で選ぶ
 - サブエージェントの中の編集は止めない。メインそのものが実装役になるヘッドレスの実行（loop-harness の LP-2 の Maker など）は、環境変数 `ORCHEX_IMPL_ROUTING=off` で止める。プロジェクトで止めるときは `.local.yaml` の `implementation_routing.enabled: false`
 
 ---
@@ -113,6 +115,7 @@ codex exec --model <codex.model> --sandbox <codex.sandbox.analysis> <codex.flags
 | `frontend-dev`       | React/Vue/Next.js 実装 |
 | `backend-python-dev` | Python バックエンド    |
 | `backend-go-dev`     | Go バックエンド        |
+| `backend-ts-dev`     | TypeScript バックエンド |
 | `ai-architect`       | AI/ML システム設計     |
 | `ai-dev`             | AI 機能実装            |
 | `prompt-engineer`    | プロンプト設計・最適化 |

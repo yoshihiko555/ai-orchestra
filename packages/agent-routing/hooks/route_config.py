@@ -7,7 +7,7 @@ import re
 import sys
 from collections.abc import Callable, Collection, Mapping
 from fnmatch import fnmatchcase
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import TypeGuard
 
 _hook_dir = os.path.dirname(os.path.abspath(__file__))
@@ -40,6 +40,7 @@ from hook_common import (  # noqa: E402, F401
 DEFAULT_IMPL_MAX_DIRECT_LINES = 10
 DEFAULT_IMPL_AGENT = "general-purpose"
 DEFAULT_IMPL_TEST_AGENT = "tester"
+DISABLED_VALUES = frozenset({"false", "off", "no", "0", "disabled"})
 DEFAULT_IMPL_CODE_EXTENSIONS = frozenset(
     """
     .py .pyi .ts .tsx .js .jsx .mjs .cjs .go .rs .java .kt .swift .rb .php
@@ -70,6 +71,44 @@ DEFAULT_IMPL_EXTENSION_AGENTS = {
 _IMPL_AGENT_NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
 
 
+def route_audit_enabled(flags: object) -> bool:
+    """`features.route_audit.enabled` を audit-prompt.py と同じ規則で読む。
+
+    値が空なら既定（有効）とし、object でない値があるときは記録しない。
+    """
+    features = (flags.get("features") or {}) if isinstance(flags, dict) else None
+    route_audit = (features.get("route_audit") or {}) if isinstance(features, dict) else None
+    if not isinstance(route_audit, dict):
+        return False
+    return bool(route_audit.get("enabled", True))
+
+
+def emit_route_audit_event(
+    event_type: str,
+    record: Mapping[str, object],
+    *,
+    session_id: str,
+    project_dir: str,
+    error_prefix: str,
+) -> None:
+    if not session_id or not project_dir:
+        return
+    try:
+        if not has_project_config("audit", "audit-flags.json", project_dir):
+            return
+        if not route_audit_enabled(load_package_config("audit", "audit-flags.json", project_dir)):
+            return
+        audit_hooks = str(Path(__file__).resolve().parents[2] / "audit" / "hooks")
+        if audit_hooks not in sys.path:
+            sys.path.append(audit_hooks)
+        from event_logger import emit_event
+
+        emit_event(event_type, dict(record), session_id=session_id, project_dir=project_dir)
+    except Exception as exc:
+        # 例外文には環境のパスが入りうるため種別だけ出す。
+        print(f"{error_prefix}: {type(exc).__name__}", file=sys.stderr)
+
+
 def _is_nonempty_string(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
@@ -88,6 +127,58 @@ def warn_invalid_impl_setting(field: str | None = None) -> None:
         f"impl-routing-guard: {setting} に不正な値があったため、その値を無視しました",
         file=sys.stderr,
     )
+
+
+def load_impl_settings(
+    project_dir: str | Path, *, loader: Callable[[str], Mapping[str, object]] | None = None
+) -> Mapping[str, object]:
+    if loader is None:
+        loader = load_cli_tools_config
+    settings = loader(str(project_dir)).get("implementation_routing")
+    if isinstance(settings, Mapping):
+        return settings
+    if settings is False or (
+        isinstance(settings, str) and settings.strip().lower() in DISABLED_VALUES
+    ):
+        return {"enabled": False}
+    if settings is not None:
+        warn_invalid_impl_setting()
+    return {}
+
+
+def impl_routing_enabled(settings: Mapping[str, object]) -> bool:
+    enabled = settings.get("enabled", True)
+    if isinstance(enabled, bool):
+        return enabled
+    if type(enabled) is int and enabled == 0:
+        return False
+    if isinstance(enabled, str) and enabled.strip().lower() in DISABLED_VALUES:
+        return False
+    warn_invalid_impl_setting("enabled")
+    return True
+
+
+def installed_agents(project_dir: str | Path) -> set[str] | None:
+    """`.claude/agents/<name>.md` が実在するエージェント名。ディレクトリが無ければ None。"""
+    if not project_dir:
+        return None
+    agents_dir = Path(project_dir) / ".claude" / "agents"
+    if not agents_dir.is_dir():
+        return None
+    return {path.stem for path in agents_dir.glob("*.md") if path.is_file()}
+
+
+def classify_impl_path(project_dir: Path, filename: str) -> tuple[Path | None, str | None]:
+    """判定候補の相対パス、または対象外の理由を返す。"""
+    try:
+        relative = (project_dir / filename).resolve().relative_to(project_dir)
+    except (OSError, RuntimeError, ValueError):
+        return None, "outside_project"
+    if not relative.parts:
+        return None, "not_code"
+    if relative.parts[0] == ".claude":
+        return None, "claude_dir"
+    return relative, None
 
 
 def _validated_impl_string_list(
@@ -206,7 +297,7 @@ def resolve_impl_agent_with_source(
     return agent, source
 
 
-# エージェントルーティング設定（catch-all の general-purpose を除く 29 エージェント分）
+# エージェントルーティング設定（catch-all の general-purpose を除く 30 エージェント分）
 AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
     # Planning & Research
     "planner": {
@@ -255,6 +346,28 @@ AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
     "backend-go-dev": {
         "ja": ["Go", "Golang", "Echo", "Gin", "Goで"],
         "en": ["go", "golang", "echo", "gin", "in go"],
+    },
+    "backend-ts-dev": {
+        "ja": [
+            "Node.js",
+            "Hono",
+            "Express.js",
+            "Expressで",
+            "Express で",
+            "TypeScriptのバックエンド",
+            "TypeScript のバックエンド",
+        ],
+        "en": [
+            "node.js",
+            "nodejs",
+            "hono",
+            "express.js",
+            "expressjs",
+            "express server",
+            "express app",
+            "typescript backend",
+            "node backend",
+        ],
     },
     # AI/ML
     "ai-architect": {
