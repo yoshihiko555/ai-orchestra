@@ -1,9 +1,11 @@
-"""最後の assistant メッセージを確認する Stop hook の契約テスト。"""
+"""Stop 入力の last_assistant_message を確認する hook の契約テスト。"""
 
 from __future__ import annotations
 
+import builtins
 import io
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -12,16 +14,12 @@ import pytest
 from tests.module_loader import REPO_ROOT, load_module
 
 
-def _entry(role: str, content: object, **fields: object) -> dict:
-    return {"type": role, "message": {"role": role, "content": content}, **fields}
+def _entry(content: object, **fields: object) -> dict:
+    return {"type": "assistant", "message": {"role": "assistant", "content": content}, **fields}
 
 
-def _text(text: str) -> list[dict]:
-    return [{"type": "text", "text": text}]
-
-
-def _tool(name: str = "Bash") -> list[dict]:
-    return [{"type": "tool_use", "id": "call-example", "name": name, "input": {}}]
+def _tool() -> list[dict]:
+    return [{"type": "tool_use", "id": "call-example", "name": "Bash", "input": {}}]
 
 
 def _write_transcript(project: Path, entries: list[object]) -> Path:
@@ -31,6 +29,21 @@ def _write_transcript(project: Path, entries: list[object]) -> Path:
         encoding="utf-8",
     )
     return path
+
+
+def _watch_transcript_opens(hook, path: Path, monkeypatch) -> list:
+    original_open = builtins.open
+    opened = []
+
+    def tracked_open(filename, *args, **kwargs):
+        if filename in (path, str(path)):
+            opened.append(filename)
+        return original_open(filename, *args, **kwargs)
+
+    monkeypatch.setattr(hook, "open", tracked_open, raising=False)
+    monkeypatch.setattr(builtins, "open", tracked_open)
+    monkeypatch.setattr(io, "open", tracked_open)
+    return opened
 
 
 def _write_config(project: Path, features: dict, *, local: bool = False) -> None:
@@ -74,173 +87,173 @@ def _invoke(hook, project, monkeypatch, capsys, **overrides):
     return capsys.readouterr()
 
 
-def _assert_block(hook, captured):
-    result = json.loads(captured.out)
-    assert result == {"decision": "block", "reason": hook.BLOCK_REASON}
-    assert isinstance(result["reason"], str) and result["reason"].strip()
+def _assert_block(captured):
+    assert captured.out, "空の last_assistant_message に対する block 出力がありません"
+    assert json.loads(captured.out) == {
+        "decision": "block",
+        "reason": (
+            "最後の assistant メッセージにテキストがありません。"
+            "端末に最後のテキストが表示されないことがあるため、"
+            "結果の要約を最後のテキストとして出してから終了してください。"
+        ),
+    }
     assert captured.err == ""
 
 
-def test_blocks_latest_tool_call_after_earlier_text(hook, project, monkeypatch, capsys):
-    _write_transcript(
-        project,
-        [
-            _entry("user", "質問"),
-            _entry("assistant", _text("調べます")),
-            _entry("assistant", _tool()),
-            _entry(
-                "user", [{"type": "tool_result", "tool_use_id": "call-example", "content": "ok"}]
-            ),
-        ],
-    )
+@pytest.mark.parametrize("message", ["", " \n\t", "\u3000"])
+def test_blocks_empty_or_whitespace_text(hook, project, monkeypatch, capsys, message):
+    path = _write_transcript(project, [_entry([{"type": "text", "text": "以前の応答"}])])
+    opened = _watch_transcript_opens(hook, path, monkeypatch)
 
-    _assert_block(hook, _invoke(hook, project, monkeypatch, capsys))
+    captured = _invoke(hook, project, monkeypatch, capsys, last_assistant_message=message)
+
+    _assert_block(captured)
+    assert opened == []
 
 
-@pytest.mark.parametrize("text", ["", "   ", "\n\t"])
-def test_blocks_empty_or_whitespace_text(hook, project, monkeypatch, capsys, text):
-    _write_transcript(project, [_entry("user", "質問"), _entry("assistant", _text(text))])
+@pytest.mark.parametrize("message", ["完了しました", " \n 完了しました\t "])
+def test_passes_non_empty_last_assistant_message(hook, project, monkeypatch, capsys, message):
+    captured = _invoke(hook, project, monkeypatch, capsys, last_assistant_message=message)
 
-    _assert_block(hook, _invoke(hook, project, monkeypatch, capsys))
-
-
-def test_passes_final_text_after_previous_turn_tool_call(hook, project, monkeypatch, capsys):
-    _write_transcript(
-        project,
-        [
-            _entry("assistant", _tool()),
-            _entry("user", "次の質問"),
-            _entry("assistant", _text("完了しました")),
-        ],
-    )
-
-    assert _invoke(hook, project, monkeypatch, capsys).out == ""
+    assert captured.out == ""
+    assert captured.err == ""
 
 
-@pytest.mark.parametrize("content", ["完了しました", _text("完了しました")])
-def test_passes_non_empty_text_content(hook, project, monkeypatch, capsys, content):
-    _write_transcript(project, [_entry("assistant", content)])
-
-    assert _invoke(hook, project, monkeypatch, capsys).out == ""
-
-
-def test_does_not_inspect_previous_turn_when_current_turn_has_no_assistant(
+def test_missing_last_assistant_message_does_not_open_transcript(
     hook, project, monkeypatch, capsys
 ):
-    _write_transcript(project, [_entry("assistant", _tool()), _entry("user", "次の質問")])
+    path = _write_transcript(project, [_entry(_tool())])
+    opened = _watch_transcript_opens(hook, path, monkeypatch)
 
-    assert _invoke(hook, project, monkeypatch, capsys).out == ""
+    captured = _invoke(hook, project, monkeypatch, capsys)
+
+    assert captured.out == ""
+    assert captured.err == ""
+    assert opened == []
 
 
-def test_ignores_sidechain_and_metadata_after_main_assistant(hook, project, monkeypatch, capsys):
-    _write_transcript(
+@pytest.mark.parametrize(
+    "message",
+    [None, 0, 42, [], ["完了"], {}, {"text": "完了"}, False],
+    ids=["null", "zero", "number", "empty-array", "array", "empty-object", "object", "boolean"],
+)
+def test_non_string_last_assistant_message_does_not_open_transcript(
+    hook, project, monkeypatch, capsys, message
+):
+    path = _write_transcript(project, [_entry(_tool())])
+    opened = _watch_transcript_opens(hook, path, monkeypatch)
+
+    captured = _invoke(hook, project, monkeypatch, capsys, last_assistant_message=message)
+
+    assert captured.out == ""
+    assert captured.err == ""
+    assert opened == []
+
+
+def test_passes_text_when_transcript_ends_with_thinking(hook, project, monkeypatch, capsys):
+    path = _write_transcript(
         project,
-        [
-            _entry("assistant", _tool()),
-            _entry("assistant", _text("別エージェントの結果"), isSidechain=True),
-            {"type": "system", "subtype": "turn_duration", "durationMs": 10},
-        ],
+        [_entry([{"type": "thinking", "thinking": "処理中"}], stop_reason="end_turn")],
+    )
+    opened = _watch_transcript_opens(hook, path, monkeypatch)
+
+    captured = _invoke(hook, project, monkeypatch, capsys, last_assistant_message="完了しました")
+
+    assert captured.out == ""
+    assert captured.err == ""
+    assert opened == []
+
+
+def test_passes_text_when_transcript_ends_with_tool_call(hook, project, monkeypatch, capsys):
+    path = _write_transcript(project, [_entry(_tool())])
+    opened = _watch_transcript_opens(hook, path, monkeypatch)
+
+    captured = _invoke(
+        hook, project, monkeypatch, capsys, last_assistant_message="確認が終わりました"
     )
 
-    _assert_block(hook, _invoke(hook, project, monkeypatch, capsys))
+    assert captured.out == ""
+    assert captured.err == ""
+    assert opened == []
+
+
+def test_empty_message_blocks_with_null_transcript_path(hook, project, monkeypatch, capsys):
+    captured = _invoke(
+        hook, project, monkeypatch, capsys, last_assistant_message="", transcript_path=None
+    )
+
+    _assert_block(captured)
 
 
 def test_reentry_does_not_block(hook, project, monkeypatch, capsys):
-    _write_transcript(project, [_entry("assistant", _tool())])
+    _write_transcript(project, [_entry(_tool())])
 
-    assert _invoke(hook, project, monkeypatch, capsys, stop_hook_active=True).out == ""
+    captured = _invoke(
+        hook, project, monkeypatch, capsys, last_assistant_message="", stop_hook_active=True
+    )
+
+    assert captured.out == ""
+    assert captured.err == ""
 
 
 @pytest.mark.parametrize("agent_id", ["worker-example", " worker-example "])
 def test_subagent_does_not_block(hook, project, monkeypatch, capsys, agent_id):
-    _write_transcript(project, [_entry("assistant", _tool())])
+    _write_transcript(project, [_entry(_tool())])
 
-    assert _invoke(hook, project, monkeypatch, capsys, agent_id=agent_id).out == ""
+    captured = _invoke(
+        hook, project, monkeypatch, capsys, last_assistant_message="", agent_id=agent_id
+    )
+
+    assert captured.out == ""
+    assert captured.err == ""
 
 
 @pytest.mark.parametrize("agent_id", [None, "", "   ", 7])
 def test_main_agent_is_not_suppressed_by_agent_type_or_invalid_id(
     hook, project, monkeypatch, capsys, agent_id
 ):
-    _write_transcript(project, [_entry("assistant", _tool())])
+    _write_transcript(project, [_entry(_tool())])
 
-    _assert_block(
+    captured = _invoke(
         hook,
-        _invoke(hook, project, monkeypatch, capsys, agent_id=agent_id, agent_type="tester"),
+        project,
+        monkeypatch,
+        capsys,
+        last_assistant_message="",
+        agent_id=agent_id,
+        agent_type="tester",
     )
 
-
-def test_missing_transcript_path_does_not_block(hook, project, monkeypatch, capsys):
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"cwd": str(project)})))
-
-    hook.main()
-
-    assert capsys.readouterr().out == ""
-
-
-@pytest.mark.parametrize("path_kind", ["missing", "directory"])
-def test_unreadable_transcript_does_not_block(hook, project, monkeypatch, capsys, path_kind):
-    path = project / "missing.jsonl" if path_kind == "missing" else project
-
-    assert _invoke(hook, project, monkeypatch, capsys, transcript_path=str(path)).out == ""
-
-
-@pytest.mark.parametrize(
-    "invalid",
-    [
-        "not-json",
-        '{"type":',
-        "[]",
-        '{"type":"assistant","message":null}',
-        '{"type":"assistant","message":{"content":17}}',
-    ],
-)
-def test_malformed_tail_does_not_reuse_earlier_assistant(
-    hook, project, monkeypatch, capsys, invalid
-):
-    path = _write_transcript(project, [_entry("assistant", _tool())])
-    with path.open("a", encoding="utf-8") as stream:
-        stream.write(invalid + "\n")
-
-    assert _invoke(hook, project, monkeypatch, capsys).out == ""
-
-
-def test_empty_transcript_does_not_block(hook, project, monkeypatch, capsys):
-    _write_transcript(project, [])
-
-    assert _invoke(hook, project, monkeypatch, capsys).out == ""
-
-
-def test_malformed_line_before_latest_assistant_does_not_block(hook, project, monkeypatch, capsys):
-    path = _write_transcript(project, [_entry("assistant", _tool())])
-    path.write_text("not-json\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
-
-    assert _invoke(hook, project, monkeypatch, capsys).out == ""
+    _assert_block(captured)
 
 
 @pytest.mark.parametrize("local", [False, True])
 def test_feature_disable_uses_real_config_loader(hook, project, monkeypatch, capsys, local):
     _write_config(project, {"final_text_enforcer": {"enabled": False}}, local=local)
-    _write_transcript(project, [_entry("assistant", _tool())])
+    _write_transcript(project, [_entry(_tool())])
 
-    assert _invoke(hook, project, monkeypatch, capsys).out == ""
+    captured = _invoke(hook, project, monkeypatch, capsys, last_assistant_message="")
 
-
-def test_quality_gate_disable_uses_real_config_loader(hook, project, monkeypatch, capsys):
-    _write_config(
-        project,
-        {"quality_gate": {"enabled": False}, "final_text_enforcer": {"enabled": True}},
-    )
-    _write_transcript(project, [_entry("assistant", _tool())])
-
-    assert _invoke(hook, project, monkeypatch, capsys).out == ""
+    assert captured.out == ""
+    assert captured.err == ""
 
 
-def test_unsynced_feature_defaults_to_enabled(hook, project, monkeypatch, capsys):
-    _write_config(project, {"quality_gate": {"enabled": True}})
-    _write_transcript(project, [_entry("assistant", _tool())])
+@pytest.mark.parametrize("local", [False, True])
+def test_quality_gate_disable_uses_real_config_loader(hook, project, monkeypatch, capsys, local):
+    _write_config(project, {"quality_gate": {"enabled": False}}, local=local)
+    _write_transcript(project, [_entry(_tool())])
 
-    _assert_block(hook, _invoke(hook, project, monkeypatch, capsys))
+    captured = _invoke(hook, project, monkeypatch, capsys, last_assistant_message="")
+
+    assert captured.out == ""
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize("features", [{"quality_gate": {"enabled": True}}, {}])
+def test_unsynced_feature_defaults_to_enabled(hook, project, monkeypatch, capsys, features):
+    _write_config(project, features)
+
+    _assert_block(_invoke(hook, project, monkeypatch, capsys, last_assistant_message=""))
 
 
 def test_unexpected_exception_fails_open(hook, project, monkeypatch, capsys):
@@ -248,69 +261,37 @@ def test_unexpected_exception_fails_open(hook, project, monkeypatch, capsys):
         raise RuntimeError("config unavailable")
 
     monkeypatch.setattr(hook, "load_quality_gates_config", unavailable)
-    _write_transcript(project, [_entry("assistant", _tool())])
 
-    captured = _invoke(hook, project, monkeypatch, capsys)
+    captured = _invoke(hook, project, monkeypatch, capsys, last_assistant_message="")
 
     assert captured.out == ""
     assert "Hook error" in captured.err
 
 
-@pytest.mark.parametrize("has_text", [False, True])
-def test_large_transcript_reads_only_bounded_tail(hook, project, monkeypatch, capsys, has_text):
-    limit = hook.TAIL_READ_BYTES
-    path = _write_transcript(
-        project,
-        [
-            _entry("user", "前半" * limit),
-            _entry("assistant", _text("完了") if has_text else _tool()),
-        ],
-    )
-    data = path.read_bytes()
-    reads = []
+def test_block_reason_is_fixed_and_message_is_not_persisted(hook, project, monkeypatch, capsys):
+    before = {p.relative_to(project): p.read_bytes() for p in project.rglob("*") if p.is_file()}
 
-    class MeasuredFile(io.BytesIO):
-        def read(self, size=-1):
-            start = self.tell()
-            result = super().read(size)
-            reads.append((start, size, len(result)))
-            return result
+    for message in (" \n\t", "\t\u3000 "):
+        captured = _invoke(hook, project, monkeypatch, capsys, last_assistant_message=message)
 
-    def measured_open(filename, mode="r", **kwargs):
-        assert Path(filename) == path
-        assert mode == "rb"
-        return MeasuredFile(data)
-
-    monkeypatch.setattr(hook, "open", measured_open, raising=False)
-
-    captured = _invoke(hook, project, monkeypatch, capsys)
-
-    if has_text:
-        assert captured.out == ""
-    else:
-        _assert_block(hook, captured)
-    assert reads
-    assert all(start >= len(data) - limit and 0 <= size <= limit for start, size, _ in reads)
-    assert sum(length for _, _, length in reads) <= limit
-
-
-def test_block_reason_is_fixed_and_transcript_is_not_persisted(hook, project, monkeypatch, capsys):
-    outputs = []
-    for marker in ("会話の目印その一", "別の会話の目印"):
-        _write_transcript(
-            project,
-            [_entry("assistant", _text(marker)), _entry("assistant", _tool(marker))],
-        )
-        before = {p.relative_to(project): p.read_bytes() for p in project.rglob("*") if p.is_file()}
-
-        captured = _invoke(hook, project, monkeypatch, capsys)
-
-        _assert_block(hook, captured)
-        result = json.loads(captured.out)
-        for value in result.values():
-            assert marker not in value
+        _assert_block(captured)
         assert {
             p.relative_to(project): p.read_bytes() for p in project.rglob("*") if p.is_file()
         } == before
-        outputs.append(result)
-    assert outputs[0] == outputs[1]
+
+
+def test_non_empty_message_is_not_logged_or_persisted(hook, project, monkeypatch, capsys, caplog):
+    caplog.set_level(logging.DEBUG)
+    message = "応答本文の目印α 本文の別の目印β"
+    before = {p.relative_to(project): p.read_bytes() for p in project.rglob("*") if p.is_file()}
+
+    captured = _invoke(hook, project, monkeypatch, capsys, last_assistant_message=message)
+
+    assert captured.out == ""
+    assert captured.err == ""
+    for record in caplog.records:
+        for marker in message.split():
+            assert marker not in record.getMessage()
+    assert {
+        p.relative_to(project): p.read_bytes() for p in project.rglob("*") if p.is_file()
+    } == before
