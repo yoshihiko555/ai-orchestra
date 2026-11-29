@@ -24,7 +24,7 @@ Store the resolved values mentally as `$LANG`, `$TEST_FRAMEWORK`, `$TEST_CMD` fo
 
 ### 2. Resolve Agent Routing from Config
 
-Read `.claude/config/agent-routing/cli-tools.yaml` (and `.local.yaml` if present) to determine which tool each agent should use. This is mandatory — the TDD skill must respect the project's routing configuration.
+The tool, sandbox, and model of each agent come from the `[Resolved Routing]` block that the SubagentStart hook injects into the subagent (see the routing enforcement rule below). The orchestrator only chooses which agent runs each phase.
 
 Key agents used in TDD:
 
@@ -174,7 +174,7 @@ Target: 80%+ line coverage on the new module.
 
 - Language: $LANG
 - Test Framework: $TEST_FRAMEWORK
-- Routing: tester=$TESTER_TOOL, impl=$IMPL_TOOL
+- Agents: test=tester, impl=$IMPL_AGENT
 
 ### Test Cases
 

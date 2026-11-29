@@ -112,7 +112,7 @@ You review UX, accessibility, and design guideline compliance:
 
 ## CLI Usage
 
-cli-tools.yaml の `agents.<agent-name>.tool` に基づいてコマンドを構築する。
+上の Configuration で解決した `tool`（`[Resolved Routing]` があればその値）に基づいてコマンドを構築する。
 
 
 ### tool = "codex" の場合

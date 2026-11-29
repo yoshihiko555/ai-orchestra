@@ -18,7 +18,7 @@ CLI ツールの設定値（モデル名・フラグ等）を参照する際は�
 ```yaml
 # .claude/config/agent-routing/cli-tools.yaml
 codex:
-  model: gpt-5.3-codex
+  model: gpt-6.2-sol
   sandbox:
     analysis: read-only
     implementation: workspace-write

@@ -1,7 +1,16 @@
-# ADR-NNNN: タイトル
+---
+codd:
+  node_id: "adr:ADR-{YYYYMMDD}-{連番}"
+  kind: adr
+  status: accepted # proposed/accepted/rejected/superseded/deprecated（ステータス行と一致させる）
+  depends_on: [] # 「関連」がある場合のみ記載（下記マッピング参照）
+  owner: # 任意
+---
 
-- **ステータス**: proposed
-- **日付**: YYYY-MM-DD
+# ADR-{YYYYMMDD}-{連番}: {タイトル}
+
+- **ステータス**: accepted
+- **日付**: {YYYY-MM-DD}
 - **決定者**: （名前 or チーム）
 
 ## コンテキスト

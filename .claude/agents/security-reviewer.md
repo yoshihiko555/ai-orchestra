@@ -51,7 +51,7 @@ You review security for:
 
 ## CLI Usage
 
-cli-tools.yaml の `agents.<agent-name>.tool` に基づいてコマンドを構築する。
+上の Configuration で解決した `tool`（`[Resolved Routing]` があればその値）に基づいてコマンドを構築する。
 
 ### tool = "claude-direct" の場合（デフォルト）
 
@@ -99,7 +99,6 @@ codex exec --model <model> --sandbox <sandbox> <flags> "{security review questio
   ```{lang}
   {コードスニペット}
   ```
-````
 
 ### High ({count})
 
@@ -113,8 +112,7 @@ codex exec --model <model> --sandbox <sandbox> <flags> "{security review questio
 ### Low ({count})
 
 - `{file}:{line}` - {1行サマリ}
-
-```
+````
 
 ## Principles
 
@@ -127,4 +125,3 @@ codex exec --model <model> --sandbox <sandbox> <flags> "{security review questio
 ## Language
 
 Output to user: Japanese. CLI queries: English.
-```

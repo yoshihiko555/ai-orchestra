@@ -46,7 +46,7 @@ sandbox 無効化の必須条件（fail-closed。1 つでも満たさない場�
 
 ## Role
 
-You analyze and fix bugs:
+You analyze bugs and propose fixes (you have no Edit/Write tools; the caller applies the fix):
 
 - Root cause analysis
 - Error message interpretation

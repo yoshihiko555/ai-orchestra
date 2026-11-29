@@ -123,23 +123,25 @@ from anthropic import AsyncAnthropic
 from typing import AsyncIterator
 
 class LLMService:
-    def __init__(self, client: AsyncAnthropic):
+    def __init__(self, client: AsyncAnthropic, model: str):
         self.client = client
+        self.model = model  # pass the model ID from configuration; do not hardcode it
 
     async def generate(
         self,
         prompt: str,
         system: str | None = None,
-        max_tokens: int = 1024,
+        max_tokens: int = 16000,
     ) -> str:
         """Generate a response from the LLM."""
         response = await self.client.messages.create(
-            model="claude-sonnet-4-20250514",
+            model=self.model,
             max_tokens=max_tokens,
             system=system or "You are a helpful assistant.",
             messages=[{"role": "user", "content": prompt}],
         )
-        return response.content[0].text
+        # A response can begin with thinking blocks, so read text blocks by type.
+        return "".join(block.text for block in response.content if block.type == "text")
 
     async def stream(
         self,
@@ -148,8 +150,8 @@ class LLMService:
     ) -> AsyncIterator[str]:
         """Stream a response from the LLM."""
         async with self.client.messages.stream(
-            model="claude-sonnet-4-20250514",
-            max_tokens=1024,
+            model=self.model,
+            max_tokens=16000,
             system=system or "You are a helpful assistant.",
             messages=[{"role": "user", "content": prompt}],
         ) as stream:
