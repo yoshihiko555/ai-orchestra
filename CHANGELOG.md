@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`security-reviewer`・`performance-reviewer` の出力形式の定義を修正**: コードブロックの囲みが崩れ、High 以下の形式と原則の節が正しく読めなかった。
 
 - **`ai-dev` の実装例を現行のモデルに合わせて修正**: 退役したモデル ID の固定をやめ、応答の text ブロックを型で読む。
+### Fixed
+
+- 最後にテキストを出したターンでも `final-text-enforcer` が block していた問題を修正。
 
 ## [0.3.9] - 2026-11-29
 

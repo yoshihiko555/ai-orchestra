@@ -31,7 +31,7 @@
 | `test-tampering-detector.py`    | PostToolUse (Edit/Write/Bash/Delete/MultiEdit) | skip 追加・抑制コメント・テストファイル削除を検知                                           |
 | `test-gate-checker.py`          | PostToolUse (Edit/Write)                       | 大きな変更後にテスト未実行を検知し実行を提案                                                |
 | `turn-end-summary.py`           | Stop                                           | working-context / plan ファイル（`.claude/plans/*.md`）から次ターン向け `systemMessage` を生成                          |
-| `final-text-enforcer.py`        | Stop                                           | transcript 末尾を最大 64 KiB 読み、最後の assistant メッセージに空でないテキストがなければ固定 reason の `decision: block` を返す |
+| `final-text-enforcer.py`        | Stop                                           | Stop 入力の `last_assistant_message` が空文字・空白だけの文字列なら固定 reason の `decision: block` を返す |
 | `evaluation-set-checker.py`     | PostToolUse (Edit/Write)                       | テストファイル変更時に評価セット（`docs/evaluation/<pkg>.md`）との突合を案内                |
 
 すべての hook は `main()` 内で例外を捕捉し、stderr にログを出して exit code 0 で終わる
@@ -40,7 +40,9 @@ fail-open 設計を採用する（内部エラーでセッションを止めな�
 
 `final-text-enforcer.py` の block は stdout の JSON（`decision` / `reason`）で通知し、exit code は
 0 のまま終了する。再入（`stop_hook_active=true`）、非空文字列のトップレベル `agent_id`、
-transcript のパス欠落・読取失敗・形式不正では block しない。本文のログ・audit・状態保存は行わない。
+`last_assistant_message` のキー欠落・文字列以外では block しない。空白以外の文字を含む文字列なら
+何も出力しない。判定はこのフィールドだけで行い、transcript は読まない。
+本文を stdout・stderr・ログ・audit・状態ファイルへ記録しない。
 
 ## スキル
 
