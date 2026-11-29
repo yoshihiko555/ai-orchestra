@@ -1,6 +1,6 @@
 # quality-gates
 
-実装後の品質チェックを**セッションを止めずに**（fail-open で）自動化する hook 群と、
+実装後の品質チェックを自動化し、内部エラーでは fail-open で終了する hook 群と、
 レビュー/TDD/リリース前確認のスキル群を提供するパッケージ。
 
 ## 何をするか
@@ -8,7 +8,8 @@
 編集直後の formatter/lint 実行、変更規模に応じたレビュー・テスト実行の提案、テスト実行結果の
 分析と Codex への相談提案、テスト改ざん（skip 追加・抑制コメント・テストファイル削除）の検知、
 テストファイル変更時の評価セット（`docs/evaluation/<pkg>.md`）突合案内、ターン終了時の軽量
-サマリー通知を行う。
+サマリー通知を行う。`final-text-enforcer.py` は、最後の assistant メッセージにテキストが
+ないターンを block して、結果の要約を最後のテキストとして出してから終了するよう促す。
 
 **行わないこと**（Non-Goals）:
 
@@ -30,11 +31,16 @@
 | `test-tampering-detector.py`    | PostToolUse (Edit/Write/Bash/Delete/MultiEdit) | skip 追加・抑制コメント・テストファイル削除を検知                                           |
 | `test-gate-checker.py`          | PostToolUse (Edit/Write)                       | 大きな変更後にテスト未実行を検知し実行を提案                                                |
 | `turn-end-summary.py`           | Stop                                           | working-context / plan ファイル（`.claude/plans/*.md`）から次ターン向け `systemMessage` を生成                          |
+| `final-text-enforcer.py`        | Stop                                           | transcript 末尾を最大 64 KiB 読み、最後の assistant メッセージに空でないテキストがなければ固定 reason の `decision: block` を返す |
 | `evaluation-set-checker.py`     | PostToolUse (Edit/Write)                       | テストファイル変更時に評価セット（`docs/evaluation/<pkg>.md`）との突合を案内                |
 
 すべての hook は `main()` 内で例外を捕捉し、stderr にログを出して exit code 0 で終わる
 fail-open 設計を採用する（内部エラーでセッションを止めない）。`post-test-analysis.py` の
 ブロック時のみ exit code 2 を使う。
+
+`final-text-enforcer.py` の block は stdout の JSON（`decision` / `reason`）で通知し、exit code は
+0 のまま終了する。再入（`stop_hook_active=true`）、非空文字列のトップレベル `agent_id`、
+transcript のパス欠落・読取失敗・形式不正では block しない。本文のログ・audit・状態保存は行わない。
 
 ## スキル
 
@@ -61,10 +67,23 @@ fail-open 設計を採用する（内部エラーでセッションを止めな�
 | `context_optimization.read_line_threshold` | `200`           | 警告を出すファイル読み込み行数の閾値                                                                                                                                  |
 | `context_optimization.max_file_size_bytes` | `5242880`       | 警告を出すファイルサイズの閾値（バイト）                                                                                                                              |
 | `features.evaluation_set_check.enabled`    | `true`          | `evaluation-set-checker.py` 専用の独立フラグ（`quality_gate.enabled` とは別枠）                                                                                       |
+| `features.final_text_enforcer.enabled`     | `true`          | `final-text-enforcer.py` の有効/無効。`quality_gate.enabled=false` でも無効になる |
 | `paths.state_dir`                          | `.claude/state` | hook の状態ファイル（`test-gate-checker.json` 等）の保存先ディレクトリ                                                                                                |
 
 `quality_gate.enabled=false` の場合、対象 hook は提案・警告・ブロック・audit イベント記録を
 含む全動作を行わない。
+
+最後のテキスト出力の確認だけを無効にする場合は、次の local 設定を使う。
+
+```json
+{
+  "features": {
+    "final_text_enforcer": {
+      "enabled": false
+    }
+  }
+}
+```
 
 `.claude/config/quality-gates/quality-gates.local.json`:
 

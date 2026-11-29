@@ -230,6 +230,7 @@ Taskfile からも実行できる: `task agency:fetch`（clone を最新にす�
 | hook   | `test-tampering-detector.py`    | PostToolUse(Edit/Write/Bash): skip 追加やテスト削除を検知                |
 | hook   | `test-gate-checker.py`          | PostToolUse(Edit/Write): テスト品質ゲートチェック                        |
 | hook   | `turn-end-summary.py`           | Stop: working-context / plan ファイルから次ターン向け `systemMessage` を生成 |
+| hook   | `final-text-enforcer.py`        | Stop: transcript 末尾を読み、最後の assistant メッセージにテキストがなければ最後の出力を促す（`decision: block`、exit 0） |
 | skill  | `review`                        | マルチエージェントコードレビュー（スマート選定）                         |
 | skill  | `tdd`                           | テスト駆動開発ワークフロー                                               |
 | skill  | `design-tracker`                | 設計記録                                                                 |
