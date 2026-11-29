@@ -472,13 +472,31 @@ class RepoReadTools:
 TOOL_DEFINITIONS = (
     {
         "name": "read_file",
-        "description": "許可された UTF-8 ファイルの指定範囲を行番号付きで読む。",
+        "description": (
+            "読み取りを許可された UTF-8 テキストファイルを、`行番号<TAB>内容` の形で返す。"
+            "start_line / end_line を省くとファイルの先頭から読む。"
+            "行数かバイト数の上限で指定範囲内に続きがあるときは、"
+            "最後の `[truncated: continue with start_line=N]` が示す N を次の start_line に指定する。"
+            "1 行でバイト上限を超える行は本文の代わりに行番号と理由を示し、続きがあれば次の行を案内する。"
+            "根拠（CITATIONS）として確認済みになるのは、この道具か grep が実際に返した行だけ。"
+            "エラーは `種類: 説明` の形で返す。主な種類は Git の許可一覧にない not_allowed、"
+            "拒否リストに該当する deny_list、ルート外の outside_root、"
+            "UTF-8 として読めないか NUL を含む binary、行範囲が逆順の invalid_range。"
+        ),
         "parameters": {
             "type": "object",
             "properties": {
-                "path": {"type": "string"},
-                "start_line": {"type": "integer", "minimum": 1},
-                "end_line": {"type": "integer", "minimum": 1},
+                "path": {"type": "string", "description": "リポジトリのルートからの相対パス。"},
+                "start_line": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "読み始める行番号（1 始まり）。省くと 1。",
+                },
+                "end_line": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "読み終える行番号（この行を含む）。省くとファイル末尾までが対象。",
+                },
             },
             "required": ["path"],
             "additionalProperties": False,
@@ -486,33 +504,82 @@ TOOL_DEFINITIONS = (
     },
     {
         "name": "list_dir",
-        "description": "許可されたディレクトリの直下の子を列挙する。",
+        "description": (
+            "ディレクトリの直下にある、読み取りを許可されたファイルとサブディレクトリを名前順に返す。"
+            "サブディレクトリは末尾に / が付く。Git の無視対象と拒否リストのパスは出ない。"
+            "全体の構成を知りたいときは `.` から始める。件数かバイト数の上限を超えると最後の行が "
+            "`[truncated: ...]` になるので、path に下位のディレクトリを指定して絞る。"
+            "エラーは `種類: 説明` の形で返す（not_allowed / deny_list / outside_root / not_directory など）。"
+        ),
         "parameters": {
             "type": "object",
-            "properties": {"path": {"type": "string"}},
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "リポジトリのルートからの相対パス。ルートは `.`。",
+                }
+            },
             "required": ["path"],
             "additionalProperties": False,
         },
     },
     {
         "name": "glob",
-        "description": "許可されたファイルを相対 glob パターンで探す。** は再帰検索。",
+        "description": (
+            "読み取りを許可されたファイルのうち、ルートからの相対パスが glob パターンに一致するものを"
+            "返す。ファイル名で探すときに使い、内容で探すときは grep を使う。"
+            "件数かバイト数の上限を超えると最後の行が `[truncated: ...]` になるので、"
+            "pattern を絞って再実行する。エラーは `種類: 説明` の形で返す（outside_root など）。"
+        ),
         "parameters": {
             "type": "object",
-            "properties": {"pattern": {"type": "string"}},
+            "properties": {
+                "pattern": {
+                    "type": "string",
+                    "description": (
+                        "ルートからの相対パスに対する glob。`*` は `/` を越えず、階層を表す `**` は 0 個以上の"
+                        "ディレクトリに一致する（例: `**/*.py`、`packages/*/hooks/*.py`）。"
+                        "大文字と小文字を区別する。`/` で始まるものと `..` のパス要素を含むものは拒否する。"
+                    ),
+                }
+            },
             "required": ["pattern"],
             "additionalProperties": False,
         },
     },
     {
         "name": "grep",
-        "description": "許可されたテキストを正規表現で検索し、path:行:内容 を返す。",
+        "description": (
+            "読み取りを許可された UTF-8 テキストを 1 行ずつ正規表現で検索し、"
+            "`パス:行番号:行の内容` を返す。複数行にまたがる一致は探せない。"
+            "一致の件数かバイト数の上限を超えた場合や長すぎる行がある場合は"
+            "最後の行が `[truncated: ...]` になるので、"
+            "path か glob で絞って再実行する。返した行は根拠（CITATIONS）として確認済みになる。"
+            "エラーは `種類: 説明` の形で返す（invalid_pattern / not_allowed / deny_list / outside_root など）。"
+        ),
         "parameters": {
             "type": "object",
             "properties": {
-                "pattern": {"type": "string"},
-                "path": {"type": "string"},
-                "glob": {"type": "string"},
+                "pattern": {
+                    "type": "string",
+                    "description": (
+                        "Python の正規表現（re.search）。大文字と小文字を区別する"
+                        "（区別しないときは先頭に `(?i)` を付ける）。"
+                    ),
+                },
+                "path": {
+                    "type": "string",
+                    "description": (
+                        "検索するディレクトリかファイル。ルートからの相対パス。省くとルート全体。"
+                    ),
+                },
+                "glob": {
+                    "type": "string",
+                    "description": (
+                        "検索するファイルを絞る glob（glob 道具の pattern と同じ書き方）。"
+                        "パターンはルートからの相対パスに照合する。省くと path の範囲全体が対象。"
+                    ),
+                },
             },
             "required": ["pattern"],
             "additionalProperties": False,

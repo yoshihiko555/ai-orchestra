@@ -15,13 +15,28 @@ def profiles(monkeypatch):
     return importlib.import_module("api_profiles")
 
 
-def _config(**fields):
+def _config(provider="gemini", **fields):
     return {
         "api": {
-            "providers": {"gemini": {"model": "test-model"}},
-            "profiles": {"p": {"provider": "gemini", **fields}},
+            "providers": {provider: {"model": "test-model"}},
+            "profiles": {"p": {"provider": provider, **fields}},
         }
     }
+
+
+@pytest.mark.parametrize(("provider", "expected"), [("anthropic", 16000), ("gemini", 4096)])
+def test_profile_and_agent_use_provider_default_max_output_tokens(profiles, provider, expected):
+    config = _config(provider)
+
+    assert profiles.resolve_profile(config, "p").max_output_tokens == expected
+    assert profiles.resolve_agent_settings(config, "p").profile.max_output_tokens == expected
+
+
+def test_anthropic_profile_uses_explicit_max_output_tokens(profiles):
+    config = _config("anthropic", limits={"max_output_tokens": 321})
+
+    assert profiles.resolve_profile(config, "p").max_output_tokens == 321
+    assert profiles.resolve_agent_settings(config, "p").profile.max_output_tokens == 321
 
 
 def test_agent_limit_defaults(profiles):

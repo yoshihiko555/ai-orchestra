@@ -489,6 +489,9 @@ Anthropic / OpenAI も呼べます。`cli-tools.local.yaml` の `api.profiles` �
 [設定リファレンス](docs/reference/configuration.md#api-セクション)を参照してください。
 `--project` で設定を読むプロジェクトを指定できます。`--output` 指定時は回答をファイルに書きます。
 
+`limits.max_output_tokens` の既定は Anthropic が 16000、ほかのプロバイダが 4096 です。プロファイルで指定した値が優先されます。
+Anthropic の `llm ask` は `effort` を `medium` に設定します。モデルが回答を拒否した場合や、出力上限に達して本文が空の場合は終了コード 7 を返します。上限に達した時点で本文があれば、その本文を返します。
+
 利用枠・残高不足、一時的なレート制限、認証エラーは終了コード9・10・11で区別します。
 レート制限だけは2秒、4秒と待って合計3回まで試行します。本文・ヘッダ・キーはエラー出力へ含めません。
 開発向けには、3社の道具付きメッセージを1往復する共通APIも用意しています。
@@ -524,7 +527,7 @@ Git の許可一覧、既定・追加の拒否パターン、symlink 解決後�
 実際に返した行範囲と根拠を照合できます。結果は `exists`・`in_bounds`・`within_read` と、
 すべてが真のときだけ真になる `verified` を持ちます。拒否対象や読取不能のファイルは確認済みにしません。
 根拠判定のための走査は読取記録を増やしません。
-`TOOL_DEFINITIONS` はプロバイダ非依存の JSON Schema です。
+`TOOL_DEFINITIONS` はプロバイダ非依存の JSON Schema です。道具と各引数の説明に使い方を記載しています。
 これらは `orchex llm agent` のエージェントループとプロファイルへ接続されています。
 API を呼ぶ全サブエージェントは、共通 rule
 [`api-delegation`](facets/instructions/api-delegation.md) の使い分け・待機・本文より先の状態確認・partial の報告・根拠の裏取りに従います。状態を確かめる前に結果を報告しません。

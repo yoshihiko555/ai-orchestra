@@ -8,7 +8,9 @@ from typing import Any
 
 from .errors import classify_anthropic
 from .sdk_logging import redact_sdk_logs
-from .types import LLMRequest, LLMResponse
+from .types import LLMError, LLMRequest, LLMResponse
+
+_OUTPUT_EFFORT = "medium"
 
 
 def _client_factory() -> Callable[..., Any]:
@@ -47,9 +49,23 @@ def call(
                 model=request.model,
                 messages=[{"role": "user", "content": content}],
                 max_tokens=request.max_output_tokens,
+                output_config={"effort": _OUTPUT_EFFORT},
                 **options,
             )
+            if response.stop_reason == "refusal":
+                raise LLMError(
+                    "api_error", "API error: モデルが安全上の理由で回答を返しませんでした。"
+                )
             text = "".join(block.text for block in response.content if block.type == "text")
+            if response.stop_reason == "max_tokens" and not text:
+                # thinking も max_tokens に数えられるため、本文が始まる前に上限へ達することがある。
+                raise LLMError(
+                    "api_error",
+                    "API error: 出力上限に達し、本文が返りませんでした。"
+                    "max_output_tokens を増やしてください。",
+                )
             return LLMResponse(text)
+    except LLMError:
+        raise
     except Exception as exc:
         raise classify_anthropic(exc) from None

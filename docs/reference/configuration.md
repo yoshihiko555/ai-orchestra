@@ -266,7 +266,7 @@ local は既存の deep_merge 規則に従い、mapping はキーごとに上書
 | `api.profiles.<name>.features.web_search` | 真偽値。省略時は false。許可時だけ各社の検索機能を付ける |
 | `api.profiles.<name>.features.attachments` | 真偽値。省略時は false。`--attach` を許可する |
 | `api.profiles.<name>.limits.timeout_sec` | 正の有限数の秒。省略時は120秒 |
-| `api.profiles.<name>.limits.max_output_tokens` | 正の整数。省略時は4096 |
+| `api.profiles.<name>.limits.max_output_tokens` | 正の整数。省略時は provider が anthropic なら16000、それ以外は4096 |
 
 `features`・`limits` の未知のキーは検査されず、無視される。一方、`tools` は下記のagent用設定のとおり、`repo_read` 以外のキーがあると不正になる。
 
@@ -278,6 +278,7 @@ local は既存の deep_merge 規則に従い、mapping はキーごとに上書
 `llm ask` は通常1回だけ呼び出す。一時的な `rate_limited` の場合だけ、2秒、4秒と待って
 合計3回まで試行する。`quota_exhausted` と `auth_error` は再試行しない。
 SDK 内部の自動再試行は無効にする。
+Anthropic への `llm ask` は effort を `medium` にして送る（設定では変えられない）。effort を受け付けないモデル（Sonnet 4.5・Haiku 4.5 など）を指定すると、API エラー（終了コード7）になる。出力上限が16000より低い古いモデルを使うプロファイルでは、`max_output_tokens` を指定する。
 
 キーの解決順は `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` → `~/.config/orchex/credentials`。
 空の環境変数は未設定として扱う。`GOOGLE_API_KEY` は orchex のキー解決には使わない。
@@ -293,7 +294,7 @@ SDK 内部の自動再試行は無効にする。
 | 4 | プロバイダ無効 |
 | 5 | SDK 未導入 |
 | 6 | タイムアウト |
-| 7 | API エラー |
+| 7 | API エラー。Anthropic が回答を拒否した場合と、出力上限に達して本文が返らなかった場合を含む |
 | 8 | 設定・添付・ファイル入出力のエラー |
 | 9 | 利用枠・残高不足（quota_exhausted） |
 | 10 | 再試行後も続く一時的なレート制限（rate_limited） |

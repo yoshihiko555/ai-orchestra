@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from api_credentials import PROVIDERS, resolve_api_key
 
 SDK_MODULES = {"anthropic": "anthropic", "openai": "openai", "gemini": "google.genai"}
+_DEFAULT_MAX_OUTPUT_TOKENS = 4096
+_ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS = 16000
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_.:/@+=\-]+")
 
 
@@ -93,7 +95,12 @@ def resolve_profile(config: dict, name: str) -> ResolvedProfile:
     if not isinstance(web_search, bool) or not isinstance(attachments, bool):
         raise ProfileError("API プロファイルの features は真偽値が必要です。")
     timeout = limits.get("timeout_sec", 120)
-    tokens = limits.get("max_output_tokens", 4096)
+    default_tokens = (
+        _ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
+        if provider == "anthropic"
+        else _DEFAULT_MAX_OUTPUT_TOKENS
+    )
+    tokens = limits.get("max_output_tokens", default_tokens)
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
         raise ProfileError("API プロファイルの timeout_sec は正の有限数が必要です。")
     try:

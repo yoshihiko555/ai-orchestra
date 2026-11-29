@@ -812,23 +812,83 @@ def test_tool_definitions_are_provider_neutral_json_schemas() -> None:
         "glob": {"pattern"},
         "grep": {"pattern"},
     }
+    types = {
+        "read_file": {"path": "string", "start_line": "integer", "end_line": "integer"},
+        "list_dir": {"path": "string"},
+        "glob": {"pattern": "string"},
+        "grep": {"pattern": "string", "path": "string", "glob": "string"},
+    }
 
     assert len(definitions) == 4
     assert set(by_name) == set(required)
     for name, fields in required.items():
-        definition = by_name[name]
-        assert definition["description"].strip()
-        schema = definition["parameters"]
+        schema = by_name[name]["parameters"]
         assert schema["type"] == "object"
         assert set(schema["required"]) == fields
-        for field in fields:
-            assert schema["properties"][field]["type"] == "string"
-    read_properties = by_name["read_file"]["parameters"]["properties"]
-    assert read_properties["start_line"]["type"] == "integer"
-    assert read_properties["end_line"]["type"] == "integer"
-    grep_properties = by_name["grep"]["parameters"]["properties"]
-    assert grep_properties["path"]["type"] == "string"
-    assert grep_properties["glob"]["type"] == "string"
+        assert {field: spec["type"] for field, spec in schema["properties"].items()} == types[name]
+
+
+def test_tool_and_parameter_descriptions_omit_default_limit_numbers() -> None:
+    default_limits = ReadLimits()
+    limit_numbers = {
+        default_limits.max_lines,
+        default_limits.max_bytes,
+        default_limits.max_bytes // 1024,
+        default_limits.max_grep_matches,
+        default_limits.max_entries,
+    }
+    for definition in TOOL_DEFINITIONS:
+        descriptions = [definition["description"]]
+        descriptions.extend(
+            spec["description"] for spec in definition["parameters"]["properties"].values()
+        )
+        for description in descriptions:
+            assert description.strip()
+            numbers = re.findall(r"\d+(?:[,_]\d+)*", description)
+            assert limit_numbers.isdisjoint(
+                int(number.replace(",", "").replace("_", "")) for number in numbers
+            )
+
+
+def test_read_file_description_names_continuation_and_error_kinds() -> None:
+    description = next(
+        definition["description"]
+        for definition in TOOL_DEFINITIONS
+        if definition["name"] == "read_file"
+    )
+
+    assert "[truncated: continue with start_line=" in description
+    assert "種類: 説明" in description
+    for kind in ("not_allowed", "deny_list", "outside_root", "binary", "invalid_range"):
+        assert kind in description
+
+
+def test_glob_pattern_description_explains_wildcards_and_rejected_paths() -> None:
+    glob = next(definition for definition in TOOL_DEFINITIONS if definition["name"] == "glob")
+    description = glob["parameters"]["properties"]["pattern"]["description"]
+
+    for keyword in ("`*`", "`/` を越えず", "`**`", "0 個以上", "ディレクトリ"):
+        assert keyword in description
+    for keyword in ("`/` で始まる", "`..`", "拒否"):
+        assert keyword in description
+
+
+def test_grep_pattern_description_explains_regex_case_sensitivity() -> None:
+    grep = next(definition for definition in TOOL_DEFINITIONS if definition["name"] == "grep")
+    description = grep["parameters"]["properties"]["pattern"]["description"]
+
+    for keyword in ("re.search", "大文字と小文字を区別", "(?i)"):
+        assert keyword in description
+
+
+@pytest.mark.parametrize("name", ["read_file", "grep"])
+def test_tool_description_identifies_returned_lines_as_verified_citations(name: str) -> None:
+    description = next(
+        definition["description"] for definition in TOOL_DEFINITIONS if definition["name"] == name
+    )
+
+    for keyword in ("返した行", "CITATIONS", "確認済み"):
+        assert keyword in description
 
 
 def test_tools_work_without_site_packages(repo: Path) -> None:

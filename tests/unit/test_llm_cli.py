@@ -69,7 +69,9 @@ def project(tmp_path):
 def sdk_clients(monkeypatch):
     # 戻り値の必要部分は各社の公式 SDK の text / content / output_text 契約に合わせる。
     anthropic_call = Mock(
-        return_value=SimpleNamespace(content=[SimpleNamespace(type="text", text="回答 anthropic")])
+        return_value=SimpleNamespace(
+            content=[SimpleNamespace(type="text", text="回答 anthropic")], stop_reason="end_turn"
+        )
     )
     openai_call = Mock(return_value=SimpleNamespace(output_text="回答 openai"))
     gemini_call = Mock(return_value=SimpleNamespace(text="回答 gemini"))
@@ -222,8 +224,13 @@ def test_ask_calls_selected_provider_once_and_prints_answer(
         == "dummy-private-credentialmarker"
     )
     kwargs = selected.call_args.kwargs
+    if provider == "anthropic":
+        assert kwargs["output_config"] == {"effort": "medium"}
+    else:
+        assert "output_config" not in kwargs
     if provider == "gemini":
         assert kwargs["config"]["max_output_tokens"] == 123
+        assert "output_config" not in kwargs["config"]
         assert "質問" in str(kwargs["contents"])
         factory_options = sdk_clients["factories"][module_name].call_args.kwargs
         http_options = kwargs["config"].get("http_options", factory_options.get("http_options", {}))
@@ -297,6 +304,49 @@ def test_ask_redacts_key_if_response_echoes_it(project, sdk_clients, monkeypatch
     captured = capsys.readouterr()
     assert captured.out == "回答 [REDACTED]\n"
     _assert_no_key(captured.out + captured.err)
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "block", "message"),
+    [
+        (
+            "refusal",
+            SimpleNamespace(type="text", text="非公開の応答本文"),
+            "API error: モデルが安全上の理由で回答を返しませんでした。",
+        ),
+        (
+            "max_tokens",
+            SimpleNamespace(type="thinking", thinking="非公開の思考内容"),
+            "API error: 出力上限に達し、本文が返りませんでした。max_output_tokens を増やしてください。",
+        ),
+    ],
+)
+def test_ask_anthropic_reports_only_the_fixed_stop_error(
+    project, sdk_clients, monkeypatch, capsys, stop_reason, block, message
+):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-private-credentialmarker")
+    sdk_clients["calls"]["anthropic"].return_value = SimpleNamespace(
+        stop_reason=stop_reason,
+        content=[block],
+        stop_details={"explanation": "非公開の停止理由"},
+    )
+
+    assert _ask(monkeypatch, project, "anthropic") == 7
+
+    captured = capsys.readouterr()
+    assert captured.err == f"{message}\n"
+    assert captured.out == ""
+
+
+def test_ask_anthropic_prints_partial_text_at_max_tokens(project, sdk_clients, monkeypatch, capsys):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-private-credentialmarker")
+    sdk_clients["calls"]["anthropic"].return_value.stop_reason = "max_tokens"
+
+    assert _ask(monkeypatch, project, "anthropic") == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == "回答 anthropic\n"
+    assert captured.err == ""
 
 
 def test_gemini_missing_text_keeps_specific_api_error(

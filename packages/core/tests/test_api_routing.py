@@ -57,8 +57,8 @@ def _profiles():
     return importlib.import_module("api_profiles")
 
 
-def _available(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GEMINI_API_KEY", "dummy-routing-private-marker")
+def _available(monkeypatch: pytest.MonkeyPatch, provider: str = "gemini") -> None:
+    monkeypatch.setenv(f"{provider.upper()}_API_KEY", "dummy-routing-private-marker")
     monkeypatch.setattr(_profiles(), "provider_dependency_available", lambda provider: True)
 
 
@@ -269,6 +269,28 @@ def test_hook_delivers_local_profile_values_without_secrets(
         assert "[Resolved Routing]" in context.splitlines()
     else:
         assert context.startswith("[Subagent Context Preview]")
+
+
+@pytest.mark.parametrize(
+    ("provider", "expected_max_output_tokens"), [("anthropic", 16000), ("gemini", 4096)]
+)
+def test_resolved_routing_renders_provider_default_max_output_tokens(
+    api_config, monkeypatch, provider, expected_max_output_tokens
+) -> None:
+    _available(monkeypatch, provider)
+    api = api_config["api"]
+    api["providers"][provider] = api["providers"]["gemini"]
+    profile = api["profiles"]["research"]
+    profile["provider"] = provider
+    del profile["limits"]["max_output_tokens"]
+
+    routing = route_config.resolve_agent_routing("researcher", api_config)
+    context = inject.build_resolved_routing_section(routing)
+
+    assert "[Resolved Routing]" in context.splitlines()
+    fields = dict(line[2:].split(": ", 1) for line in context.splitlines() if line.startswith("- "))
+    assert fields["api.provider"] == provider
+    assert int(fields["api.max_output_tokens"]) == expected_max_output_tokens
 
 
 @pytest.mark.parametrize("agent", ["spec-reviewer", "reverse-coordinator"])

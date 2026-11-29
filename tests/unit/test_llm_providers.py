@@ -72,7 +72,8 @@ def test_anthropic_extracts_text_among_server_tool_blocks(llm_request) -> None:
             SimpleNamespace(type="text", text="根拠"),
             SimpleNamespace(type="web_search_tool_result"),
             SimpleNamespace(type="text", text="と結論"),
-        ]
+        ],
+        stop_reason="end_turn",
     )
 
     response = anthropic_provider.call(
@@ -82,6 +83,27 @@ def test_anthropic_extracts_text_among_server_tool_blocks(llm_request) -> None:
     assert response.text == "根拠と結論"
     client.messages.create.assert_called_once()
     client.__exit__.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "content", "expected"),
+    [
+        ("refusal", [], "回答を返しませんでした"),
+        ("max_tokens", [SimpleNamespace(type="thinking", thinking="")], "max_output_tokens"),
+    ],
+)
+def test_anthropic_reports_refusal_and_empty_truncation_instead_of_empty_text(
+    llm_request, stop_reason: str, content: list, expected: str
+) -> None:
+    client = MagicMock()
+    client.__enter__.return_value = client
+    client.messages.create.return_value = SimpleNamespace(content=content, stop_reason=stop_reason)
+
+    with pytest.raises(LLMError) as caught:
+        anthropic_provider.call(llm_request, "dummy-key", client_factory=Mock(return_value=client))
+
+    assert caught.value.category == "api_error"
+    assert expected in str(caught.value)
 
 
 def test_gemini_gif_is_rejected_before_client_creation(llm_request) -> None:
