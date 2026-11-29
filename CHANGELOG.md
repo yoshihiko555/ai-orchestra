@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **`code-reviewer` の重要度の基準を Tiered Review の定義にそろえた**: バグの可能性は High、可読性・保守性は Medium として報告する（これまではバグを Critical、保守性を High としていた）。
+
+- **`/handoff` の会話要約から 500 文字の上限をなくした**: Codex が追加の質問なしに続きを始められる分量で書く。
+
+- **`/task-state` で足すタスク行に「担当」を含める形にした**: `/order` が書くタスク行と同じ形式になる。
+
+### Fixed
+
+- **`security-reviewer`・`performance-reviewer` の出力形式の定義を修正**: コードブロックの囲みが崩れ、High 以下の形式と原則の節が正しく読めなかった。
+
+- **`ai-dev` の実装例を現行のモデルに合わせて修正**: 退役したモデル ID の固定をやめ、応答の text ブロックを型で読む。
 ### Fixed
 
 - 最後にテキストを出したターンでも `final-text-enforcer` が block していた問題を修正。

@@ -78,7 +78,7 @@ Do NOT hardcode model names or CLI options.
 
 ## CLI Usage
 
-cli-tools.yaml の `agents.<agent-name>.tool` に基づいてコマンドを構築する。
+上の Configuration で解決した `tool`（`[Resolved Routing]` があればその値）に基づいてコマンドを構築する。
 
 ### tool = "claude-direct" の場合（デフォルト）
 

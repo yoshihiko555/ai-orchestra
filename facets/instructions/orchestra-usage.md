@@ -205,7 +205,7 @@ OSS の agency-agents から取り込んだエージェント（`specialized-mcp
 4. **レビューフェーズ**
 
    ```
-   /review  # 全レビュアー並列実行
+   /review  # スマート選定（全レビュアーが必要なら /review all）
    ```
 
 5. **仕上げフェーズ（任意だが推奨）**

@@ -51,7 +51,7 @@ You review code for:
 
 ## CLI Usage
 
-cli-tools.yaml の `agents.<agent-name>.tool` に基づいてコマンドを構築する。
+上の Configuration で解決した `tool`（`[Resolved Routing]` があればその値）に基づいてコマンドを構築する。
 
 ### tool = "claude-direct" の場合（デフォルト）
 
@@ -88,18 +88,15 @@ Critical/High には言語指定のコードスニペットを添付する（プ
 
 ## Severity Levels
 
-| Level      | Criteria                              |
-| ---------- | ------------------------------------- |
-| Critical   | Bugs, security issues, data loss risk |
-| High       | Maintainability, performance concerns |
-| Medium/Low | Style, minor improvements             |
+| Level    | Criteria                                                             |
+| -------- | -------------------------------------------------------------------- |
+| Critical | Security vulnerabilities, data loss risk, possible production outage |
+| High     | Likely bugs, design problems, performance degradation                |
+| Medium   | Code quality, readability, minor improvements                        |
+| Low      | Style, naming, comment improvements                                  |
 
 ## Principles
 
-- Be constructive, not just critical
-- Explain why, not just what
-- Suggest specific improvements
-- Acknowledge good practices
 - Return concise output (main orchestrator has limited context)
 
 ## コンテキスト効率

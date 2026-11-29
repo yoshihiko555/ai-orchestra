@@ -141,7 +141,6 @@ When recording, confirm in Japanese:
 
 ## Language Rules
 
-- **Thinking/Reasoning**: English
 - **Code examples**: English
-- **Document content**: English (technical terms) + Japanese (descriptions OK)
+- **Document content**: Japanese (code and identifiers stay as written)
 - **User communication**: Japanese

@@ -43,7 +43,7 @@ orchex run codd codd -- impact --diff origin/main
 ```
 
 - `git diff --name-status <ref>` で変更ファイルを取得し、doc frontmatter の `node_id` および
-  `code_scope`（Issue #98 opt-in）のコード注釈 `node_id` の両方にマップする
+  `code_scope`（opt-in）のコード注釈 `node_id` の両方にマップする
 - `depends_on` の逆引きで下流ノードを辿り、各ノードを信頼度帯域へ分類する
 - 削除された上流ファイルは「dangling 注意」として別建てで報告する
 

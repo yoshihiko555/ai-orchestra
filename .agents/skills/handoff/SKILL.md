@@ -104,7 +104,7 @@ Codex CLI は sandbox 内で動作しないため、base + `.local.yaml` マー�
 ### Step 2: 会話要約の生成
 
 ここが **スキル実行時に Claude が担当する部分**。Step 1 の出力 JSON に加えて、
-現在の会話コンテキストから以下を要約する（英語で、500文字以内）:
+現在の会話コンテキストから以下を英語で要約する。Codex が追加の質問なしに続きを始められる分量にする:
 
 - 何に取り組んでいたか（What was being worked on）
 - どこまで進んだか（Progress so far）
@@ -239,5 +239,4 @@ files, not part of the change). Do not push; Claude Code creates the PR with
 
 - 引き継ぎファイルは `.claude/handoffs/` に蓄積される（ローカル管理。`.gitignore` に自動追加される（gitignore 同期の対象）。コミットに含めない）
 - 引き継ぐ plan ファイルが決まらない場合（未完了の plan ファイルが無い等）はその旨を表示して終了
-- diff が大きすぎる場合（100行超）は `--stat` のみに切り詰める
 - 機密情報（.env 等）は diff に含めない

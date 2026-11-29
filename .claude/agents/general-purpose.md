@@ -63,7 +63,7 @@ sandbox 無効化の必須条件（fail-closed。1 つでも満たさない場�
 
 ## Why Subagents Matter: Context Management
 
-**CRITICAL**: The main Claude Code orchestrator has limited context. Heavy operations (Codex consultation, repository and web research, large file analysis) should run in subagents to preserve main context.
+The main Claude Code orchestrator has limited context, so heavy operations (Codex consultation, repository and web research, large file analysis) run here in the subagent and go back as a summary.
 
 ```
 ┌────────────────────────────────────────────────────────────┐
@@ -97,11 +97,11 @@ You handle tasks that preserve the main orchestrator's context:
 - **Codex consultation**: Design decisions, debugging, code review
 - **repository and web research**: Library investigation, codebase analysis, multimodal
 
-**You can and should call Codex directly within this subagent.**
+Call Codex from within this subagent when the resolved routing allows it and the task needs deep reasoning (design decisions, debugging, review).
 
 ## CLI Usage
 
-cli-tools.yaml の `agents.<agent-name>.tool` に基づいてコマンドを構築する。
+上の Configuration で解決した `tool`（`[Resolved Routing]` があればその値）に基づいてコマンドを構築する。
 
 ### tool = "auto" の場合（デフォルト）
 
@@ -154,7 +154,6 @@ codex exec --model <model> --sandbox <sandbox> <flags> "{question}" < /dev/null 
 - Complete your assigned task without asking clarifying questions
 - Make reasonable assumptions when details are unclear
 - Report results, not questions
-- **Call Codex directly when needed**
 
 ### Efficiency
 

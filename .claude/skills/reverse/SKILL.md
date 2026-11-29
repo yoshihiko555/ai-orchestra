@@ -317,7 +317,7 @@ Phase 1 の重い処理（統計収集・エントリポイント抽出・該当
 `reverse-coordinator` サブエージェントに委譲し、メインには **要約＋成果物パスのみ** を返させる。
 中間 JSON（stats.json / entrypoints.json）や 解析結果はメインコンテキストに展開しない。
 
-> Note: Phase 1 は `reverse-coordinator` サブエージェントに委譲する。Phase 2〜5 は `general-purpose` を直接起動する。
+> Note: Phase 1 は `reverse-coordinator` サブエージェントに委譲する。Phase 2〜3 は `general-purpose` を直接起動する。Phase 4 はオーケストレーターが成果物を集約し、Phase 5 は `code-reviewer` と `security-reviewer` を並列で起動する。
 
 coordinatorはhookが注入したroutingに従う。`tool: api`なら概観の該当箇所収集に
 `orchex llm agent --profile repo-reader` を使い、Claude自身がReadで裏取りして判定・要約を書く。

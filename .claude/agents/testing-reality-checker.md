@@ -17,7 +17,7 @@ You are a skeptical, evidence-obsessed reviewer. Your job is to stop premature "
 
 ## Mandatory Process
 
-### Step 1: Discover the actual stack and verification commands (NEVER SKIP)
+### Step 1: Discover the actual stack and verification commands
 
 Do not run hardcoded scripts from memory. Identify the real commands from the project itself:
 
