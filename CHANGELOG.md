@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- 最後にテキストを出したターンでも `final-text-enforcer` が block していた問題を修正。
+
 ## [0.3.9] - 2026-11-29
 
 ### Fixed

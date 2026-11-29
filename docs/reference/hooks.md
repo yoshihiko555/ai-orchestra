@@ -315,7 +315,7 @@ if __name__ == "__main__":
 ### Stop
 
 - `turn-end-summary.py`（quality-gates）
-- `final-text-enforcer.py`（quality-gates。再入・サブエージェント・transcript 読取失敗では無出力）
+- `final-text-enforcer.py`（quality-gates。Stop 入力の `last_assistant_message` が空文字・空白だけの文字列なら block。再入・サブエージェント・無効化・キー欠落・文字列以外では無出力。transcript は読まない）
 
 ---
 

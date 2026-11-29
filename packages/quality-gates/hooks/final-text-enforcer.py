@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Stop hook: 最後の assistant メッセージにテキストがなければ出力を促す。
+"""Stop hook: last_assistant_message が空文字・空白だけなら出力を促す。
 
-transcript は末尾だけを読み、本文をログ・audit・状態ファイルに残さない。
-再入・サブエージェント・形式不正・読取失敗では終了を止めない。
+transcript は読まず、本文をログ・stderr・出力・状態ファイルに残さない。
+再入・サブエージェント・無効化・キー欠落・文字列以外では終了を止めない。
 """
 
 from __future__ import annotations
@@ -70,78 +70,11 @@ except ImportError:  # pragma: no cover - 共通判定が未導入でも同じ�
         return isinstance(agent_id, str) and bool(agent_id.strip())
 
 
-# tool_result が数 KiB を超える場合にも、一定量の末尾だけで判定する。
-TAIL_READ_BYTES = 64 * 1024
 BLOCK_REASON = (
     "最後の assistant メッセージにテキストがありません。"
     "端末に最後のテキストが表示されないことがあるため、"
     "結果の要約を最後のテキストとして出してから終了してください。"
 )
-
-
-def _read_tail_lines(path: str) -> list[str] | None:
-    try:
-        with open(path, "rb") as stream:
-            size = stream.seek(0, os.SEEK_END)
-            offset = max(0, size - TAIL_READ_BYTES)
-            stream.seek(offset)
-            tail = stream.read(TAIL_READ_BYTES)
-        if offset:
-            # 途中から始まる JSON や UTF-8 文字を解析対象にしない。
-            tail = tail.partition(b"\n")[2]
-        return tail.decode("utf-8", errors="replace").splitlines()
-    except (OSError, ValueError):
-        # 読み取りに失敗しただけでモデルの終了を妨げない。
-        return None
-
-
-def _find_last_assistant_entry(lines: list[str]) -> dict | None:
-    entries = []
-    for line in reversed(lines):
-        if not line.strip():
-            continue
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            return None
-        if not isinstance(entry, dict):
-            return None
-        if entry.get("isSidechain") is True or entry.get("type") not in ("user", "assistant"):
-            continue
-        message = entry.get("message")
-        if not isinstance(message, dict):
-            return None
-        content = message.get("content")
-        if not isinstance(content, (str, list)):
-            return None
-        if isinstance(content, list):
-            for block in content:
-                if not isinstance(block, dict) or not isinstance(block.get("type"), str):
-                    return None
-                if block["type"] == "text" and not isinstance(block.get("text"), str):
-                    return None
-        entries.append(entry)
-
-    # assistant より前の行も形式検証し、壊れた transcript を根拠に block しない。
-    for entry in entries:
-        if entry["type"] == "assistant":
-            return entry
-        content = entry["message"]["content"]
-        if (
-            isinstance(content, list)
-            and content
-            and all(block["type"] == "tool_result" for block in content)
-        ):
-            continue
-        return None
-    return None
-
-
-def _has_non_empty_text(entry: dict) -> bool:
-    content = entry["message"]["content"]
-    if isinstance(content, str):
-        return bool(content.strip())
-    return any(block["type"] == "text" and bool(block["text"].strip()) for block in content)
 
 
 @safe_hook_execution
@@ -169,14 +102,8 @@ def main() -> None:
     if not feature.get("enabled", True):
         return
 
-    path = data.get("transcript_path")
-    if not isinstance(path, str) or not path.strip():
-        return
-    lines = _read_tail_lines(path)
-    if lines is None:
-        return
-    entry = _find_last_assistant_entry(lines)
-    if entry is not None and not _has_non_empty_text(entry):
+    message = data.get("last_assistant_message")
+    if isinstance(message, str) and not message.strip():
         print(json.dumps({"decision": "block", "reason": BLOCK_REASON}, ensure_ascii=False))
 
 
