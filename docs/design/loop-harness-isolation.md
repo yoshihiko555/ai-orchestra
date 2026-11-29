@@ -8,6 +8,7 @@ codd:
       relation: derives_from
     - id: "design:loop-harness-cli"
       relation: refines
+      synced: "21987f484d5489b1657d3b8f12398d65a1209fe8"
     - id: "adr:ADR-20260712-035"
       relation: references
   owner: ai-orchestra

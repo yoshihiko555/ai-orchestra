@@ -6,7 +6,7 @@ codd:
   depends_on:
     - id: "design:architecture"
       relation: refines
-      synced: "298850af321d1b51ad4571de2a2864a2670750c1"
+      synced: "21987f484d5489b1657d3b8f12398d65a1209fe8"
   owner: ai-orchestra
 ---
 
