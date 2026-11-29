@@ -118,7 +118,7 @@ worktree 隔離・機械検証＋ LLM レビューの二層 Checker・無進捗/
 
 ### 3.4 フェーズ④: `/loop-issue` スキル配線
 
-- [ ] EV-41（正常 / must）: `issue-loop` の Maker 選定は `agent-routing` パッケージの `detect_agent()`/`get_agent_tool()`（`cli-tools.yaml` 由来）を用いる。未選定時は `detect_agent()` に loop-harness の `maker.allowed_agents` を渡し、検出できない場合だけ同 config の allowlist 内 `maker.fallback_agent`（既定 `general-purpose`）へフォールバックする。その他のループ定義にはこの allowlist と state 固定を適用しない — 根拠: docs/design/loop-harness-pr-review.md §5.2.1
+- [ ] EV-41（正常 / must）: `issue-loop` の Maker 選定は `agent-routing` パッケージの `detect_agent()`/`get_agent_tool()`（`cli-tools.yaml` 由来）を用いる。未選定時は `detect_agent()` に loop-harness の `maker.allowed_agents` を渡し、検出できない場合だけ同 config の allowlist 内 `maker.fallback_agent`（既定 `general-purpose`）へフォールバックする。その他のループ定義にはこの allowlist と state 固定を適用しない。既定の `maker.allowed_agents` は `ai-dev`・`backend-go-dev`・`backend-python-dev`・`backend-ts-dev`・`debugger`・`frontend-dev`・`general-purpose`・`prompt-engineer`・`rag-engineer`・`tester`（2026-11-29 に `backend-ts-dev` を足した。人間レビュー待ち・本 PR。自動テスト: `test_loop_definition.py -k backend_ts_dev`） — 根拠: docs/design/loop-harness-pr-review.md §5.2.1, docs/design/loop-harness-cli.md
 - [ ] EV-42（正常 / must）: オーケストレーターは `start`/`attach` の応答を実行・`complete` せずに続けて `propose` を呼んではならない（孤立 `pending_action` を防ぐ、3.1 節 EV-18 と対応するプロトコル遵守観点） — 根拠: docs/design/loop-harness-pr-review.md §5.1
 - [ ] EV-43（正常 / must）: オーケストレーターは `propose` が返した `action` に厳密に一致するアクションのみを実行し、実装が完了したように見える等の理由で自己判断による先取り（例: `run_maker` が返ったのに `exit_success` を先取り）を行わない — 根拠: docs/design/loop-harness-pr-review.md §5.1
 - [ ] EV-44（正常 / must）: Maker/Checker の生出力はメインオーケストレーターのコンテキストへ返さず、要約と state/journal 参照のみで受け渡す — 根拠: docs/requirements/loop-harness.md NF-05, docs/design/loop-harness-pr-review.md §5.1・§5.2.2

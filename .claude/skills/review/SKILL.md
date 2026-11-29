@@ -313,7 +313,6 @@ Task(subagent_type="finding-verifier", run_in_background=true, prompt="""
   ```{lang}
   {コードスニペット}
   ```
-````
 
 ### High ({count})
 
@@ -332,8 +331,7 @@ Task(subagent_type="finding-verifier", run_in_background=true, prompt="""
 
 - [{reviewer}] `{file}:{line}` - **{Issue}**（元 severity: {Critical|High}）
   {反証理由（finding-verifier の verdict 根拠）}
-
-```
+````
 
 **Refuted Findings セクション**: Phase 3.5 で `verdict: refuted` となった指摘を掲載する。Critical/High として一度は挙がったが検証で除外された指摘の透明性を確保するため、反証理由を添えて明示する。`verify_findings: false` の場合、またはこのセクションに該当する指摘がない場合は省略してよい。
 
@@ -341,14 +339,15 @@ Task(subagent_type="finding-verifier", run_in_background=true, prompt="""
 
 **重要度の定義**（`/review` スキル固有。スキル内レビューフェーズの共通定義は `skill-review-policy.md` を参照）:
 
-| 重要度 | 基準 | 対応 |
-|--------|------|------|
+| 重要度       | 基準                                                   | 対応                |
+| ------------ | ------------------------------------------------------ | ------------------- |
 | **Critical** | セキュリティ脆弱性、データ損失リスク、本番障害の可能性 | 自動修正（Phase 6） |
-| **High** | バグの可能性、設計上の問題、パフォーマンス劣化 | 報告のみ |
-| **Medium** | コード品質、可読性、軽微な改善 | 報告のみ |
-| **Low** | スタイル、命名、コメント改善 | 報告のみ |
+| **High**     | バグの可能性、設計上の問題、パフォーマンス劣化         | 報告のみ            |
+| **Medium**   | コード品質、可読性、軽微な改善                         | 報告のみ            |
+| **Low**      | スタイル、命名、コメント改善                           | 報告のみ            |
 
 **詳細度**:
+
 - **Critical / High**: 詳細な説明 + 影響範囲 + 修正案（コードスニペット付き）
 - **Medium / Low**: 1行サマリのみ
 
@@ -370,50 +369,47 @@ Phase 4 の集約結果から通過判定を行う。
 Critical 指摘をサブエージェントで自動修正する。
 
 **対象範囲**:
+
 - `review.verify_findings: true`（デフォルト）の場合 → **`verdict: confirmed` の Critical のみ**が対象。`refuted` は除外済み、`uncertain` は Phase 5 で Fail 扱いだが人手確認に回すため auto-fix の対象外
 - `review.verify_findings: false` の場合 → Phase 3 で報告された全 Critical が対象
 
 1. 対象範囲の Critical 指摘をファイルごとにグループ化
-2. 各ファイルの拡張子から修正エージェントを決定（マッピングテーブル参照）
+2. 各ファイルの修正エージェントを、実装の担当を解く CLI で決める（編集の直前の判定と同じ関数で、
+   base と `.local.yaml` をマージした `implementation_routing` から解く。拡張子から自分で決めない）
 3. 修正エージェントをサブエージェントとして起動（並列可）
 
-**修正エージェントマッピングテーブル**:
+**修正エージェントの決め方**:
 
-| 拡張子 | 修正エージェント |
-|--------|----------------|
-| `.py` | `backend-python-dev` |
-| `.go` | `backend-go-dev` |
-| `.tsx`, `.jsx` | `frontend-dev` |
-| `.ts`, `.js` | `frontend-dev` |
-| `.vue`, `.svelte` | `frontend-dev` |
-| その他 | `general-purpose` |
+```bash
+"${AI_ORCHESTRA_PYTHON:-python3}" "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" {file_path}...
+```
+
+- 出力はファイルごとに `path<TAB>agent<TAB>source` の 1 行。`agent` をそのファイルの修正エージェントにする
+- `agent` が `-` のファイル（コードでない・`.claude/` 配下など）と、CLI を実行できないとき（終了コードが 0 でない、
+  出力の行数が合わない）は `general-purpose` にする
 
 修正エージェント起動パターン:
 
 ```
-
 Task(subagent_type="{fix_agent}", prompt="""
 以下の Critical 指摘を修正してください。
 
 ## 対象ファイル
-
 {file_path}
 
 ## Critical 指摘一覧
-
 {critical_issues のリスト（レビュアー名、行番号、問題の説明、修正案を含む）}
 
 ## コンテキスト
-
 {Phase 0 で収集したファイルコンテキスト}
 
 指摘の修正案に従い、コードを修正してください。
 修正内容を簡潔に報告してください。
 """)
-
 ```
 
 **注意**:
+
 - 修正エージェントの `agents.{name}.tool` は cli-tools.yaml の設定に従う
 - High/Medium/Low 指摘は修正対象外（報告のみ）
 - `uncertain` の Critical は auto-fix の対象外。Final Report の Remaining Issues に「人手確認が必要」と明記して報告する
@@ -437,25 +433,22 @@ Task(subagent_type="{fix_agent}", prompt="""
 ループ制御:
 
 ```
-
 loop_count = 0
 max_loops = cli-tools.yaml の review.max_loops（デフォルト: 3）
 
 while loop_count < max_loops:
-Phase 0-4: レビュー実行（新規/変更 Critical・High には Phase 3.5 を再適用）
-if flip-flop 検出:
-NEEDS_REVIEW として Final Report を出力してループ停止
-Phase 5: 判定
-if passed:
-Final Report を出力して終了
-Phase 6: Auto-Fix（verify_findings: true → confirmed Critical のみ / false → 全 Critical）
-loop_count += 1
+    Phase 0-4: レビュー実行（新規/変更 Critical・High には Phase 3.5 を再適用）
+    if flip-flop 検出:
+        NEEDS_REVIEW として Final Report を出力してループ停止
+    Phase 5: 判定
+    if passed:
+        Final Report を出力して終了
+    Phase 6: Auto-Fix（verify_findings: true → confirmed Critical のみ / false → 全 Critical）
+    loop_count += 1
 
 # ループ上限到達
-
 Final Report（残存 Critical 付き）を出力
-
-````
+```
 
 #### Final Report フォーマット
 
@@ -469,23 +462,28 @@ Final Report（残存 Critical 付き）を出力
 **通過基準**: {pass_threshold}
 
 ### Loop History
-| Loop | Critical | High | Medium | Low | Status |
-|------|----------|------|--------|-----|--------|
+
+| Loop | Critical | High | Medium | Low | Status                       |
+| ---- | -------- | ---- | ------ | --- | ---------------------------- |
 | 1    | {n}      | {n}  | {n}    | {n} | {Fixed → Re-review / Passed} |
 | 2    | {n}      | {n}  | {n}    | {n} | {Fixed → Re-review / Passed} |
 
 ### Remaining Issues (if FAILED)
+
 {残存 Critical/High 指摘のリスト。uncertain の Critical には「人手確認が必要」と付記}
 
 ### Refuted Findings（累積）
+
 {各ループで verdict: refuted となった指摘とその理由}
 
 ### NEEDS_REVIEW Findings (if flip-flop detected)
+
 {verdict がループを跨いで往復した finding と、その verdict 推移履歴}
 
 ### Auto-Fix Summary
+
 {各ループで行った修正の概要（confirmed Critical のみが対象である旨を含む）}
-````
+```
 
 ### 全モードへの適用
 

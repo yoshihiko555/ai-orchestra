@@ -11,7 +11,7 @@
 import json
 import re
 import sys
-from pathlib import Path
+from collections.abc import Mapping
 
 import jev_router
 from route_config import (
@@ -21,12 +21,12 @@ from route_config import (
     build_cli_suggestion,
     configured_agent_tool,
     detect_agent,
+    emit_route_audit_event,
     get_agent_tool,
-    has_project_config,
+    installed_agents,
     is_harness_prompt,
     legacy_routing_notes,
     load_config,
-    load_package_config,
 )
 
 # `/name` または `/plugin:name` の後に空白か本文末尾が続くもの（audit-prompt.py と同じ判定）
@@ -34,14 +34,6 @@ SLASH_COMMAND_RE = re.compile(r"^/([A-Za-z0-9][\w.-]*(?::[\w.-]+)?)(?=\s|$)")
 STATUS_SLASH_COMMAND = "slash_command"
 ROUTING_EVENT_TYPE = "routing_suggestion"
 NO_AGENT = "none"
-
-
-def _installed_agents(project_dir: str) -> set[str] | None:
-    """`.claude/agents/<name>.md` が実在するエージェント名。ディレクトリが無ければ None。"""
-    agents_dir = Path(project_dir) / ".claude" / "agents"
-    if not project_dir or not agents_dir.is_dir():
-        return None
-    return {path.stem for path in agents_dir.glob("*.md") if path.is_file()}
 
 
 def _keyword_suggestion(prompt: str, allowed_agents: set[str] | None) -> tuple[str | None, str]:
@@ -136,37 +128,19 @@ def _route(
     return judgment.agent, f"jev p_none={judgment.p_none:.2f}", record
 
 
-def _route_audit_enabled(flags: object) -> bool:
-    """`features.route_audit.enabled` を audit-prompt.py と同じ規則で読む。
-
-    値が空なら既定（有効）とし、object でない値があるときは記録しない。
-    """
-    features = (flags.get("features") or {}) if isinstance(flags, dict) else None
-    route_audit = (features.get("route_audit") or {}) if isinstance(features, dict) else None
-    if not isinstance(route_audit, dict):
-        return False
-    return bool(route_audit.get("enabled", True))
-
-
-def _emit_routing_event(data: dict, project_dir: str, record: dict) -> None:
-    """判定を audit の監査ログに残す。audit を導入していない project では何もしない。"""
-    session_id = str(data.get("session_id") or "")
-    if not session_id or not project_dir:
-        return
-    try:
-        if not has_project_config("audit", "audit-flags.json", project_dir):
-            return
-        if not _route_audit_enabled(load_package_config("audit", "audit-flags.json", project_dir)):
-            return
-        from event_logger import emit_event  # type: ignore[import-not-found]
-
-        emit_event(ROUTING_EVENT_TYPE, record, session_id=session_id, project_dir=project_dir)
-    except Exception as exc:
-        # 記録に失敗しても提案は変えない（例外文には環境のパスが入りうるため種別だけ出す）
-        print(f"agent-router: failed to record routing: {type(exc).__name__}", file=sys.stderr)
+def _emit_routing_event(
+    data: Mapping[str, object], project_dir: str, record: Mapping[str, object]
+) -> None:
+    emit_route_audit_event(
+        ROUTING_EVENT_TYPE,
+        record,
+        session_id=str(data.get("session_id") or ""),
+        project_dir=project_dir,
+        error_prefix="agent-router: failed to record routing",
+    )
 
 
-def main():
+def main() -> None:
     try:
         data = json.load(sys.stdin)
         prompt = data.get("prompt", "")
@@ -177,7 +151,7 @@ def main():
 
         config = load_config(data)
         project_dir = _project_dir_from_data(data)
-        allowed_agents = _installed_agents(project_dir)
+        allowed_agents = installed_agents(project_dir)
         agent, trigger, record = _route(prompt, config, allowed_agents)
         messages = _suggestion_messages(agent, trigger, config) if agent else []
 

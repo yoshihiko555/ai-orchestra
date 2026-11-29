@@ -554,3 +554,7 @@ def test_jev_transport_does_not_follow_redirect(monkeypatch: pytest.MonkeyPatch)
     assert status == 302
     assert payload == b""
     assert hits == ["/v1/systemone"]
+
+
+def test_jev_criteria_excludes_backend_ts_dev() -> None:
+    assert "backend-ts-dev" not in jev_router.CRITERIA

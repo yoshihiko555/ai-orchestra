@@ -88,14 +88,17 @@ Key agents used in TDD:
 | Refactor (apply)           | `$IMPL_AGENT` (same as Implementation)     | `agents.<lang-dev>.tool`    |
 | Refactor review (optional) | `code-reviewer`                            | `agents.code-reviewer.tool` |
 
-Select the implementation agent based on `$LANG`:
+Select the implementation agent (`$IMPL_AGENT`) with the implementation-routing CLI, which resolves the agent with the same functions as the pre-edit guard (`implementation_routing` merged from `cli-tools.yaml` and `.local.yaml`). Pass the implementation (non-test) files of the target; do not pick the agent from `$LANG` yourself:
 
-- Python → `backend-python-dev`
-- TypeScript/JavaScript → `frontend-dev`
-- Go → `backend-go-dev`
-- Other → `general-purpose`
+```bash
+"${AI_ORCHESTRA_PYTHON:-python3}" "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" {implementation files}...
+```
 
-**Routing enforcement rule**: Delegate each phase with `Task(subagent_type="{agent}", prompt="...")` regardless of the `agents.<name>.tool` value. Do NOT write CLI names, sandbox modes, or model names in the prompt: the SubagentStart hook injects `[Resolved Routing]` (tool / sandbox / model, merged from `cli-tools.yaml` and `.local.yaml`) into the subagent as hook context outside the prompt, and the agent definition follows it. The orchestrator must not write test or implementation code itself in a delegated phase. The agents with a fixed tool (`tester`, `backend-python-dev`, `frontend-dev`, `backend-go-dev`) stop without editing and report when their resolved routing cannot edit files (tool `codex` with sandbox `read-only`; the stop rule lives in each agent definition because the agent is the one that receives and follows `[Resolved Routing]`). `general-purpose` (Other languages) has no such stop rule; it uses `tool: auto` and chooses how to write by itself. When a writing phase (Red / Green / Refactor) comes back with that report, stop and report the misconfiguration to the user (implementation agents need `codex` + `workspace-write` or `claude-direct` in `cli-tools.yaml` / `.local.yaml`); do not work around it by editing in the orchestrator.
+- Each output line is `path<TAB>agent<TAB>source`. Use the `agent` of the implementation files as `$IMPL_AGENT`. If they resolve to different agents, run the cycle per agent group
+- If the CLI cannot run (non-zero exit, or the number of lines does not match the files) or every line has agent `-`, use `general-purpose`
+- Test writing stays with `tester` (a test-only phase; ADR-20261129-073)
+
+**Routing enforcement rule**: Delegate each phase with `Task(subagent_type="{agent}", prompt="...")` regardless of the `agents.<name>.tool` value. Do NOT write CLI names, sandbox modes, or model names in the prompt: the SubagentStart hook injects `[Resolved Routing]` (tool / sandbox / model, merged from `cli-tools.yaml` and `.local.yaml`) into the subagent as hook context outside the prompt, and the agent definition follows it. The orchestrator must not write test or implementation code itself in a delegated phase. The agents with a fixed tool (`tester`, `backend-python-dev`, `frontend-dev`, `backend-go-dev`, `backend-ts-dev`) stop without editing and report when their resolved routing cannot edit files (tool `codex` with sandbox `read-only`; the stop rule lives in each agent definition because the agent is the one that receives and follows `[Resolved Routing]`). `general-purpose` (the fallback) has no such stop rule; it uses `tool: auto` and chooses how to write by itself. When a writing phase (Red / Green / Refactor) comes back with that report, stop and report the misconfiguration to the user (implementation agents need `codex` + `workspace-write` or `claude-direct` in `cli-tools.yaml` / `.local.yaml`); do not work around it by editing in the orchestrator.
 
 ---
 

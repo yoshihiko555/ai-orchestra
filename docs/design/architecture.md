@@ -206,13 +206,13 @@ git-workflow (v0.1.0)         ← 依存なし（独立）
 
 ### 4.4 agent-routing パッケージ — ルーティング
 
-**30 エージェント定義**（日英バイリンガルトリガー付き）:
+**31 エージェント定義**（日英バイリンガルトリガー付き）:
 
 | カテゴリ       | エージェント                                                                                                                                      |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Planning       | planner, researcher, requirements                                                                                                                 |
 | Design         | architect, api-designer, data-modeler, auth-designer, spec-writer                                                                                 |
-| Implementation | frontend-dev, backend-python-dev, backend-go-dev                                                                                                  |
+| Implementation | frontend-dev, backend-python-dev, backend-go-dev, backend-ts-dev                                                                                  |
 | AI/ML          | ai-architect, ai-dev, prompt-engineer, rag-engineer                                                                                               |
 | Test/Debug     | debugger, tester                                                                                                                                  |
 | Review         | code-reviewer, security-reviewer, performance-reviewer, adversarial-reviewer, finding-verifier, spec-reviewer, architecture-reviewer, ux-reviewer |
@@ -227,6 +227,12 @@ agents.{name}.tool の値:
   claude-direct → Claude Code で直接処理
   auto          → ヒューリスティクス（設計→Codex、調査→Claude、単純→Claude）
 ```
+
+**実装の担当の解決**（ADR-20261129-072 / 073）:
+
+- `impl-routing-guard.py` は、メインのセッションのコード編集が人の入力 1 回あたりの上限を超えると拒否し、担当の実装エージェントを示す。担当は `implementation_routing`（`paths` → テストのパターン → 拡張子の表 → 既定）で決まる
+- `scripts/resolve_impl_agent.py` は、同じ関数でパスごとの担当を出す CLI。`/order`・`/review`・`/tdd` が計画やスキルの中で担当を決めるのに使い、hook の判定と食い違わないようにする
+- `backend-ts-dev`（TypeScript のバックエンド）は既定の表に入れず、プロジェクトが `paths` で選ぶ
 
 ---
 
@@ -244,9 +250,11 @@ UserPromptSubmit:
   - clear-plan-gate.py (core)            プランゲートクリア
   - orchestration-expected-route.py      期待ルート予測
   - agent-router.py (routing)            プロンプト解析 → [Agent Routing] 提案
+  - impl-routing-guard.py (routing)      コード編集の行数の合計を 0 に戻し、古い状態ファイルを消す
 
 PreToolUse(Edit|Write):
   - check-codex-before-write.py (codex)  設計判断を伴う変更で [Codex Suggestion] 出力
+  - impl-routing-guard.py (routing)      メインのコード編集が上限を超えると拒否し、担当を示す（MultiEdit・NotebookEdit・Bash も見る）
 
 PreToolUse(Agent|Task):
   - check-plan-gate.py (core)            実装エージェントのブロック判定
@@ -368,7 +376,7 @@ templates/project/AGENTS.md     (生成物・直接編集禁止)
 
 | ファイル                 | パッケージ    | 内容                                                                                                                     |
 | ------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `cli-tools.yaml`         | agent-routing | Codex モデル名、sandbox 設定、30 エージェントの tool 割り当て                                                |
+| `cli-tools.yaml`         | agent-routing | Codex モデル名、sandbox 設定、エージェントごとの tool 割り当て                                                |
 | `task-memory.yaml`       | core          | タスクマーカー定義・表示上限（plan ファイルは `.claude/plans/` 固定）                                                    |
 | `audit-flags.json`       | audit         | 機能フラグ（route_audit, kpi_scorecard）                                                                                 |
 | `quality-gates.json`     | quality-gates | 機能フラグ（quality_gate, context_optimization, evaluation_set_check）・状態ディレクトリ（Issue #153 で audit から分離） |
@@ -433,7 +441,7 @@ agents:
 │   ├── orchestra.json              # インストール済みパッケージ・同期状態
 │   ├── settings.local.json         # hook 登録（自動管理）
 │   ├── plans/<slug>.md             # タスク管理（Project ごとの SSOT）
-│   ├── agents/*.md                 # エージェント定義（30ファイル）
+│   ├── agents/*.md                 # エージェント定義
 │   ├── skills/*/SKILL.md           # スキル定義（14ディレクトリ）
 │   ├── rules/*.md                  # ルール定義（12ファイル）
 │   ├── config/{package}/*.yaml     # ベース設定 + ローカル上書き

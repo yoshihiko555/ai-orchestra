@@ -11,7 +11,8 @@ import stat
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager, suppress
 from typing import Any, Literal
 
 _AMBIENT_GIT_ENV_VARS = (
@@ -752,6 +753,46 @@ def is_test_path(
     if not include_js:
         return False
     return bool(_JS_TEST_PATH_PATTERN.search(normalized))
+
+
+# ---------------------------------------------------------------------------
+# シンボリックリンクをたどらないファイル読み取り
+# ---------------------------------------------------------------------------
+
+
+@contextmanager
+def open_directory_nofollow(
+    root: str | os.PathLike[str], parts: Sequence[str], *, create: bool = False
+) -> Iterator[int]:
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    directory_fd = os.open(root, flags)
+    try:
+        for part in parts:
+            if create:
+                with suppress(FileExistsError):
+                    os.mkdir(part, mode=0o700, dir_fd=directory_fd)
+            child_fd = os.open(part, flags, dir_fd=directory_fd)
+            os.close(directory_fd)
+            directory_fd = child_fd
+        yield directory_fd
+    finally:
+        os.close(directory_fd)
+
+
+def read_regular_file_bytes(directory_fd: int, name: str, max_bytes: int) -> bytes:
+    # FIFO などは通常ファイルか確認できる前に open で待ち得る。
+    file_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)
+    try:
+        info = os.fstat(file_fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
+            raise ValueError("invalid file type or size")
+        with os.fdopen(file_fd, "rb", closefd=False) as stream:
+            raw = stream.read(max_bytes + 1)
+    finally:
+        os.close(file_fd)
+    if len(raw) > max_bytes:
+        raise ValueError("file exceeds size limit")
+    return raw
 
 
 # ---------------------------------------------------------------------------

@@ -326,3 +326,16 @@ class TestClearPlanGate:
     def test_get_gate_path_returns_expected_path(self, tmp_path: Path) -> None:
         result = clear_plan_gate._get_gate_path({"cwd": str(tmp_path)})
         assert result == str(_gate_path(tmp_path))
+
+
+def test_pending_plan_gate_blocks_backend_ts_dev(tmp_path: Path) -> None:
+    _write_gate_file(tmp_path, pending=True, agent="planner")
+    payload = {
+        "tool_name": "Agent",
+        "tool_input": {"subagent_type": "backend-ts-dev"},
+        "cwd": str(tmp_path),
+    }
+    result = _run_hook("check-plan-gate.py", payload, tmp_path)
+
+    assert result.returncode == 2
+    assert "実装エージェント `backend-ts-dev` の呼び出しをブロックしました。" in result.stderr

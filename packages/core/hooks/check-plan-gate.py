@@ -30,6 +30,7 @@ IMPLEMENTATION_AGENTS: set[str] = {
     "frontend-dev",
     "backend-python-dev",
     "backend-go-dev",
+    "backend-ts-dev",
     "ai-dev",
     "rag-engineer",
     "debugger",

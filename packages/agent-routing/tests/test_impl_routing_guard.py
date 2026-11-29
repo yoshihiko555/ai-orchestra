@@ -826,3 +826,309 @@ def test_irrelevant_tool_calls_skip_config_loading(
     monkeypatch.setattr(guard, "load_cli_tools_config", _raise_unexpected_error)
     _invoke_main(tmp_path, guard, monkeypatch, tool_name=tool, tool_input=tool_input)
     assert capsys.readouterr() == ("", "")
+
+
+def _age_state_entry(path: Path, *, days: int = 8) -> None:
+    from time import time
+
+    timestamp = time() - days * 24 * 60 * 60
+    os.utime(path, (timestamp, timestamp), follow_symlinks=False)
+
+
+@pytest.mark.parametrize("event", ["PreToolUse", "UserPromptSubmit"])
+def test_lock_timeout_fails_open_with_existing_state(tmp_path: Path, event: str) -> None:
+    import fcntl
+
+    state_file = tmp_path / STATE_FILE
+    state_file.parent.mkdir(parents=True)
+    state_file.write_text('{"cumulative": 8}', encoding="utf-8")
+    lock_file = state_file.with_suffix(".json.lock")
+    lock_file.touch()
+    _age_state_entry(state_file)
+    _age_state_entry(lock_file)
+    payload: dict[str, object] = {
+        "hook_event_name": event,
+        "cwd": str(tmp_path),
+        "session_id": SESSION_ID,
+    }
+    if event == "PreToolUse":
+        payload.update(
+            tool_name="Edit",
+            tool_input={"file_path": "app.py", "old_string": "", "new_string": _lines(5)},
+        )
+    else:
+        payload["prompt"] = "続けて"
+
+    with lock_file.open("r+b") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        started = perf_counter()
+        result = _invoke(tmp_path, json.dumps(payload))
+        elapsed = perf_counter() - started
+
+    assert 1.5 <= elapsed < 6
+    assert result.stdout == ""
+    assert result.stderr == (f"{STATE_UNAVAILABLE_WARNING}\n" if event == "PreToolUse" else "")
+    assert json.loads(state_file.read_text(encoding="utf-8")) == {"cumulative": 8}
+    assert lock_file.is_file()
+
+
+def test_lock_timeout_raises_under_contention_and_acquires_when_free(
+    tmp_path: Path, guard: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fcntl
+
+    monkeypatch.setattr(guard, "LOCK_TIMEOUT_SEC", 0.1)
+    lock_file = tmp_path / f"{STATE_FILE.name}.lock"
+    with guard._open_directory(tmp_path, ()) as directory_fd:
+        with lock_file.open("w+b") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            with (
+                pytest.raises(TimeoutError, match="^lock timeout$"),
+                guard._lock_session(directory_fd, STATE_FILE.name),
+            ):
+                pytest.fail("保持中のロックを取得しました")
+
+        with guard._lock_session(directory_fd, STATE_FILE.name), lock_file.open("r+b") as lock:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _submit_prompt(project: Path, **payload: object) -> subprocess.CompletedProcess[str]:
+    return _invoke(
+        project,
+        json.dumps({"hook_event_name": "UserPromptSubmit", "cwd": str(project)} | payload),
+    )
+
+
+def test_state_cleanup_removes_only_stale_other_sessions_and_orphan_locks(tmp_path: Path) -> None:
+    current_state = tmp_path / STATE_FILE
+    directory = current_state.parent
+    directory.mkdir(parents=True)
+    current_state.write_text('{"cumulative": 8}', encoding="utf-8")
+    current_lock = current_state.with_suffix(".json.lock")
+    old_state = directory / ("a" * 64 + ".json")
+    old_state_with_fresh_lock = directory / ("b" * 64 + ".json")
+    old_orphan_lock = directory / ("c" * 64 + ".json.lock")
+    fresh_state = directory / ("d" * 64 + ".json")
+    fresh_orphan_lock = directory / ("e" * 64 + ".json.lock")
+    symlink = directory / ("f" * 64 + ".json")
+    subdirectory = directory / ("0" * 64 + ".json")
+    target = tmp_path / "target.json"
+    target.write_text("保持する内容", encoding="utf-8")
+    symlink.symlink_to(target)
+    subdirectory.mkdir()
+    stale_state_with_uppercase_lock = directory / ("1b" * 32 + ".json")
+    unrelated = [
+        directory / name
+        for name in (
+            "notes.json",
+            "." + "a" * 32 + ".tmp",
+            "BEEF" * 16 + ".json",
+            "1B" * 32 + ".json.lock",
+        )
+    ]
+    removed = [
+        old_state,
+        old_state.with_suffix(".json.lock"),
+        old_state_with_fresh_lock,
+        old_state_with_fresh_lock.with_suffix(".json.lock"),
+        old_orphan_lock,
+        stale_state_with_uppercase_lock,
+    ]
+    fresh = [fresh_state, fresh_state.with_suffix(".json.lock"), fresh_orphan_lock]
+    for path in [current_lock, *removed, *fresh, *unrelated]:
+        path.touch()
+    for path in [current_state, current_lock, *removed, *unrelated, symlink, subdirectory, target]:
+        _age_state_entry(path)
+    for path in [*fresh, old_state_with_fresh_lock.with_suffix(".json.lock")]:
+        _age_state_entry(path, days=1)
+
+    result = _submit_prompt(tmp_path, session_id=SESSION_ID, prompt="続けて")
+
+    assert result.stdout == result.stderr == ""
+    assert set(directory.iterdir()) == {
+        current_state,
+        current_lock,
+        symlink,
+        subdirectory,
+        *fresh,
+        *unrelated,
+    }
+    assert json.loads(current_state.read_text(encoding="utf-8")) == {"cumulative": 0}
+    assert symlink.is_symlink()
+    assert target.read_text(encoding="utf-8") == "保持する内容"
+    assert subdirectory.is_dir()
+
+
+@pytest.mark.parametrize("skip_reason", ["harness", "disabled", "subagent"])
+def test_state_cleanup_skips_nonhuman_or_disabled_prompts(tmp_path: Path, skip_reason: str) -> None:
+    directory = (tmp_path / STATE_FILE).parent
+    directory.mkdir(parents=True)
+    stale_state = directory / ("a" * 64 + ".json")
+    stale_state.touch()
+    _age_state_entry(stale_state)
+    payload = {"session_id": SESSION_ID, "prompt": "続けて"}
+    if skip_reason == "harness":
+        payload["prompt"] = "<task-notification>完了</task-notification>"
+    elif skip_reason == "disabled":
+        _configure(tmp_path, {}, {"implementation_routing": {"enabled": False}})
+    else:
+        payload["agent_id"] = "subagent"
+
+    result = _submit_prompt(tmp_path, **payload)
+
+    assert result.stdout == result.stderr == ""
+    assert list(directory.iterdir()) == [stale_state]
+
+
+def test_state_cleanup_runs_without_session_id(tmp_path: Path) -> None:
+    stale_state = tmp_path / STATE_FILE
+    stale_state.parent.mkdir(parents=True)
+    stale_state.touch()
+    _age_state_entry(stale_state)
+
+    result = _submit_prompt(tmp_path, prompt="続けて")
+
+    assert result.stdout == result.stderr == ""
+    assert list(stale_state.parent.iterdir()) == []
+
+
+def test_state_cleanup_does_not_follow_symlinked_directory(tmp_path: Path) -> None:
+    target = tmp_path / "other"
+    target.mkdir()
+    stale_state = target / ("a" * 64 + ".json")
+    stale_state.touch()
+    _age_state_entry(stale_state)
+    directory = (tmp_path / STATE_FILE).parent
+    directory.parent.mkdir(parents=True)
+    directory.symlink_to(target, target_is_directory=True)
+
+    result = _submit_prompt(tmp_path, session_id=SESSION_ID, prompt="続けて")
+
+    assert result.stdout == result.stderr == ""
+    assert directory.is_symlink()
+    assert list(target.iterdir()) == [stale_state]
+
+
+def test_impl_defaults_match_cli_tools_yaml(guard: ModuleType) -> None:
+    from route_config import (
+        DEFAULT_IMPL_AGENT,
+        DEFAULT_IMPL_CODE_EXTENSIONS,
+        DEFAULT_IMPL_EXTENSION_AGENTS,
+        DEFAULT_IMPL_MAX_DIRECT_LINES,
+        DEFAULT_IMPL_TEST_AGENT,
+        DEFAULT_IMPL_TEST_PATTERNS,
+    )
+
+    config = REPO_ROOT / "packages/agent-routing/config/cli-tools.yaml"
+    settings = yaml.safe_load(config.read_text(encoding="utf-8"))["implementation_routing"]
+    assert settings["enabled"] is True
+    assert settings["max_direct_lines"] == DEFAULT_IMPL_MAX_DIRECT_LINES
+    assert settings["default_agent"] == DEFAULT_IMPL_AGENT
+    assert settings["test_agent"] == DEFAULT_IMPL_TEST_AGENT
+    extensions = settings["code_extensions"]
+    assert set(extensions) == DEFAULT_IMPL_CODE_EXTENSIONS
+    assert len(extensions) == len(set(extensions))
+    assert tuple(settings["test_patterns"]) == DEFAULT_IMPL_TEST_PATTERNS
+    assert settings["extensions"] == DEFAULT_IMPL_EXTENSION_AGENTS
+    assert settings["paths"] == []
+
+
+def test_state_cleanup_keeps_old_lock_when_state_is_fresh(tmp_path: Path) -> None:
+    directory = (tmp_path / STATE_FILE).parent
+    directory.mkdir(parents=True)
+    fresh_state = directory / ("a" * 64 + ".json")
+    old_lock = fresh_state.with_suffix(".json.lock")
+    fresh_state.write_text('{"cumulative": 8}', encoding="utf-8")
+    old_lock.touch()
+    _age_state_entry(fresh_state, days=1)
+    _age_state_entry(old_lock, days=8)
+
+    result = _submit_prompt(tmp_path, session_id=SESSION_ID, prompt="続けて")
+
+    assert result.stdout == result.stderr == ""
+    assert fresh_state.is_file()
+    assert old_lock.is_file()
+
+
+def test_state_cleanup_skips_session_whose_lock_is_held(tmp_path: Path) -> None:
+    import fcntl
+
+    directory = (tmp_path / STATE_FILE).parent
+    directory.mkdir(parents=True)
+    state_file = directory / ("a" * 64 + ".json")
+    lock_file = state_file.with_suffix(".json.lock")
+    state_file.write_text('{"cumulative": 8}', encoding="utf-8")
+    lock_file.touch()
+    _age_state_entry(state_file)
+    _age_state_entry(lock_file)
+
+    with lock_file.open("r+b") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        started = perf_counter()
+        result = _submit_prompt(tmp_path, session_id=SESSION_ID, prompt="続けて")
+        elapsed = perf_counter() - started
+        assert os.path.samestat(lock_file.stat(), os.fstat(lock.fileno()))
+
+    assert elapsed < 1.0
+    assert result.stdout == result.stderr == ""
+    assert json.loads(state_file.read_text(encoding="utf-8")) == {"cumulative": 8}
+
+
+def test_state_cleanup_keeps_state_refreshed_before_unlink(
+    tmp_path: Path, guard: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from collections.abc import Iterator
+    from contextlib import contextmanager
+
+    directory = (tmp_path / STATE_FILE).parent
+    directory.mkdir(parents=True)
+    state_file = directory / ("a" * 64 + ".json")
+    lock_file = state_file.with_suffix(".json.lock")
+    state_file.write_text('{"cumulative": 8}', encoding="utf-8")
+    lock_file.touch()
+    _age_state_entry(state_file)
+    stale_mtime = state_file.stat().st_mtime_ns
+    lock_session = guard._lock_session
+
+    @contextmanager
+    def refresh_state_after_lock(
+        directory_fd: int, state_name: str, *, timeout: float | None = None
+    ) -> Iterator[int]:
+        with lock_session(directory_fd, state_name, timeout=timeout) as lock_fd:
+            _age_state_entry(state_file, days=1)
+            yield lock_fd
+
+    monkeypatch.setattr(guard, "_lock_session", refresh_state_after_lock)
+    guard._remove_stale_state(tmp_path, STATE_FILE.name)
+
+    assert state_file.stat().st_mtime_ns > stale_mtime
+    assert json.loads(state_file.read_text(encoding="utf-8")) == {"cumulative": 8}
+    assert lock_file.is_file()
+
+
+def test_lock_timeout_retries_when_lock_file_is_replaced(
+    tmp_path: Path, guard: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fcntl
+
+    lock_file = tmp_path / f"{STATE_FILE.name}.lock"
+    flock = fcntl.flock
+    acquisitions = 0
+
+    def replace_lock_after_first_acquisition(lock_fd: int, operation: int) -> None:
+        nonlocal acquisitions
+        flock(lock_fd, operation)
+        acquisitions += 1
+        if acquisitions == 1:
+            lock_file.unlink()
+            lock_file.touch()
+
+    monkeypatch.setattr(fcntl, "flock", replace_lock_after_first_acquisition)
+
+    with (
+        guard._open_directory(tmp_path, ()) as directory_fd,
+        guard._lock_session(directory_fd, STATE_FILE.name) as lock_fd,
+    ):
+        assert os.path.samestat(lock_file.stat(), os.fstat(lock_fd))
+        assert acquisitions == 2

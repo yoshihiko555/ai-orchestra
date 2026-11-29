@@ -209,7 +209,7 @@ Task(subagent_type="finding-verifier", run_in_background=true, prompt="""
 - severity が最も高いものを採用し、他のレビュアー名を `[{reviewer1}, {reviewer2}]` で併記
 - 異なる観点の指摘（例: security と performance）は別エントリとして残す
 
-```markdown
+````markdown
 ## Review Summary
 
 **レビュアー**: {選定されたレビュアー一覧}
@@ -235,7 +235,7 @@ Task(subagent_type="finding-verifier", run_in_background=true, prompt="""
 ### Refuted Findings ({count})
 - [{reviewer}] `{file}:{line}` - **{Issue}**（元 severity: {Critical|High}）
   {反証理由（finding-verifier の verdict 根拠）}
-```
+````
 
 **Refuted Findings セクション**: Phase 3.5 で `verdict: refuted` となった指摘を掲載する。Critical/High として一度は挙がったが検証で除外された指摘の透明性を確保するため、反証理由を添えて明示する。`verify_findings: false` の場合、またはこのセクションに該当する指摘がない場合は省略してよい。
 
@@ -276,19 +276,19 @@ Critical 指摘をサブエージェントで自動修正する。
 - `review.verify_findings: false` の場合 → Phase 3 で報告された全 Critical が対象
 
 1. 対象範囲の Critical 指摘をファイルごとにグループ化
-2. 各ファイルの拡張子から修正エージェントを決定（マッピングテーブル参照）
+2. 各ファイルの修正エージェントを、実装の担当を解く CLI で決める（編集の直前の判定と同じ関数で、
+   base と `.local.yaml` をマージした `implementation_routing` から解く。拡張子から自分で決めない）
 3. 修正エージェントをサブエージェントとして起動（並列可）
 
-**修正エージェントマッピングテーブル**:
+**修正エージェントの決め方**:
 
-| 拡張子 | 修正エージェント |
-|--------|----------------|
-| `.py` | `backend-python-dev` |
-| `.go` | `backend-go-dev` |
-| `.tsx`, `.jsx` | `frontend-dev` |
-| `.ts`, `.js` | `frontend-dev` |
-| `.vue`, `.svelte` | `frontend-dev` |
-| その他 | `general-purpose` |
+```bash
+"${AI_ORCHESTRA_PYTHON:-python3}" "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" {file_path}...
+```
+
+- 出力はファイルごとに `path<TAB>agent<TAB>source` の 1 行。`agent` をそのファイルの修正エージェントにする
+- `agent` が `-` のファイル（コードでない・`.claude/` 配下など）と、CLI を実行できないとき（終了コードが 0 でない、
+  出力の行数が合わない）は `general-purpose` にする
 
 修正エージェント起動パターン:
 

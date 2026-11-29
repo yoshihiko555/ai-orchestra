@@ -7,10 +7,12 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import secrets
 import shlex
 import stat
 import sys
+import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager, redirect_stderr, suppress
 from difflib import SequenceMatcher
@@ -21,10 +23,13 @@ from typing import Any
 
 from route_config import (
     DEFAULT_IMPL_MAX_DIRECT_LINES,
-    has_project_config,
+    DISABLED_VALUES,
+    classify_impl_path,
+    emit_route_audit_event,
+    impl_routing_enabled,
+    installed_agents,
     is_harness_prompt,
-    load_cli_tools_config,
-    load_package_config,
+    load_impl_settings,
     resolve_impl_agent_with_source,
     validated_impl_code_extensions,
     warn_invalid_impl_setting,
@@ -32,10 +37,14 @@ from route_config import (
 from route_config import (
     resolve_impl_agent as resolve_impl_agent,
 )
+
+# isort: split
+# route_config が hook_common の検索パスを設定する。
+from hook_common import load_cli_tools_config, read_regular_file_bytes
+from hook_common import open_directory_nofollow as _open_directory
 from suggestion_common import is_subagent_context
 
 EDIT_TOOLS = frozenset({"Edit", "MultiEdit", "Write", "NotebookEdit"})
-DISABLED_VALUES = frozenset({"false", "off", "no", "0", "disabled"})
 ROUTING_SOURCE_REASONS = {
     "paths": "担当は implementation_routing の paths で決まりました。",
     "test_patterns": "担当は implementation_routing のテストのパターンで決まりました。",
@@ -44,12 +53,19 @@ ROUTING_SOURCE_REASONS = {
     "not_installed": "表の担当が導入されていないため、既定の担当にしました。",
 }
 STATE_DIRECTORY = (".claude", "state", "impl-routing")
+STATE_NAME_PATTERN = re.compile(r"[0-9a-f]{64}\.json")
+STATE_LOCK_SUFFIX = ".lock"
+STATE_MAX_AGE_SEC = 7 * 24 * 60 * 60
+LOCK_TIMEOUT_SEC = 2.0
+LOCK_RETRY_INTERVAL_SEC = 0.02
 MAX_DIFF_LINES = 300
 MAX_DIFF_CHARS = 2_000_000
 MAX_SOURCE_BYTES = 1_000_000
 MAX_STATE_BYTES = 4096
-DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+
+
+def _load_impl_settings(project_dir: Path) -> Mapping[str, object]:
+    return load_impl_settings(project_dir, loader=load_cli_tools_config)
 
 
 def _line_count(source: str) -> int:
@@ -84,33 +100,8 @@ def changed_lines(old: str, new: str) -> int:
     return max(added, removed)
 
 
-@contextmanager
-def _open_directory(root: Path, parts: tuple[str, ...], *, create: bool = False) -> Iterator[int]:
-    directory_fd = os.open(root, DIRECTORY_FLAGS)
-    try:
-        for part in parts:
-            if create:
-                with suppress(FileExistsError):
-                    os.mkdir(part, mode=0o700, dir_fd=directory_fd)
-            child_fd = os.open(part, DIRECTORY_FLAGS, dir_fd=directory_fd)
-            os.close(directory_fd)
-            directory_fd = child_fd
-        yield directory_fd
-    finally:
-        os.close(directory_fd)
-
-
 def _read_regular_file(directory_fd: int, name: str, max_bytes: int) -> str:
-    # FIFO などは通常ファイルか確認できる前に open で待ち得る。
-    file_fd = os.open(name, READ_FLAGS, dir_fd=directory_fd)
-    with os.fdopen(file_fd, "rb") as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
-            raise ValueError("invalid file type or size")
-        raw = stream.read(max_bytes + 1)
-    if len(raw) > max_bytes:
-        raise ValueError("file exceeds size limit")
-    return raw.decode("utf-8")
+    return read_regular_file_bytes(directory_fd, name, max_bytes).decode("utf-8")
 
 
 def _read_previous_source(project_dir: Path, path: Path) -> str | None:
@@ -160,23 +151,59 @@ def _count_edit_lines(
     return lines
 
 
-@contextmanager
-def _lock_session(directory_fd: int, state_name: str) -> Iterator[None]:
-    # 状態ファイルは置換で inode が変わるため、同じセッションの操作は別のファイルで直列化する。
-    name = f"{state_name}.lock"
+def _open_session_lock(directory_fd: int, name: str, *, create: bool) -> int | None:
     flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+    if not create:
+        return os.open(name, flags, dir_fd=directory_fd)
     # macOS では O_CREAT だけだと同時に初めて開く一方が ENOENT になることがある。
     try:
-        lock_fd = os.open(name, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory_fd)
+        return os.open(name, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory_fd)
     except FileExistsError:
-        lock_fd = os.open(name, flags, dir_fd=directory_fd)
-    try:
-        if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
-            raise ValueError("invalid lock file type")
-        fcntl.flock(lock_fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(lock_fd)
+        with suppress(FileNotFoundError):
+            return os.open(name, flags, dir_fd=directory_fd)
+    return None
+
+
+def _flock_until(lock_fd: int, deadline: float) -> None:
+    while True:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("lock timeout") from None
+            time.sleep(min(LOCK_RETRY_INTERVAL_SEC, remaining))
+
+
+def _is_named_session_lock(directory_fd: int, name: str, lock_fd: int) -> bool:
+    with suppress(FileNotFoundError):
+        entry = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        return stat.S_ISREG(entry.st_mode) and os.path.samestat(entry, os.fstat(lock_fd))
+    return False
+
+
+@contextmanager
+def _lock_session(
+    directory_fd: int, state_name: str, *, timeout: float | None = None, create: bool = True
+) -> Iterator[int]:
+    # 状態ファイルは置換で inode が変わるため、同じセッションの操作は別のファイルで直列化する。
+    name = state_name + STATE_LOCK_SUFFIX
+    deadline = time.monotonic() + (LOCK_TIMEOUT_SEC if timeout is None else timeout)
+    while True:
+        lock_fd = _open_session_lock(directory_fd, name, create=create)
+        if lock_fd is not None:
+            try:
+                if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
+                    raise ValueError("invalid lock file type")
+                _flock_until(lock_fd, deadline)
+                if _is_named_session_lock(directory_fd, name, lock_fd):
+                    yield lock_fd
+                    return
+            finally:
+                os.close(lock_fd)
+        if time.monotonic() >= deadline:
+            raise TimeoutError("lock timeout")
 
 
 def _read_cumulative(directory_fd: int, state_name: str) -> int:
@@ -217,6 +244,65 @@ def _reset_cumulative(project_dir: Path, state_name: str) -> None:
         _write_cumulative(directory_fd, state_name, 0)
 
 
+def _stale_state_entry(directory_fd: int, name: str, cutoff: float) -> os.stat_result | None:
+    entry = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+    if stat.S_ISREG(entry.st_mode) and entry.st_mtime < cutoff:
+        return entry
+    return None
+
+
+def _state_entry_is_absent(directory_fd: int, name: str) -> bool:
+    try:
+        os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return True
+    return False
+
+
+def _remove_stale_state(project_dir: Path, current_state_name: str) -> None:
+    current_lock_name = current_state_name + STATE_LOCK_SUFFIX
+    with (
+        suppress(OSError, ValueError),
+        _open_directory(project_dir, STATE_DIRECTORY) as directory_fd,
+    ):
+        cutoff = time.time() - STATE_MAX_AGE_SEC
+        names = set(os.listdir(directory_fd))
+        for name in names:
+            if name in (current_state_name, current_lock_name):
+                continue
+            state_name = name.removesuffix(STATE_LOCK_SUFFIX)
+            if not STATE_NAME_PATTERN.fullmatch(state_name):
+                continue
+            with suppress(OSError, ValueError):
+                candidate = _stale_state_entry(directory_fd, name, cutoff)
+                if candidate is None:
+                    continue
+                if name == state_name:
+                    lock_name = name + STATE_LOCK_SUFFIX
+                    with _lock_session(directory_fd, state_name, timeout=0) as lock_fd:
+                        if _stale_state_entry(directory_fd, name, cutoff) is None:
+                            continue
+                        os.unlink(name, dir_fd=directory_fd)
+                        # 大文字小文字を区別しないファイルシステムでも名前の完全一致を求める。
+                        if (lock_name in names or lock_name in os.listdir(directory_fd)) and (
+                            _is_named_session_lock(directory_fd, lock_name, lock_fd)
+                        ):
+                            os.unlink(lock_name, dir_fd=directory_fd)
+                elif _state_entry_is_absent(directory_fd, state_name):
+                    with _lock_session(
+                        directory_fd, state_name, timeout=0, create=False
+                    ) as lock_fd:
+                        if not _state_entry_is_absent(directory_fd, state_name):
+                            continue
+                        orphan = _stale_state_entry(directory_fd, name, cutoff)
+                        if (
+                            orphan is not None
+                            and os.path.samestat(candidate, orphan)
+                            and os.path.samestat(orphan, os.fstat(lock_fd))
+                        ):
+                            os.unlink(name, dir_fd=directory_fd)
+
+
 def _accumulate_if_allowed(project_dir: Path, state_name: str, lines: int, limit: int) -> int:
     if state_name:
         try:
@@ -240,13 +326,7 @@ def _accumulate_if_allowed(project_dir: Path, state_name: str, lines: int, limit
 def _relative_project_path(project_dir: Path, filename: object) -> Path | None:
     if not isinstance(filename, str) or not filename:
         return None
-    try:
-        relative = (project_dir / filename).resolve().relative_to(project_dir)
-    except (OSError, RuntimeError, ValueError):
-        return None
-    if not relative.parts or relative.parts[0] == ".claude":
-        return None
-    return relative
+    return classify_impl_path(project_dir, filename)[0]
 
 
 def _bash_segment_targets(tokens: list[str]) -> Iterator[str]:
@@ -287,30 +367,14 @@ def _bash_write_targets(command: str) -> Iterator[str]:
             break
 
 
-def _installed_agents(project_dir: Path) -> set[str] | None:
-    agents_dir = project_dir / ".claude" / "agents"
-    if not agents_dir.exists():
-        return None
-    return {path.stem for path in agents_dir.glob("*.md") if path.is_file()}
-
-
-def _emit_routing_event(project_dir: Path, session_id: str, record: dict[str, str | int]) -> None:
-    try:
-        if not session_id or not has_project_config("audit", "audit-flags.json", str(project_dir)):
-            return
-        flags = load_package_config("audit", "audit-flags.json", str(project_dir))
-        features = flags.get("features") or {}
-        route_audit = (features.get("route_audit") or {}) if isinstance(features, dict) else None
-        if not isinstance(route_audit, dict) or not route_audit.get("enabled", True):
-            return
-        audit_hooks = str(Path(__file__).resolve().parents[2] / "audit" / "hooks")
-        if audit_hooks not in sys.path:
-            sys.path.insert(0, audit_hooks)
-        from event_logger import emit_event
-
-        emit_event("impl_routing", record, session_id=session_id, project_dir=str(project_dir))
-    except Exception as exc:
-        print(f"impl-routing-guard: {type(exc).__name__}", file=sys.stderr)
+def _emit_routing_event(project_dir: Path, session_id: str, record: Mapping[str, object]) -> None:
+    emit_route_audit_event(
+        "impl_routing",
+        record,
+        session_id=session_id,
+        project_dir=str(project_dir),
+        error_prefix="impl-routing-guard",
+    )
 
 
 def _deny(path: str, agent: str, source: str, limit: int, total: int, remaining: int) -> None:
@@ -333,31 +397,6 @@ def _deny(path: str, agent: str, source: str, limit: int, total: int, remaining:
             }
         )
     )
-
-
-def _load_impl_settings(project_dir: Path) -> Mapping[str, object]:
-    settings = load_cli_tools_config(str(project_dir)).get("implementation_routing")
-    if isinstance(settings, Mapping):
-        return settings
-    if settings is False or (
-        isinstance(settings, str) and settings.strip().lower() in DISABLED_VALUES
-    ):
-        return {"enabled": False}
-    if settings is not None:
-        warn_invalid_impl_setting()
-    return {}
-
-
-def _impl_routing_enabled(settings: Mapping[str, object]) -> bool:
-    enabled = settings.get("enabled", True)
-    if isinstance(enabled, bool):
-        return enabled
-    if type(enabled) is int and enabled == 0:
-        return False
-    if isinstance(enabled, str) and enabled.strip().lower() in DISABLED_VALUES:
-        return False
-    warn_invalid_impl_setting("enabled")
-    return True
 
 
 def _judge_tool(
@@ -389,7 +428,7 @@ def _judge_tool(
         return
 
     settings = _load_impl_settings(project_dir)
-    if not _impl_routing_enabled(settings):
+    if not impl_routing_enabled(settings):
         return
     limit = settings.get("max_direct_lines", DEFAULT_IMPL_MAX_DIRECT_LINES)
     if type(limit) is not int or limit < 0:
@@ -408,7 +447,7 @@ def _judge_tool(
         return
 
     path = relative.as_posix()
-    agent, source = resolve_impl_agent_with_source(path, settings, _installed_agents(project_dir))
+    agent, source = resolve_impl_agent_with_source(path, settings, installed_agents(project_dir))
     if tool == "Bash":
         lines = cumulative = 0
         if state_name:
@@ -466,11 +505,13 @@ def _dispatch_hook_event() -> None:
     state_name = f"{hashlib.sha256(session_id.encode()).hexdigest()}.json" if session_id else ""
     event = payload.get("hook_event_name")
     if event == "UserPromptSubmit":
-        if not _impl_routing_enabled(_load_impl_settings(project_dir)):
+        if not impl_routing_enabled(_load_impl_settings(project_dir)):
             return
         prompt = payload.get("prompt")
-        if state_name and isinstance(prompt, str) and not is_harness_prompt(prompt):
-            _reset_cumulative(project_dir, state_name)
+        if isinstance(prompt, str) and not is_harness_prompt(prompt):
+            if state_name:
+                _reset_cumulative(project_dir, state_name)
+            _remove_stale_state(project_dir, state_name)
     elif event == "PreToolUse":
         _judge_tool(payload, project_dir, session_id, state_name)
 

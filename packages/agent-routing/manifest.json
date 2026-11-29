@@ -26,6 +26,7 @@
     "agents/auth-designer.md",
     "agents/backend-go-dev.md",
     "agents/backend-python-dev.md",
+    "agents/backend-ts-dev.md",
     "agents/code-reviewer.md",
     "agents/data-modeler.md",
     "agents/debugger.md",
@@ -47,6 +48,11 @@
     "agents/ux-reviewer.md"
   ],
   "rules": ["orchestra-usage", "agent-routing-policy", "api-delegation"],
-  "scripts": [],
+  "scripts": [
+    {
+      "path": "scripts/resolve_impl_agent.py",
+      "description": "実装の担当を、編集の直前の判定（impl-routing-guard）と同じ関数でパスごとに解く CLI（path<TAB>agent<TAB>source。読み取りだけ。/order・/review・/tdd が使う）"
+    }
+  ],
   "config": ["config/cli-tools.yaml"]
 }

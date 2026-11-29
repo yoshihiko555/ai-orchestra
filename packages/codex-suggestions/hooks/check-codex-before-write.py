@@ -10,7 +10,6 @@ import io
 import json
 import os
 import re
-import stat
 import sys
 import tokenize
 from pathlib import Path
@@ -29,6 +28,8 @@ from hook_common import (  # noqa: E402
     has_project_config,
     is_cli_enabled,
     load_package_config,
+    open_directory_nofollow,
+    read_regular_file_bytes,
 )
 from suggestion_common import claim_suggestion, is_subagent_context  # noqa: E402
 
@@ -180,34 +181,16 @@ def _read_previous_source(target: Path, project_root: str) -> str | None:
     if target.suffix.casefold() not in SOURCE_EXTENSIONS:
         return None
     root = Path(project_root).resolve() if project_root else target.parent
-    directory_fd = None
     try:
         relative = target.relative_to(root)
-        directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-        directory_fd = os.open(root, directory_flags)
-        for part in relative.parts[:-1]:
-            child_fd = os.open(part, directory_flags, dir_fd=directory_fd)
-            os.close(directory_fd)
-            directory_fd = child_fd
-        # FIFO などは open 自体が待機し得るため、通常ファイル判定前も非ブロックにする。
-        source_fd = os.open(
-            relative.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd
-        )
-        with os.fdopen(source_fd, "rb") as source:
-            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
-                return None
-            raw = source.read(MAX_CONTENT_LENGTH * 4 + 1)
-        if len(raw) > MAX_CONTENT_LENGTH * 4:
-            return None
+        with open_directory_nofollow(root, relative.parts[:-1]) as directory_fd:
+            raw = read_regular_file_bytes(directory_fd, relative.name, MAX_CONTENT_LENGTH * 4)
         content = raw.decode("utf-8")
         return content if len(content) <= MAX_CONTENT_LENGTH else None
     except FileNotFoundError:
         return ""
     except (OSError, ValueError):
         return None
-    finally:
-        if directory_fd is not None:
-            os.close(directory_fd)
 
 
 def _build_codex_command(config: dict) -> str:
