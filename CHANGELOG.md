@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **BREAKING** **Anthropic のプロファイルの出力上限の既定を16000にし、`llm ask` の要求に effort `medium` を付けた**: `max_output_tokens` を指定しないプロファイルが対象で、ほかのプロバイダは4096のまま。local 設定で古いモデルを選んだプロファイルは、effort を受け付けない（Sonnet 4.5・Haiku 4.5 など）か、出力上限が16000より低いと API エラー（終了コード7）になる。その場合は `max_output_tokens` を指定するか、新しいモデルにする。
+
 - **`code-reviewer` の重要度の基準を Tiered Review の定義にそろえた**: バグの可能性は High、可読性・保守性は Medium として報告する（これまではバグを Critical、保守性を High としていた）。
 
 - **`/handoff` の会話要約から 500 文字の上限をなくした**: Codex が追加の質問なしに続きを始められる分量で書く。
@@ -19,6 +21,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`security-reviewer`・`performance-reviewer` の出力形式の定義を修正**: コードブロックの囲みが崩れ、High 以下の形式と原則の節が正しく読めなかった。
 
 - **`ai-dev` の実装例を現行のモデルに合わせて修正**: 退役したモデル ID の固定をやめ、応答の text ブロックを型で読む。
+
+- **`llm ask`: Anthropic の応答に本文が無いとき、空文字の成功ではなく API エラー（終了コード7）を返すように修正**: 回答を拒否された場合と、出力上限に達して本文が返らなかった場合が対象。stderr に理由を示す。
+
 ### Fixed
 
 - 最後にテキストを出したターンでも `final-text-enforcer` が block していた問題を修正。

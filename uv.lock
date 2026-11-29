@@ -915,7 +915,7 @@ llm = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anthropic", marker = "extra == 'llm'", specifier = ">=0.49" },
+    { name = "anthropic", marker = "extra == 'llm'", specifier = ">=0.78" },
     { name = "any-llm-sdk", extras = ["gemini"], marker = "extra == 'llm'", specifier = "==1.55.0" },
     { name = "google-genai", marker = "extra == 'llm'", specifier = ">=1.56" },
     { name = "hatch-vcs", marker = "extra == 'dev'" },

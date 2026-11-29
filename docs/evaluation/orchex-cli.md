@@ -7,7 +7,7 @@
 **テスト所有権マッピング（解消済み、Issue #237）**: `packages/quality-gates/hooks/evaluation-set-checker.py` はかつて `packages/<pkg>/tests/` ディレクトリ名、またはトップレベル `tests/` 配下ファイル名のパッケージ名トークンマッチでのみ担当パッケージを判定していたため、`packages/` 配下にディレクトリを持たない本評価セットのテストファイル群は自動識別されず（`test_orchestra_manager_core.py` は `core` パッケージへの誤マッチも発生していた）、人手での突合が必要だった。`.claude/config/quality-gates/evaluation-set-mapping.yaml`（`orchex-cli` の `test_globs` に `tests/unit/test_orchestra_manager_*.py`/`tests/unit/test_ai_orchestra_cli.py` を明示登録）の追加により、上記テストファイル群は自動的に本評価セットへ誘導されるようになった
 **類型**: CLI ツール型
 **作成日**: 2026-07-15
-**最終レビュー日**: 未レビュー（本 PR で新規作成。人間レビュー後に更新する）。2026-09-29: EV-39 に、自動設定を見送る警告で手動設定の候補パスを示す条件を追記（人間レビュー待ち）。2026-10-27: ADR-20261027-059 に合わせて EV-44 を新設（2026-10-27 人間レビュー済み）。2026-11-10: Issue #521 に合わせて EV-44 から `.gitignore` 管理ブロックの旧エントリを外した（2026-11-10 人間レビュー済み）
+**最終レビュー日**: 未レビュー（本 PR で新規作成。人間レビュー後に更新する）。2026-09-29: EV-39 に、自動設定を見送る警告で手動設定の候補パスを示す条件を追記（人間レビュー待ち）。2026-10-27: ADR-20261027-059 に合わせて EV-44 を新設（2026-10-27 人間レビュー済み）。2026-11-10: Issue #521 に合わせて EV-44 から `.gitignore` 管理ブロックの旧エントリを外した（2026-11-10 人間レビュー済み）。2026-11-29: Anthropic の ask で本文の無い応答を失敗にする EV-61〜63 を新設し、EV-52 に道具の説明の契約を追記（2026-11-29 人間レビュー済み）
 **情報源**: README.md（コマンド一覧・「主要コマンド」節）, `.claude/rules/config-loading.md`, `.claude/rules/orchestra-usage.md`, `scripts/orchestra-manager.py`, `scripts/lib/*.py`, `ai_orchestra/cli.py`（実装挙動。仕様書として独立した設計ドキュメントは存在しないため、多くの観点の根拠は「実装挙動」となる）
 
 ## 1. 責務定義
@@ -102,6 +102,9 @@ orchex CLI（`scripts/orchestra-manager.py`、配布後は `orchex` / `ai-orches
 - [ ] EV-48（正常 / must）: SDK は llm optional extra のみへ追加し、基本依存は pyyaml のまま。extra 無しでも auth と既存 CLI は起動できる — 根拠: order.md 制約、C-EXTRA。
 - [ ] EV-53（正常・異常 / must、人間レビュー待ち）: 再試行部品は指定された回数と増加する待ち時間でrate_limitedだけを再試行する。成功値を返し、回数切れでは最後のエラーを返す。quota_exhausted / auth_errorは再試行しない。askの429後の成功と再試行後の失敗を区別できる — 根拠: 第2段階のorder.md 作業4、C-RETRY / C-EXIT。
 - [ ] EV-54（正常・異常 / must、人間レビュー待ち）: 用途に依存しない共通型と1往復のAPIから、3社の道具定義・呼び出し・結果を受け渡せる。複数呼び出しのIDと引数、Geminiのthought_signatureを次の往復へ保持する。道具を自動実行せず、SDKの自動再試行も使わない — 根拠: 第2段階のorder.md 作業3、C-TOOL-TYPES / C-TOOL-TURN / C-NO-LOOP。
+- [ ] EV-61（異常 / must）: Anthropic の拒否 — llm ask の Anthropic 経路は、応答の `stop_reason` が `refusal` なら、本文の有無にかかわらず `api_error`（終了コード 7）にする。stderr には「モデルが安全上の理由で回答を返しませんでした」旨の固定文だけを出し、`stop_details` の説明・応答本文・SDK の例外文は出さない。自分で作った `LLMError` を SDK 例外の分類（`classify_anthropic`）で上書きしない（上書きすると固定文が汎用の「API リクエストに失敗しました」に変わる） — 根拠: PR #576 のプロンプト監査の指摘 1（D7）、Messages API の `stop_reason` の仕様。
+- [ ] EV-62（異常 / must）: Anthropic の上限到達で本文なし — llm ask の Anthropic 経路は、`stop_reason` が `max_tokens` で本文（`text` ブロック）が空なら、空文字の成功にせず `api_error`（終了コード 7）にし、`max_output_tokens` を増やすよう促す固定文を stderr に出す。thinking だけで上限に達した応答がこれに当たる。本文が一部でもあれば、従来どおりその本文を返して終了コード 0 にする（2026-11-29 の D3=A） — 根拠: PR #576 の指摘 1（D7）。Claude Sonnet 5.5 は thinking が既定で有効で、thinking も `max_tokens` に数えられる。
+- [ ] EV-63（正常 / must）: Anthropic の出力上限の既定と effort — プロファイルが `limits.max_output_tokens` を指定しないとき、provider が anthropic なら 16000、それ以外は 4096 を使う。llm ask・llm agent・hook が示す `api.max_output_tokens` は、同じ解決値を使う。プロファイルに指定があれば、provider によらずその値を使う。llm ask の Anthropic への要求には `output_config={"effort": "medium"}` を付ける（設定キーにせず定数。any-llm 経由の llm agent の要求には付けない）。effort はモデルを問わず付け、受け付けないモデル（Sonnet 4.5・Haiku 4.5 など）は API のエラーで終了コード 7 になる — 根拠: 利用者の判断（D7=A、2026-11-29 の D2=A）、PR #576 の指摘 25。
 
 ### LLM 読み取りの道具（人間レビュー待ち・本 PR）
 
@@ -110,7 +113,7 @@ orchex CLI（`scripts/orchestra-manager.py`、配布後は `orchex` / `ai-orches
 - [ ] EV-49（正常・異常 / must）: 読み取りの道具の安全の境界 — `read_file` / `list_dir` / `glob` / `grep` は、リポジトリのルート以下で、git の結果（`git ls-files --cached --others --exclude-standard` または同等）が返すものだけを読む。未追跡のファイルは読め、gitignore の対象は拒否する。git が使えないときは内容を返さずに失敗する。既定の拒否リスト（`.env*`、`*.pem`、`*.key`、`*credentials*`、`*secret*`、`.git/` の中身）と呼び出し側が追加した拒否パターンは、gitignore に漏れていても、symlink 経由でも拒否する。symlink の解決後の実際のパス、`..`、絶対パスでルートの外を指すものは拒否する。拒否は例外にせず理由を道具の結果として返し、拒否したファイルの中身を結果・エラーに含めない — 根拠: 第 2 段階の order 作業2・制約、Gherkin Rule「読み取りの道具は安全の境界の中だけを読む」、C-GITIGNORE / C-GIT-FAIL / C-DENY / C-ROOT / C-REJECT-RESULT。
 - [ ] EV-50（正常・異常 / must）: 出力の上限とバイナリ — 1 回の出力に上限があり、既定は 1 ファイル 2,000 行または 200 KB、grep 200 件で、`list_dir` / `glob` にも件数の上限がある。上限を超えたら切り詰め、切り詰めたことと続きの読み方（`start_line` など）を結果に書く。上限は引数で変えられる。バイナリのファイルは内容を返さない — 根拠: 同 order 作業2、C-LIMITS / C-BINARY。
 - [ ] EV-51（正常 / must）: 読んだ範囲の記録 — 道具が実際に返したファイルと行の範囲だけを、セッション単位で記録する。根拠 `path:開始行-終了行` について、実在する・行の範囲が収まる・読んだ範囲に入る、を判定できる — 根拠: 同 order 作業3、C-LEDGER。
-- [ ] EV-52（正常 / must）: 道具の定義と依存 — 道具は上の 4 つだけで、書き込み・コマンドの実行・ネットワークへのアクセスを行う道具を持たない。名前・説明・引数の JSON Schema をプロバイダに依存しない形で持ち、標準ライブラリと git だけを使う — 根拠: 同 order 作業1・4・制約、C-TOOLS / C-DEFS / C-NO-DEPS。
+- [ ] EV-52（正常 / must）: 道具の定義と依存 — 道具は上の 4 つだけで、書き込み・コマンドの実行・ネットワークへのアクセスを行う道具を持たない。名前・説明・引数の JSON Schema をプロバイダに依存しない形で持ち、標準ライブラリと git だけを使う。道具と各引数の説明（description）は、実装と食い違わない契約として次を含む（2026-11-29 追記、人間レビュー済み）: 返す形（read_file は `行番号<TAB>内容`、grep は `パス:行番号:行の内容`）、続きの読み方（read_file は切り詰めの行 `[truncated: continue with start_line=N]` の行から読み直す。list_dir / glob / grep は path・pattern・glob で絞って再実行する）、エラーの形と種類（`種類: 説明`。`not_allowed` / `deny_list` / `outside_root` / `binary` / `invalid_range` など）、glob の書き方（`*` は `/` を越えず、`**` は 0 個以上のディレクトリに一致する。`/` で始まるものと `..` を含むものは拒否）、grep の書き方（Python の `re.search` で 1 行ずつ照合し、大文字と小文字を区別する）、根拠として確認済みになる条件（read_file か grep が実際に返した行だけ）。上限の数値はプロファイルで変わるため説明に書かない。説明を足しても、道具の名前・必須の引数・型は変えない — 根拠: 同 order 作業1・4・制約、C-TOOLS / C-DEFS / C-NO-DEPS。説明の追記は PR #576 のプロンプト監査の指摘。
 
 ### LLM エージェントループ（人間レビュー待ち・本 PR）
 

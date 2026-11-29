@@ -413,6 +413,39 @@ def test_output_limit_is_reported_without_returning_tool_calls(
     assert response.message.text == ("確認完了" if final else "")
 
 
+def test_anthropic_tool_turn_omits_output_config_and_effort(
+    sdk_environment, sdk_tool_client_factory
+):
+    from lib.llm.providers import call_tool_turn
+
+    bodies = []
+
+    def handle(request):
+        bodies.append(json.loads(request.content))
+        return sdk_environment.http.Response(
+            200, json=tool_response("anthropic", request.url.path, final=True)
+        )
+
+    constructor = sdk_tool_client_factory("anthropic", handle)
+    completion = Mock()
+
+    def factory(*args, **kwargs):
+        instance = constructor(*args, **kwargs)
+        completion.side_effect = instance.completion
+        instance.completion = completion
+        return instance
+
+    response = call_tool_turn("anthropic", tool_request(), "dummy-key", client_factory=factory)
+
+    assert response.message.text == "確認完了"
+    completion.assert_called_once()
+    assert len(bodies) == 1
+    for kwargs in (completion.call_args.kwargs, bodies[0]):
+        serialized = json.dumps(kwargs)
+        assert '"output_config":' not in serialized
+        assert '"effort":' not in serialized
+
+
 def test_truncated_openai_call_does_not_parse_incomplete_arguments(
     sdk_environment, sdk_tool_client_factory
 ):
