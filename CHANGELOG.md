@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.9] - 2026-11-29
+
 ### Fixed
 
 - **`llm agent`: 壊れたJSONから救済した不正・不完全な根拠も未確認として数えるように修正**。行番号が文字列や欠落の場合も根拠を捨てず、正しい根拠の検証結果は維持する。
