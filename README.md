@@ -460,7 +460,7 @@ UserPromptSubmit のエージェント提案は、プロジェクトに `.claude
 
 コードの実装は、担当の実装エージェントが行う（ADR-20261129-072）。メインのセッションが人の入力 1 回あたり 10 行を超えてコードを編集しようとすると、`impl-routing-guard.py` が拒否して担当（`backend-python-dev`・`frontend-dev`・`tester` など）を示す。
 `/order` は plan ファイルのタスクに、hook と同じ関数で解く CLI（`packages/agent-routing/scripts/resolve_impl_agent.py`）で決めた `担当: <agent>` を書き、`/goal` はその担当に渡す。実装と一緒に書くテストは実装のタスクに含める（ADR-20261129-073）。既定で有効で、止めるには `cli-tools.local.yaml` で `implementation_routing.enabled: false` にする。担当の決め方と緩め方は [implementation_routing セクション](docs/reference/configuration.md#implementation_routing-セクション) を参照。
-CLI のファイルパスと `--project` には、半角スペースを含む印字可能な文字を使える。
+CLI はパス・担当・判定理由・テスト判定の 4 列を TSV で出す。担当があり、パスが `test_patterns` に当たる行の 4 列目は `test`、それ以外は `-`。ファイルパスと `--project` には、半角スペースを含む印字可能な文字を使える。
 
 `spec-reviewer` と `/reverse` の `reverse-coordinator` は既定で `repo-reader`（Gemini）に結び付き、実装・設計書やリポジトリの概観に必要な該当箇所を agent で集めます。裏取りと判定は Claude 自身が行います。
 `researcher` は `research` のまま、Web・添付の調査には `orchex llm ask --profile research`、リポジトリの調査には `orchex llm agent --profile research` を使い分けます。3エージェントとも、キー未設定・プロバイダ無効・SDK未導入の場合は理由付きで `claude-direct` に戻り、Claude だけで調査を完結させます。

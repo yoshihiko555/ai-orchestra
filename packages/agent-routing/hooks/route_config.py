@@ -256,6 +256,15 @@ def _matches_impl_pattern(path: PurePosixPath, pattern: str) -> bool:
     return fnmatchcase(path.as_posix() if "/" in pattern else path.name, pattern)
 
 
+def is_impl_test_path(rel_posix_path: str, settings: Mapping[str, object]) -> bool:
+    """プロジェクト相対パスが実装ルーティングのテストパターンに当たるか判定する。"""
+    path = PurePosixPath(rel_posix_path)
+    test_patterns = _validated_impl_string_list(
+        settings, "test_patterns", DEFAULT_IMPL_TEST_PATTERNS
+    )
+    return any(_matches_impl_pattern(path, pattern) for pattern in test_patterns)
+
+
 def resolve_impl_agent(
     rel_posix_path: str, settings: Mapping[str, object], installed: set[str] | None
 ) -> str:
@@ -268,12 +277,18 @@ def resolve_impl_agent_with_source(
     rel_posix_path: str, settings: Mapping[str, object], installed: set[str] | None
 ) -> tuple[str, str]:
     """委譲先と、その決め手になった設定を返す。"""
+    agent, source, _ = resolve_impl_agent_with_details(rel_posix_path, settings, installed)
+    return agent, source
+
+
+def resolve_impl_agent_with_details(
+    rel_posix_path: str, settings: Mapping[str, object], installed: set[str] | None
+) -> tuple[str, str, bool]:
+    """委譲先、決め手になった設定、テストパターンへの一致を返す。"""
     path = PurePosixPath(rel_posix_path)
     default_agent = _validated_impl_agent_name(settings, "default_agent", DEFAULT_IMPL_AGENT)
     test_agent = _validated_impl_agent_name(settings, "test_agent", DEFAULT_IMPL_TEST_AGENT)
-    test_patterns = _validated_impl_string_list(
-        settings, "test_patterns", DEFAULT_IMPL_TEST_PATTERNS
-    )
+    is_test_path = is_impl_test_path(rel_posix_path, settings)
     extensions = _validated_impl_extension_agents(settings)
     paths = _validated_impl_paths(settings)
 
@@ -283,7 +298,7 @@ def resolve_impl_agent_with_source(
             break
     else:
         extension = path.suffix.lower()
-        if any(_matches_impl_pattern(path, pattern) for pattern in test_patterns):
+        if is_test_path:
             agent, source = test_agent, "test_patterns"
         elif extension in extensions:
             agent, source = extensions[extension], "extensions"
@@ -293,8 +308,8 @@ def resolve_impl_agent_with_source(
     if source != "paths" and installed is not None and agent not in installed:
         fallback = default_agent if default_agent in installed else DEFAULT_IMPL_AGENT
         if fallback != agent:
-            return fallback, "not_installed"
-    return agent, source
+            return fallback, "not_installed", is_test_path
+    return agent, source, is_test_path
 
 
 # エージェントルーティング設定（catch-all の general-purpose を除く 30 エージェント分）

@@ -286,7 +286,7 @@ Critical 指摘をサブエージェントで自動修正する。
 "${AI_ORCHESTRA_PYTHON:-python3}" "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" {file_path}...
 ```
 
-- 出力はファイルごとに `path<TAB>agent<TAB>source` の 1 行。`agent` をそのファイルの修正エージェントにする
+- 出力はファイルごとに `path<TAB>agent<TAB>source<TAB>test` の 1 行。`agent` をそのファイルの修正エージェントにする
 - `agent` が `-` のファイル（コードでない・`.claude/` 配下など）と、CLI を実行できないとき（終了コードが 0 でない、
   出力の行数が合わない）は `general-purpose` にする
 

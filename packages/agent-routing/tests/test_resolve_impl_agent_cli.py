@@ -62,11 +62,11 @@ def test_resolve_cli_outputs_tsv_in_input_order_without_orchestra_dir(
     assert result.returncode == 0
     assert result.stderr == ""
     assert result.stdout == (
-        "./src/app.py\tbackend-python-dev\textensions\n"
-        "app.go\tbackend-go-dev\textensions\n"
-        "app.ts\tgeneral-purpose\tdefault\n"
-        "tests/test_x.py\ttester\ttest_patterns\n"
-        "App.tsx\tfrontend-dev\textensions\n"
+        "./src/app.py\tbackend-python-dev\textensions\t-\n"
+        "app.go\tbackend-go-dev\textensions\t-\n"
+        "app.ts\tgeneral-purpose\tdefault\t-\n"
+        "tests/test_x.py\ttester\ttest_patterns\ttest\n"
+        "App.tsx\tfrontend-dev\textensions\t-\n"
     )
 
 
@@ -93,18 +93,86 @@ def test_resolve_cli_merges_local_paths_and_keeps_explicit_uninstalled_agent(
 
     assert result.returncode == 0
     assert result.stderr == ""
-    assert result.stdout == "server/app.ts\tbackend-ts-dev\tpaths\nsrc/app.py\ttester\textensions\n"
+    assert result.stdout == (
+        "server/app.ts\tbackend-ts-dev\tpaths\t-\nsrc/app.py\ttester\textensions\t-\n"
+    )
 
 
-def test_resolve_cli_falls_back_when_extension_agent_is_not_installed(tmp_path: Path) -> None:
-    _configure(tmp_path, {})
-    _install_agents(tmp_path, "general-purpose")
+def test_resolve_cli_marks_test_paths_when_local_paths_select_the_agent(tmp_path: Path) -> None:
+    _configure(
+        tmp_path,
+        {},
+        {
+            "implementation_routing": {
+                "paths": [
+                    {"pattern": "web/**/*.test.ts", "agent": "tester"},
+                    {"pattern": "web/**", "agent": "frontend-dev"},
+                    {"pattern": "server/**", "agent": "backend-ts-dev"},
+                ]
+            }
+        },
+    )
 
-    result = _run_cli(tmp_path, "src/App.tsx")
+    result = _run_cli(
+        tmp_path,
+        "web/src/lib/a.ts",
+        "web/src/lib/a.test.ts",
+        "server/app.test.ts",
+        "server/README.test.md",
+    )
 
     assert result.returncode == 0
     assert result.stderr == ""
-    assert result.stdout == "src/App.tsx\tgeneral-purpose\tnot_installed\n"
+    assert result.stdout == (
+        "web/src/lib/a.ts\tfrontend-dev\tpaths\t-\n"
+        "web/src/lib/a.test.ts\ttester\tpaths\ttest\n"
+        "server/app.test.ts\tbackend-ts-dev\tpaths\ttest\n"
+        "server/README.test.md\t-\tnot_code\t-\n"
+    )
+
+
+def test_resolve_cli_marks_test_paths_with_local_test_patterns(tmp_path: Path) -> None:
+    _configure(
+        tmp_path,
+        {},
+        {
+            "implementation_routing": {
+                "test_patterns": ["**/*.itest.ts"],
+                "paths": [{"pattern": "server/**", "agent": "backend-ts-dev"}],
+            }
+        },
+    )
+
+    result = _run_cli(
+        tmp_path,
+        "server/app.itest.ts",
+        "server/app.test.ts",
+        "src/a.itest.ts",
+        "src/a.test.ts",
+    )
+
+    assert result.returncode == 0
+    assert result.stderr == ""
+    assert result.stdout == (
+        "server/app.itest.ts\tbackend-ts-dev\tpaths\ttest\n"
+        "server/app.test.ts\tbackend-ts-dev\tpaths\t-\n"
+        "src/a.itest.ts\ttester\ttest_patterns\ttest\n"
+        "src/a.test.ts\tgeneral-purpose\tdefault\t-\n"
+    )
+
+
+def test_resolve_cli_falls_back_when_agent_is_not_installed(tmp_path: Path) -> None:
+    _configure(tmp_path, {})
+    _install_agents(tmp_path, "general-purpose")
+
+    result = _run_cli(tmp_path, "src/App.tsx", "src/App.test.tsx")
+
+    assert result.returncode == 0
+    assert result.stderr == ""
+    assert result.stdout == (
+        "src/App.tsx\tgeneral-purpose\tnot_installed\t-\n"
+        "src/App.test.tsx\tgeneral-purpose\tnot_installed\ttest\n"
+    )
 
 
 def test_resolve_cli_reports_non_targets_and_routes_nonexistent_code(tmp_path: Path) -> None:
@@ -127,12 +195,12 @@ def test_resolve_cli_reports_non_targets_and_routes_nonexistent_code(tmp_path: P
     assert result.returncode == 0
     assert result.stderr == ""
     assert result.stdout == (
-        "README.md\t-\tnot_code\n"
-        ".claude/hooks/x.py\t-\tclaude_dir\n"
-        "../outside.py\t-\toutside_project\n"
-        "linked.py\t-\toutside_project\n"
-        ".\t-\tnot_code\n"
-        "src/new_module.py\tbackend-python-dev\textensions\n"
+        "README.md\t-\tnot_code\t-\n"
+        ".claude/hooks/x.py\t-\tclaude_dir\t-\n"
+        "../outside.py\t-\toutside_project\t-\n"
+        "linked.py\t-\toutside_project\t-\n"
+        ".\t-\tnot_code\t-\n"
+        "src/new_module.py\tbackend-python-dev\textensions\t-\n"
     )
 
 
@@ -166,7 +234,7 @@ def test_resolve_cli_matches_hook_agent_and_reason_for_every_source(
     assert result.returncode == 0
     assert result.stderr == ""
     for (path, expected_source), row in zip(paths.items(), result.stdout.splitlines(), strict=True):
-        arg, agent, source = row.split("\t")
+        arg, agent, source, _test = row.split(chr(9))
         assert (arg, source) == (path, expected_source)
         payload = {
             "hook_event_name": "PreToolUse",
@@ -212,7 +280,7 @@ def test_resolve_cli_ignores_guard_disable_settings(
     for result in (config_disabled, env_disabled):
         assert result.returncode == 0
         assert result.stderr == ""
-        assert result.stdout == "server/app.ts\tbackend-ts-dev\tpaths\n"
+        assert result.stdout == "server/app.ts\tbackend-ts-dev\tpaths\t-\n"
 
 
 def test_resolve_cli_warns_and_uses_defaults_for_invalid_settings(tmp_path: Path) -> None:
@@ -221,7 +289,7 @@ def test_resolve_cli_warns_and_uses_defaults_for_invalid_settings(tmp_path: Path
     result = _run_cli(tmp_path, "src/app.py")
 
     assert result.returncode == 0
-    assert result.stdout == "src/app.py\tbackend-python-dev\textensions\n"
+    assert result.stdout == "src/app.py\tbackend-python-dev\textensions\t-\n"
     assert result.stderr == (
         "impl-routing-guard: implementation_routing に不正な値があったため、その値を無視しました\n"
     )
@@ -266,9 +334,9 @@ def test_resolve_cli_project_argument_overrides_environment_and_cwd(
     explicit_result = _run_cli(tmp_path, "--project", "explicit-project", "app.py")
 
     assert cwd_result.returncode == env_result.returncode == explicit_result.returncode == 0
-    assert cwd_result.stdout == "app.py\tbackend-python-dev\textensions\n"
-    assert env_result.stdout == "app.py\ttester\textensions\n"
-    assert explicit_result.stdout == "app.py\tdebugger\textensions\n"
+    assert cwd_result.stdout == "app.py\tbackend-python-dev\textensions\t-\n"
+    assert env_result.stdout == "app.py\ttester\textensions\t-\n"
+    assert explicit_result.stdout == "app.py\tdebugger\textensions\t-\n"
 
 
 def test_resolve_cli_installed_agents_requires_agents_directory(
@@ -315,7 +383,7 @@ def test_resolve_cli_accepts_spaces_in_paths(tmp_path: Path) -> None:
     result = _run_cli(tmp_path, "--project", "project dir", "src/app server.py")
 
     assert result.returncode == 0
-    assert result.stdout == "src/app server.py\tbackend-python-dev\textensions\n"
+    assert result.stdout == "src/app server.py\tbackend-python-dev\textensions\t-\n"
     assert result.stderr == ""
 
 
@@ -331,7 +399,7 @@ def test_resolve_cli_accepts_unicode_spaces_in_paths(tmp_path: Path, code_point:
     result = _run_cli(tmp_path, "--project", project, path)
 
     assert result.returncode == 0
-    assert result.stdout == f"{path}\tbackend-python-dev\textensions\n"
+    assert result.stdout == f"{path}\tbackend-python-dev\textensions\t-\n"
     assert result.stderr == ""
 
 

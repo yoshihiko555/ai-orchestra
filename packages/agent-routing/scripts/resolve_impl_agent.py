@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""編集フックと同じルールでパスごとの担当と判定理由を TSV で出力する。"""
+"""パス、担当、判定理由、テスト判定（test または -）を TSV で出力する。"""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from route_config import (
     classify_impl_path,
     installed_agents,
     load_impl_settings,
-    resolve_impl_agent_with_source,
+    resolve_impl_agent_with_details,
     validated_impl_code_extensions,
 )
 
@@ -64,15 +64,18 @@ def main() -> int:
 
     for arg in args.paths:
         relative, reason = classify_impl_path(project_dir, arg)
+        test_marker = "-"
         if relative is None:
             agent, source = "-", reason
         elif relative.suffix.lower() not in validated_impl_code_extensions(settings):
             agent, source = "-", "not_code"
         else:
-            agent, source = resolve_impl_agent_with_source(
+            agent, source, is_test_path = resolve_impl_agent_with_details(
                 relative.as_posix(), settings, available_agents
             )
-        print(f"{arg}\t{agent}\t{source}")
+            if is_test_path:
+                test_marker = "test"
+        print(f"{arg}\t{agent}\t{source}\t{test_marker}")
     return 0
 
 

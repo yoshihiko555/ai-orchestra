@@ -94,7 +94,7 @@ Select the implementation agent (`$IMPL_AGENT`) with the implementation-routing 
 "${AI_ORCHESTRA_PYTHON:-python3}" "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" {implementation files}...
 ```
 
-- Each output line is `path<TAB>agent<TAB>source`. Use the `agent` of the implementation files as `$IMPL_AGENT`. If they resolve to different agents, run the cycle per agent group
+- Each output line is `path<TAB>agent<TAB>source<TAB>test` (the 4th column is `test` for a test file, otherwise `-`). Use the `agent` of the implementation files as `$IMPL_AGENT`. If they resolve to different agents, run the cycle per agent group
 - If the CLI cannot run (non-zero exit, or the number of lines does not match the files) or every line has agent `-`, use `general-purpose`
 - Test writing stays with `tester` (a test-only phase; ADR-20261129-073)
 
