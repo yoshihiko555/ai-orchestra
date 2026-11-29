@@ -15,7 +15,7 @@
       { "file": "test-gate-checker.py", "matcher": "Edit|Write" },
       { "file": "evaluation-set-checker.py", "matcher": "Edit|Write" }
     ],
-    "Stop": ["turn-end-summary.py"]
+    "Stop": ["turn-end-summary.py", "final-text-enforcer.py"]
   },
   "files": [
     "hooks/check-context-optimization.py",
@@ -25,6 +25,7 @@
     "hooks/test-tampering-detector.py",
     "hooks/test-gate-checker.py",
     "hooks/turn-end-summary.py",
+    "hooks/final-text-enforcer.py",
     "hooks/quality_gate_config.py",
     "hooks/evaluation-set-checker.py"
   ],
