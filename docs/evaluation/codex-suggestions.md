@@ -1,11 +1,12 @@
 # codex-suggestions 評価セット
 
 **改訂**: 2026-11-27（旧 CLI の廃止に対応。人間レビュー待ち（本 PR））
+**改訂**: 2026-11-30（提案文を `general-purpose` サブエージェントの呼び出し例にするのに合わせて EV-27 を新設し、Non-Goals を改めた。プロンプト監査の判断 D2（利用者の判断）。2026-11-30 人間レビュー済み）
 
 **パッケージ**: `packages/codex-suggestions`
 **類型**: hook 型
 **作成日**: 2026-07-03
-**最終レビュー日**: 2026-09-25（Issue #452 レビュー指摘対応: EV-18 を新設。after-plan は `tool_response` が async 起動メタデータのとき発火しないことを追加（判定は `hook_common.is_async_launch` に集約）。前回: Issue #452: EV-17 を新設し after-plan 発火条件を「暫定仕様（subagent_type のみ）」として確定、prompt 部分一致（plan_keywords）を廃止。正式な発火条件と Claude-only 環境を前提にした設計原則の見直しは Issue #456 で行う。前回レビュー 2026-07-03: EV-15 を仕様確定、EV-07・EV-10 を欠番化。裁定内容は §3 参照）／EV-19（before-write のプロジェクト外パス除外、2026-09-25 追加）は未レビュー（人間レビュー待ち）
+**最終レビュー日**: 2026-11-30（EV-27 を新設し、Non-Goals を改めた。2026-11-30 人間レビュー済み（D1=A: 呼び出し例の表記 `Task(...)`・`Agent(...)` の混在は今回そろえない。D2=A: 「1 回」は注意の種類ごと、サブエージェントは別の文脈））。前回 2026-09-25（Issue #452 レビュー指摘対応: EV-18 を新設。after-plan は `tool_response` が async 起動メタデータのとき発火しないことを追加（判定は `hook_common.is_async_launch` に集約）。前回: Issue #452: EV-17 を新設し after-plan 発火条件を「暫定仕様（subagent_type のみ）」として確定、prompt 部分一致（plan_keywords）を廃止。正式な発火条件と Claude-only 環境を前提にした設計原則の見直しは Issue #456 で行う。前回レビュー 2026-07-03: EV-15 を仕様確定、EV-07・EV-10 を欠番化。裁定内容は §3 参照）／EV-19（before-write のプロジェクト外パス除外、2026-09-25 追加）は未レビュー（人間レビュー待ち）
 **仕様更新**: 2026-10-28（ユーザーによる A 案・追加レビュー対応承認、[ADR-060](../adr/ADR-20261028-060.md)）。編集前の任意助言・発火条件・通知抑制を更新する。after-plan の発火条件は変更しない。新しい期待値は未検証のためチェックを付けない。
 **情報源**: docs/reference/packages.md（codex-suggestions セクション）, docs/reference/hooks.md, facets/instructions/codex-suggestion-compliance.md, facets/instructions/codex-delegation.md, .claude/rules/config-loading.md（補助: packages/codex-suggestions/manifest.json, hooks/check-codex-before-write.py, hooks/check-codex-after-plan.py, packages/core/hooks/hook_common.py の実装挙動）
 
@@ -15,7 +16,7 @@
 
 ### Non-Goals
 
-- Codex CLI を実際に実行すること（`codex exec` の呼び出し自体はオーケストレーター/ユーザーの判断に委ねる）
+- Codex CLI を実際に実行すること（相談するかどうかはオーケストレーター/ユーザーの判断に委ね、相談はサブエージェント経由で行う。EV-27）
 - 提案によって編集の保留・追加相談・採否の毎回の説明を強制すること（助言は任意。ただし明示 routing とスキル固有の委譲義務は別であり維持する）
 - typo 修正等の意味的な軽微性や相談済みを hook 自身が判定すること（後述 EV-11・「5. テストレビュー判断基準」参照）。通知済みは相談済みを意味せず、transcript は解析しない
 
@@ -54,6 +55,7 @@ before-write の config・対象範囲・marker に使う project / worktree は
 - [ ] EV-23（境界 / must）: before-write: Edit の `old_string` / `new_string` で契約宣言が同じならコードシグナルを抑制する。設計パスの判定とは独立し、契約宣言の変更と通常のメソッド実装変更を区別する — 根拠: ADR-060、docs/reference/hooks.md
 - [ ] EV-25（正常 / must）: 任意助言の採否とは独立して `[Resolved Routing]` / `agents.<name>.tool` の指定とスキル固有の実装委譲義務を守る。相談を選ぶ場合も既存の config 解決・sandbox 安全条件・非対話実行条件に従う — 根拠: ADR-060、facets/instructions/codex-suggestion-compliance.md（hook 単体テスト対象外）
 - [ ] EV-26（境界 / must）: before-write: 設計パス以外のソース（`.py` / `.pyi` / `.ts` / `.tsx` / `.js` / `.jsx` / `.java`）への Write は、ディスク上の旧本文と新本文の契約宣言を比較し、同じならコードシグナルを抑制する。新規ファイルの旧本文は空とする。旧本文が読取不能・大き過ぎ・非通常ファイル・非 UTF-8 の場合は任意通知を抑制し、exit 0 とする。設計パスは旧本文比較と独立に判定する — 根拠: ADR-060、docs/reference/hooks.md
+- [ ] EV-27（正常 / must）: 提案文の呼び出し例 — before-write の `[Codex Suggestion]` と after-plan の `[Codex Review Suggestion]` は、相談をサブエージェントに渡す具体的な呼び出し例 `Agent(subagent_type="general-purpose", prompt="...")` を含み、生の `codex exec` コマンド（model・sandbox・flags を含むもの）を含まない。prompt の例は Codex に相談する内容（before-write は変更の設計・契約、after-plan は計画のレビュー観点）を示す。Codex を呼ぶときの config の解決・sandbox の安全条件・prompt の渡し方・非対話実行は、呼ばれたサブエージェントが `[Resolved Routing]` と codex-delegation に従う。before-write の任意の助言の文言（EV-11）と、提案を出す条件は変えない — 根拠: .claude/rules/agent-routing-policy.md（メインは Codex を直接 Bash で実行しない。メインが直接呼ぶと sandbox の中で起動に失敗する）、プロンプト監査の判断 D2（2026-11-29 利用者の判断。抽象的な文にせず具体的な呼び出し例のままにする。相談先は `general-purpose`） — 自動テスト: `packages/codex-suggestions/tests/test_check_codex_before_write.py::test_main_outputs_suggestion_when_project_local_config_exists`, `packages/codex-suggestions/tests/test_check_codex_after_plan.py::test_main_outputs_suggestion_for_plan_task`
 
 ### 検出しないもの・既知の境界
 

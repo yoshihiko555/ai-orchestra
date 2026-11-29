@@ -4,7 +4,6 @@
 - route_config.detect_agent: プロンプトからエージェントを検出
 - route_config.get_agent_tool: エージェントの tool を取得
 - route_config.build_aliases: tool ごとの alias リストを構築
-- route_config.build_cli_suggestion: CLI コマンド提案文字列を構築
 """
 
 from __future__ import annotations
@@ -514,70 +513,6 @@ def test_build_aliases_base_aliases_present() -> None:
     aliases = route_config.build_aliases({})
     assert "bash:codex" in aliases["codex"]
     assert "bash:codex" in aliases["auto"]
-
-
-# ---------------------------------------------------------------------------
-# build_cli_suggestion
-# ---------------------------------------------------------------------------
-
-
-def test_build_cli_suggestion_codex() -> None:
-    config = {
-        "codex": {
-            "model": "gpt-5.3-codex",
-            "sandbox": {"analysis": "read-only"},
-            "flags": "--full-auto",
-        },
-    }
-    result = route_config.build_cli_suggestion("codex", "tester", "テスト", config)
-    assert result is not None
-    assert "Codex CLI" in result
-    assert "gpt-5.3-codex" in result
-    assert "read-only" in result
-    assert "--full-auto" in result
-
-
-def test_build_cli_suggestion_claude_direct_returns_none() -> None:
-    config = {}
-    result = route_config.build_cli_suggestion("claude-direct", "planner", "計画", config)
-    assert result is None
-
-
-def test_build_cli_suggestion_codex_includes_stdin_redirect() -> None:
-    """EV-10: Codex CLI 呼び出しは stdin を `< /dev/null` で封じる。
-
-    codex-delegation.md「Non-Interactive 実行」の規則（stdin を開いたままだと
-    codex exec が入力待ちで無限ハングする）に従い、提案文字列に `< /dev/null` が
-    含まれることを正で確認する。Codex の非対話実行を保証する。
-    """
-    config = {
-        "codex": {
-            "model": "gpt-5.3-codex",
-            "sandbox": {"analysis": "read-only"},
-            "flags": "--full-auto",
-        },
-    }
-    result = route_config.build_cli_suggestion("codex", "tester", "テスト", config)
-    assert result is not None
-    assert "< /dev/null" in result
-
-
-def test_build_cli_suggestion_codex_shows_analysis_sandbox_only() -> None:
-    """EV-22: hook 提案は分析用（analysis）sandbox のみを表示する現状実装（仕様未文書化）の確認。
-
-    implementation sandbox の値は提案文字列に含まれないこと。
-    """
-    config = {
-        "codex": {
-            "model": "gpt-5.3-codex",
-            "sandbox": {"analysis": "dummy-analysis-mode", "implementation": "dummy-impl-mode"},
-            "flags": "--full-auto",
-        },
-    }
-    result = route_config.build_cli_suggestion("codex", "tester", "テスト", config)
-    assert result is not None
-    assert "dummy-analysis-mode" in result
-    assert "dummy-impl-mode" not in result
 
 
 def test_request_clauses_handle_many_blank_lines_quickly() -> None:

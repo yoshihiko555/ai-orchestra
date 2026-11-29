@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
+from collections.abc import Callable
+from hashlib import sha256
 from io import StringIO
 from pathlib import Path
 
@@ -308,6 +311,205 @@ def test_check_grep_sanitizes_pattern_with_newline() -> None:
 
 def _make_stdin(payload: dict, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(payload)))
+
+
+@pytest.fixture
+def run_hook(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> Callable[..., str]:
+    monkeypatch.chdir(tmp_path)
+
+    def invoke(tool_name: str, tool_input: dict, **context: object) -> str:
+        _make_stdin(
+            {"cwd": str(tmp_path), "tool_name": tool_name, "tool_input": tool_input, **context},
+            monkeypatch,
+        )
+        with pytest.raises(SystemExit) as exc_info:
+            check_context_optimization.main()
+
+        assert exc_info.value.code == 0
+        stdout = capsys.readouterr().out
+        if not stdout:
+            return ""
+        return json.loads(stdout)["hookSpecificOutput"]["additionalContext"]
+
+    return invoke
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "grep -c x f",
+        "grep -l x f",
+        "grep -rl x .",
+        "grep -nc x f",
+        "grep -lc x f",
+        "grep -rli foo .",
+        "grep -cA1 foo .",
+        "grep --count x f",
+        "grep --files-with-matches x f",
+        "rg -l x .",
+        "rg -lg '*.lua' foo",
+        "rg --files | head -n 20",
+        "rg --files | wc -l",
+        "rg --files | wc -l>out",
+        "find . -maxdepth 2 -name '*.py'",
+        "find -- . -maxdepth 2",
+        "find . | sort | wc -l",
+        "grep x f | sort | head -n 5",
+        "grep x f|head",
+        "grep x f|head>out",
+        "grep x f |\n head",
+        "\ngrep -c foo f",
+        "\n\n grep x f |\n\n head",
+        "grep -r foo $(ls | head -3) | wc -l",
+        "grep -r foo .#x | head",
+        r"grep -r foo .\ #x | head",
+        "sudo time nice grep -l x f",
+    ],
+)
+def test_main_skips_narrowed_bash_search_without_claiming_marker(
+    run_hook: Callable[..., str], tmp_path: Path, command: str
+) -> None:
+    assert run_hook("Bash", {"command": command}, session_id="narrowed-bash") == ""
+    assert not (tmp_path / ".claude" / "state").exists()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "grep -n x f",
+        "grep -C 1 x f",
+        "grep -L x f",
+        "grep -- -l f",
+        "grep -rn -e -c .",
+        "rg -tcpp foo .",
+        "rg -tc foo",
+        "rg -ntcpp foo",
+        "rg -g '*.lua' foo",
+        "rg --files",
+        "find . -name '*.py'",
+        "grep x f; head g",
+        "grep x f&&ls|head",
+        "grep x f||ls|head",
+        "grep x f | sort; head g",
+        "grep x f | wc -c",
+        "grep x f | sort -l",
+        "grep '|' head",
+        r"grep \| head",
+        "grep -r foo $(ls | head -3)",
+        "grep -r foo $( (ls | head -3) )",
+        "grep -r foo $(ls -c .)",
+        "grep -r foo `ls | head -1`",
+        "grep -r foo `ls -l .`",
+        "grep -r foo . #x | head",
+        "grep -r foo . # ' | head",
+        "cat f | head",
+    ],
+)
+def test_main_emits_bash_notice_without_applicable_narrowing(
+    run_hook: Callable[..., str], command: str
+) -> None:
+    assert "[Context Optimization] Bash" in run_hook("Bash", {"command": command})
+
+
+def test_main_bash_notice_is_once_per_session_and_command_kind(
+    run_hook: Callable[..., str],
+) -> None:
+    for command in ("grep x f", "find .", "rg x .", "rg --files", "cat f", "head f", "tail f"):
+        assert run_hook("Bash", {"command": command}, session_id="one-session")
+        assert run_hook("Bash", {"command": command}, session_id="one-session") == ""
+    assert run_hook("Bash", {"command": "grep y g"}, session_id="one-session") == ""
+    assert run_hook("Bash", {"command": "grep x f"}, session_id="another-session")
+
+
+@pytest.mark.parametrize("agent_id", ["child", "main"])
+def test_main_bash_notice_is_once_in_main_and_each_agent_context(
+    run_hook: Callable[..., str], agent_id: str
+) -> None:
+    tool_input = {"command": "grep x f", "agent_id": "child"}
+    for context in ({}, {"agent_id": agent_id}, {"agent_id": "other-child"}):
+        assert run_hook("Bash", tool_input, session_id="shared-session", **context)
+        assert run_hook("Bash", tool_input, session_id="shared-session", **context) == ""
+
+
+@pytest.mark.parametrize("agent_id", ["", " ", " \t\n", None, 42])
+def test_main_bash_notice_shares_main_context_without_usable_agent_id(
+    run_hook: Callable[..., str], agent_id: object
+) -> None:
+    tool_input = {"command": "grep x f", "agent_id": "child"}
+    assert run_hook("Bash", tool_input, session_id="shared-session")
+    assert run_hook("Bash", tool_input, session_id="shared-session", agent_id=agent_id) == ""
+
+
+@pytest.mark.parametrize(
+    "context", [{}, {"session_id": ""}, {"session_id": None}, {"session_id": 42}]
+)
+def test_main_without_session_repeats_notice_without_state(
+    run_hook: Callable[..., str], tmp_path: Path, context: dict
+) -> None:
+    for _ in range(2):
+        assert run_hook("Bash", {"command": "grep x f"}, **context)
+    assert not (tmp_path / ".claude" / "state").exists()
+
+
+def test_main_suppresses_notice_when_marker_cannot_be_written(
+    run_hook: Callable[..., str], tmp_path: Path
+) -> None:
+    claude_dir = tmp_path / ".claude"
+    claude_dir.mkdir()
+    (claude_dir / "state").write_text("状態ディレクトリを作れない")
+
+    assert run_hook("Bash", {"command": "grep x f"}, session_id="blocked-session") == ""
+
+
+def test_main_stores_only_an_empty_hashed_marker_in_the_project_root(
+    run_hook: Callable[..., str], tmp_path: Path
+) -> None:
+    (tmp_path / ".claude").mkdir()
+    subdirectory = tmp_path / "subdirectory"
+    subdirectory.mkdir()
+    session_id = "private/session-id"
+
+    assert run_hook(
+        "Bash",
+        {"command": "grep private-pattern private-file"},
+        cwd=str(subdirectory),
+        session_id=session_id,
+        agent_id="private-agent",
+    )
+
+    suggestions = tmp_path / ".claude" / "state" / "suggestions"
+    [session] = suggestions.iterdir()
+    assert session.name == sha256(session_id.encode()).hexdigest()
+    [marker] = session.iterdir()
+    assert re.fullmatch(r"[0-9a-f]{64}", marker.name)
+    assert marker.read_bytes() == b""
+    assert not (subdirectory / ".claude").exists()
+
+
+def test_main_read_notice_is_once_per_session_and_independent_of_bash(
+    run_hook: Callable[..., str], tmp_path: Path
+) -> None:
+    target = tmp_path / "large.txt"
+    target.write_text("行\n" * 201)
+    tool_input = {"file_path": str(target)}
+    session_id = "read-session"
+
+    assert run_hook("Read", {**tool_input, "limit": 1}, session_id=session_id) == ""
+    assert "201 行" in run_hook("Read", tool_input, session_id=session_id)
+    assert run_hook("Read", tool_input, session_id=session_id) == ""
+    assert run_hook("Bash", {"command": "grep x f"}, session_id=session_id)
+
+
+def test_main_grep_tool_notice_repeats_without_creating_state(
+    run_hook: Callable[..., str], tmp_path: Path
+) -> None:
+    for _ in range(2):
+        assert run_hook(
+            "Grep", {"output_mode": "content", "pattern": "x"}, session_id="grep-tool-session"
+        )
+    assert not (tmp_path / ".claude" / "state").exists()
 
 
 def test_main_outputs_suggestion_for_large_read(

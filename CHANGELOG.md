@@ -16,6 +16,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **`/task-state` で足すタスク行に「担当」を含める形にした**: `/order` が書くタスク行と同じ形式になる。
 
+- **コンテキスト節約の注意（`check-context-optimization.py`）を、絞り込み済みの検索では出さず、Read と Bash の注意は同じセッションでは種類ごとに 1 回にした**: `-c`・`-l`・`-maxdepth` 付きや、出力を `| head`・`| wc -l` に渡す検索は対象外。サブエージェントでは別に 1 回出す。
+
+- **hook の注入文から生の `codex exec` をなくした**: 依頼の入力時の提案は `[Agent Routing]` の行だけにし、編集前・計画後・テスト失敗時の提案は `Agent(subagent_type="general-purpose", prompt="...")` の呼び出し例にした。Codex への相談はサブエージェントが行う。
+
+- **`spec-writer`・`rag-engineer` も、書き込めないルーティング（`codex` + `read-only`）では書かずに停止して報告するようにした**: ほかの実装エージェントと同じ動きになる。
+
+- **`/issue-fix` の委譲の基準を、変更の箇所数から `implementation_routing.max_direct_lines`（既定 10 行）にそろえた**。
+
+- **meta-harness の自己報告の指示から採点と罰則の説明を外した**: 過去の run と比べるときは基準線を取り直す。
+
 ### Fixed
 
 - **`security-reviewer`・`performance-reviewer` の出力形式の定義を修正**: コードブロックの囲みが崩れ、High 以下の形式と原則の節が正しく読めなかった。

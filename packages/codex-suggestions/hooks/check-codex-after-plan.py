@@ -21,9 +21,6 @@ if _orchestra_dir:
         sys.path.insert(0, _core_hooks)
 
 from hook_common import (  # noqa: E402
-    DEFAULT_CODEX_FLAGS,
-    DEFAULT_CODEX_MODEL,
-    DEFAULT_CODEX_SANDBOX_ANALYSIS,
     has_project_config,
     is_async_launch,
     is_cli_enabled,
@@ -40,16 +37,6 @@ def is_plan_agent_task(tool_input: dict) -> bool:
     """
     subagent_type = tool_input.get("subagent_type", "").lower()
     return subagent_type in ("plan", "planner")
-
-
-def _build_codex_command(config: dict) -> str:
-    """config から Codex コマンド文字列を構築する。"""
-    codex = config.get("codex", {})
-    model = codex.get("model", DEFAULT_CODEX_MODEL)
-    sandbox = codex.get("sandbox", {}).get("analysis", DEFAULT_CODEX_SANDBOX_ANALYSIS)
-    flags = codex.get("flags", DEFAULT_CODEX_FLAGS)
-    flags_part = f"{flags} " if flags else ""
-    return f'`codex exec --model {model} --sandbox {sandbox} {flags_part}"..." < /dev/null 2>/dev/null`'
 
 
 def main():
@@ -99,7 +86,6 @@ def main():
         ):
             sys.exit(0)
 
-        codex_cmd = _build_codex_command(config)
         output = {
             "hookSpecificOutput": {
                 "hookEventName": "PostToolUse",
@@ -110,7 +96,9 @@ def main():
                     "- Potential risks\n"
                     "- Missing considerations\n"
                     "- Task granularity in the plan file\n\n"
-                    f"Use: {codex_cmd}"
+                    "Do not run codex from the main session. Hand it to a subagent:\n"
+                    'Agent(subagent_type="general-purpose", prompt="Consult Codex to review this plan for '
+                    'architecture alignment, risks, missing considerations and task granularity: {plan file or summary}")'
                 ),
             }
         }

@@ -402,7 +402,7 @@ git checkout -b {prefix}issue-{番号}-{slug}
 
 Phase 1 の計画に基づいてコードを変更する。
 
-**変更が 3 箇所以上の場合**: 適切な implementation agent に委譲する。
+**コードの実装は担当の implementation agent に委譲する。** 担当は `cli-tools.yaml` の `implementation_routing` で決まる（`"${AI_ORCHESTRA_PYTHON:-python3}" "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" <ファイル>...` で解く）。prompt に実行ツール（Codex CLI 等）や sandbox は書かない。ルーティングは hook が注入する `[Resolved Routing]` とエージェント定義に任せる。
 
 ```
 Task(subagent_type="{agent}", prompt="""
@@ -411,7 +411,7 @@ Task(subagent_type="{agent}", prompt="""
 """)
 ```
 
-**変更が 1-2 箇所の軽微な修正**: オーケストレーターが直接 Edit で実行してよい。
+**オーケストレーターが直接 Edit してよいのは**、人の入力 1 回あたり `implementation_routing.max_direct_lines`（既定 10 行）以内のコードの変更と、コード以外のファイル（`code_extensions` に当たらないもの）の変更だけ。変更の箇所数では決めない。行数を超えると編集の直前の判定（PreToolUse hook）が拒否して担当を示すので、その担当に渡す。Bash での書き込みで迂回しない。
 
 - 既存のコードスタイルに合わせる
 - 小さく安全なステップで修正する

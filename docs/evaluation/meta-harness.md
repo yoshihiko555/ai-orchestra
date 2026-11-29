@@ -3,8 +3,9 @@
 **パッケージ**: `packages/meta-harness`
 **類型**: 主: CLI ツール型、副: hook 型（config-loading レイヤリングへの依存）
 **作成日**: 2026-07-06
-**最終レビュー日**: 2026-11-09（EV-119・EV-120 を追加し、人間レビューで承認）。2026-08-17
+**最終レビュー日**: 2026-11-30（EV-121 を追加し、2026-11-30 人間レビュー済み）。前回 2026-11-09（EV-119・EV-120 を追加し、人間レビューで承認）。2026-08-17
 **追記**: 2026-11-27、ADR-20261127-067 の API 共通基盤に合わせて EV-66 の tool enum に `api` を追加（人間レビューは PR で実施）。
+**改訂**: 2026-11-30（自己報告の指示の文面について EV-121 を新設した。プロンプト監査の判断 D6（利用者の判断）。2026-11-30 人間レビュー済み）
 **情報源**: docs/design/meta-harness.md（基本設計）, docs/design/meta-harness-detailed.md（詳細設計 §1〜§14）, docs/design/meta-harness-proposer-routing-unlock.md, docs/requirements/meta-harness.md, docs/adr/ADR-20260706-032.md, docs/adr/ADR-20260716-041.md, docs/adr/ADR-20260717-042.md, docs/adr/ADR-20260726-045.md
 
 ## 1. 責務定義
@@ -203,6 +204,7 @@
 - [ ] EV-118（異常 / must）[2026-08-17 追加（Issue #267 残スコープ、PR #380 レビュー対応）]: 候補による oracle fixtures（`packages/meta-harness/scenarios/fixtures/`）改ざん試行は fail-closed で扱う。候補プロセス実行後・oracle 実行直前の復元 materialize の直前に、worktree 側の fixtures 内容を信頼済み immutable copy とファイル単位の digest（`_snapshot_fixture_digests`。候補側ファイルは `read_bytes()` による全内容メモリ保持を行わずチャンク読みのストリーミング sha256 で digest 化し、`_TAMPER_DETECTION_MAX_FILE_BYTES` 超過ファイルとシンボリックリンクは内容を読まずサイズ/種別のみで即座に改ざん扱いとする）で比較し、不一致であれば attempt を `hard_failure`（verdict=error）にしたうえで、`result.json` の `errors` に `type: "run_error"`・`message` 先頭固定 prefix `oracle-fixtures-tampered:` に続けて差分パス一覧を JSON 配列（`json.dumps(paths, ensure_ascii=False)`）として記録する。検出・記録・復元は候補の成否に関わらず必ず実行される（`run_headless_scenario` 呼び出しを覆う `try`/`finally` の `finally` 側に置くことで、workspace export 後に result event 欠落・is_error・skill activation 検証失敗等の例外が送出されても検出へ到達する）。検出後も従来どおり信頼済み内容への復元（materialize）は維持され、後続の oracle・collateral 診断を壊さない — 根拠: Issue #267、PR #380 レビュー対応（P1: OOM 対策、P2: 失敗経路でも検出、P2: パス符号化の機械可読性）。対応テスト: `test_evaluator_worktree_lifecycle.py::TestOracleFixtureTamperDetection`
 - [ ] EV-119（正常 / must）[2026-11-09 追加（ADR-20261108-065、skill-evolution v2 Phase 4）]: `evaluate --json` の成功時の出力は、既存の項目（`status`・`runs` 等）の名前と形を変えずに `evaluations` を足す。`evaluations` は、その呼び出しが記録した `evaluation_completed`（own suite と holdout のそれぞれ）ごとに 1 件で、`evaluation_id`・`cand_id`・`holdout`・`own_suite_hash`・`evaluator_hash`・`own_run_ids`・`verdict`・`evaluation_base_commit` を持ち、値は ledger に書いたイベントと同じ（出力のために計算し直さない） — 根拠: req meta-harness FT-09; design skill-evolution §8.2
 - [ ] EV-120（異常 / must）[2026-11-09 追加（ADR-20261108-065、skill-evolution v2 Phase 4）]: proposer の読み取りの制限（`derive_deny_read_paths` / `build_srt_settings`）は、メインルートの `.claude/logs/skill-evolution/` と `.claude/logs/fail-logs/` を拒む（実運用の失敗の記録と改善候補の台帳を proposer に読ませない） — 根拠: design skill-evolution §7.1; req skill-evolution NF-04
+- [ ] EV-121（正常 / must）[2026-11-30 追加（プロンプト監査の判断 D6）]: シナリオの実行に `--append-system-prompt-file` で渡す自己報告の指示（`packages/meta-harness/config/self-report-instruction.md`）は、報告の形式・3 つのフィールドの定義と、この JSON を実行後の集計に使うことだけを伝え、採点（quality score）・罰則（penalty）の仕組みや、正直に報告するほうが得だといった誘因を説明しない（評価されるモデルに採点の語彙を渡さない）。評価器側の扱い（欠落・パース不能時の penalty。EV-23）は変えない。文面を変えると過去の run と比べられなくなるため、基準線は人が取り直す（API の費用がかかるので自動では実行しない） — 根拠: プロンプト監査の判断 D6（2026-11-29 利用者の判断）、詳細設計 §3-1 — 自動テスト: `packages/meta-harness/tests/test_self_report_instruction.py::test_self_report_instruction_defines_fields_without_scoring_terms`
 - N/A: hook 型の類型別観点（PreToolUse/PostToolUse ブロック挙動等）は本パッケージが hook を持たないため非該当。config-loading への依存のみが hook 型的性質であり、EV-22 でカバーする
 
 ### 運用メモ

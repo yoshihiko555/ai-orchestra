@@ -8,13 +8,9 @@ stdin に JSON を流し込み、stdout の hookSpecificOutput を検証する�
   用意し、live config の実値に依存しない振る舞い契約を検証する。
 - Tier 2（``TestLiveConfigRoutingContract``）: 実リポジトリの実効 config を
   production helper（``load_config`` / ``get_agent_tool``）で解決し、その結果に
-  基づいてマーカーの有無を検証する。tool の具体値（例: debugger==codex）は
+  基づいて表示される tool を検証する。tool の具体値（例: debugger==codex）は
   assert しない。meta-harness が ``cli-tools.local.yaml`` を materialize して
   tool を差し替える合法 patch でも pass し続けることを狙う。
-
-期待値マーカー（CODEX_MARKERS / WARN_MARKER）は
-``build_cli_suggestion`` の出力を呼び出さず、このファイル冒頭で手書き定義する
-（呼び出すと tautology になるため）。
 """
 
 from __future__ import annotations
@@ -36,13 +32,6 @@ sys.path.insert(0, str(REPO_ROOT / "packages" / "agent-routing" / "hooks"))
 
 agent_router = load_module("agent_router", "packages/agent-routing/hooks/agent-router.py")
 route_config = load_module("route_config", "packages/agent-routing/hooks/route_config.py")
-
-# ---------------------------------------------------------------------------
-# 期待値マーカー（手書き定数。build_cli_suggestion の呼び出し禁止）
-# ---------------------------------------------------------------------------
-
-CODEX_MARKERS: tuple[str, str] = ("Codex CLI", "codex exec")
-WARN_MARKER = "[WARN]"
 
 
 def _run_hook(prompt: str, cwd: str | None = None, session_id: str | None = None) -> dict:
@@ -84,16 +73,9 @@ def _additional_context(result: dict) -> str:
     return result.get("hookSpecificOutput", {}).get("additionalContext", "")
 
 
-def _assert_marker_count(ctx: str, marker: str, expected_count: int) -> None:
-    actual_count = ctx.count(marker)
-    assert actual_count == expected_count, (
-        f"{marker!r} should appear {expected_count} time(s), got {actual_count} in: {ctx!r}"
-    )
-
-
 def _assert_no_cli_markers(ctx: str) -> None:
-    for marker in CODEX_MARKERS:
-        _assert_marker_count(ctx, marker, 0)
+    assert "[Codex CLI]" not in ctx
+    assert "codex exec" not in ctx
 
 
 def _write_cli_tools_yaml(project_dir: Path, base: dict, *, local: dict | None = None) -> None:
@@ -247,20 +229,25 @@ class TestFixtureRequestGate:
         assert 'Task(subagent_type="researcher"' in ctx
 
 
-class TestFixtureCliSuggestionByTool:
-    """fixture config の tool 値ごとに CLI 提案マーカーが正しく出ることを検証する。
+class TestFixtureRoutingSuggestionByTool:
+    """fixture config の tool 値ごとにサブエージェントの提案を検証する。
 
     live config の実値（debugger==codex 等）には依存しない。既存の
     AGENT_TRIGGERS（トリガー語自体は固定辞書）に載っている agent 名を使い、
     tool 値だけを fixture config で上書きする。
     """
 
-    def test_tool_codex_shows_codex_markers_exactly_once(self, tmp_path: Path) -> None:
-        _write_cli_tools_yaml(tmp_path, {"agents": {"debugger": {"tool": "codex"}}})
+    def test_tool_codex_suggests_task_without_cli_command(self, tmp_path: Path) -> None:
+        _write_cli_tools_yaml(
+            tmp_path,
+            {"codex": {"enabled": True}, "agents": {"debugger": {"tool": "codex"}}},
+        )
         ctx = _additional_context(_run_hook("デバッグしてほしい", cwd=str(tmp_path)))
-        assert "debugger" in ctx
-        for marker in CODEX_MARKERS:
-            _assert_marker_count(ctx, marker, 1)
+        assert ctx.splitlines() == [
+            "[Agent Routing] 'デバッグ' → `debugger` (tool: codex):",
+            'Task(subagent_type="debugger", prompt="...")',
+        ]
+        _assert_no_cli_markers(ctx)
 
     def test_tool_claude_direct_shows_no_cli_markers(self, tmp_path: Path) -> None:
         _write_cli_tools_yaml(tmp_path, {"agents": {"architect": {"tool": "claude-direct"}}})
@@ -268,8 +255,7 @@ class TestFixtureCliSuggestionByTool:
         assert "architect" in ctx
         _assert_no_cli_markers(ctx)
 
-    def test_tool_auto_shows_no_cli_markers_current_spec(self, tmp_path: Path) -> None:
-        """仕様 pin: build_cli_suggestion は tool=auto を None として扱う（提案なし）。"""
+    def test_tool_auto_shows_no_cli_markers(self, tmp_path: Path) -> None:
         _write_cli_tools_yaml(tmp_path, {"agents": {"tester": {"tool": "auto"}}})
         ctx = _additional_context(_run_hook("単体テストを追加してください", cwd=str(tmp_path)))
         assert "tester" in ctx
@@ -294,9 +280,7 @@ class TestFixtureLocalYamlOverride:
     """評価 worktree の materialize（Issue #341 の中核ケース）を再現する。"""
 
     def test_local_yaml_overrides_single_agent_tool(self, tmp_path: Path) -> None:
-        """base で tool=codex な debugger を local.yaml で tool=auto に上書きすると
-        CLI 提案が消える。base の未変更キー（tester）は local の影響を受けない。
-        """
+        """local.yaml で debugger を tool=auto に上書きしても tester は tool=codex を保つ。"""
         _write_cli_tools_yaml(
             tmp_path,
             {"agents": {"debugger": {"tool": "codex"}, "tester": {"tool": "codex"}}},
@@ -311,8 +295,7 @@ class TestFixtureLocalYamlOverride:
             _run_hook("単体テストを追加してください", cwd=str(tmp_path))
         )
         assert "tool: codex" in tester_ctx
-        for marker in CODEX_MARKERS:
-            _assert_marker_count(tester_ctx, marker, 1)
+        _assert_no_cli_markers(tester_ctx)
 
 
 class TestFixtureUndefinedOrUnknownTool:
@@ -367,59 +350,46 @@ class TestFixtureMalformedConfig:
 # ---------------------------------------------------------------------------
 
 
-def _assert_markers_for_resolved_tool(ctx: str, tool: str) -> None:
-    """resolved tool 値に応じてマーカーの有無を検証する（tool の具体値は assert しない）。"""
-    if tool == "codex":
-        for marker in CODEX_MARKERS:
-            _assert_marker_count(ctx, marker, 1)
-        return
-    # claude-direct / auto / その他未知の値は CLI 提案なし
-    _assert_no_cli_markers(ctx)
-
-
 class TestLiveConfigRoutingContract:
     """実効 config（cli-tools.yaml + .local.yaml 上書き）に追従する契約テスト。
 
     tool の具体値（例: debugger==codex）は assert しない。production helper
     （``route_config.load_config`` / ``get_agent_tool``）で解決した実効値に
-    基づいてマーカーの有無を分岐する。meta-harness が
+    基づいて表示される tool を照合する。meta-harness が
     ``cli-tools.local.yaml`` を materialize して tool を差し替える合法 patch
     でも、このテストは解決結果に追従して pass し続ける（Issue #341）。
 
-    限界: 期待値の分岐に ``get_agent_tool`` 自身を使うため、同関数のロジック
+    限界: 期待値に ``get_agent_tool`` 自身を使うため、同関数のロジック
     回帰はこの Tier では検出できない。その担保は Tier 1 の fixture テスト
     （tool 値ごとの完全固定検証）が受け持つ。
     """
 
     @staticmethod
-    def _resolved_tool(agent_name: str) -> str:
+    def _assert_routing_suggestion(ctx: str, agent_name: str) -> None:
         config = route_config.load_config({"cwd": str(REPO_ROOT)})
-        return route_config.get_agent_tool(agent_name, config)
+        tool = route_config.get_agent_tool(agent_name, config)
+        assert f"→ `{agent_name}` (tool: {tool}):" in ctx
+        _assert_no_cli_markers(ctx)
 
     def test_debugger_trigger_matches_resolved_tool(self) -> None:
         ctx = _additional_context(_run_hook("デバッグしてほしい"))
-        assert "debugger" in ctx
-        _assert_markers_for_resolved_tool(ctx, self._resolved_tool("debugger"))
+        self._assert_routing_suggestion(ctx, "debugger")
 
     def test_architect_trigger_matches_resolved_tool(self) -> None:
         ctx = _additional_context(_run_hook("アーキテクチャを設計して"))
-        assert "architect" in ctx
-        _assert_markers_for_resolved_tool(ctx, self._resolved_tool("architect"))
+        self._assert_routing_suggestion(ctx, "architect")
 
     def test_researcher_trigger_matches_resolved_tool(self) -> None:
         ctx = _additional_context(_run_hook("最新のライブラリについてリサーチして"))
-        assert "researcher" in ctx
-        _assert_markers_for_resolved_tool(ctx, self._resolved_tool("researcher"))
+        self._assert_routing_suggestion(ctx, "researcher")
 
     def test_pdf_trigger_routes_to_researcher_matches_resolved_tool(self) -> None:
         ctx = _additional_context(_run_hook("このPDF見てください"))
-        assert "researcher" in ctx
-        _assert_markers_for_resolved_tool(ctx, self._resolved_tool("researcher"))
+        self._assert_routing_suggestion(ctx, "researcher")
 
     def test_codebase_trigger_matches_resolved_tool(self) -> None:
         ctx = _additional_context(_run_hook("コードベース全体を把握して"))
-        assert "researcher" in ctx
-        _assert_markers_for_resolved_tool(ctx, self._resolved_tool("researcher"))
+        self._assert_routing_suggestion(ctx, "researcher")
 
 
 # ---------------------------------------------------------------------------

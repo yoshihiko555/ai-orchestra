@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import stat
 import sys
@@ -45,6 +46,7 @@ from quality_gate_config import (  # noqa: E402
     load_quality_gates_config,
     resolve_quality_gate_enabled,
 )
+from suggestion_common import claim_session_marker, is_subagent_context  # noqa: E402
 
 DEFAULT_READ_LINE_THRESHOLD = 200
 DEFAULT_MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -86,6 +88,27 @@ _RG_FILES_MODE_ADVICE = (
 
 # 検出時に剥がして次トークンを評価する単純なラッパー
 BASH_WRAPPER_PREFIXES: frozenset[str] = frozenset({"sudo", "time", "nice"})
+
+# shlex に渡す前に単語の範囲を確定し、単語の途中にある `#` をコメントと区別する。
+_BASH_QUOTED_SPAN = r"""(?:\\.|'[^']*'|"(?:\\.|[^"\\])*")"""
+_BASH_BACKTICKS = r"`(?:\\.|[^`\\])*`"
+_BASH_PAREN_PART = rf"""(?:{_BASH_QUOTED_SPAN}|{_BASH_BACKTICKS}|[^()'"`\\])"""
+_BASH_SUBSTITUTION = rf"(?:\$\((?:{_BASH_PAREN_PART}|\({_BASH_PAREN_PART}*\))*\)|{_BASH_BACKTICKS})"
+_BASH_PIPELINE_PART = re.compile(
+    r"[<>]&|&>|[<>]|(?P<operator>\|\||\|&?|&&|[;&\n]|#[^\n]*(?:\n|$))"
+    rf"""|(?:{_BASH_SUBSTITUTION}|{_BASH_QUOTED_SPAN}|[^ \t\r\n|&;<>'"`\\])+""",
+    re.DOTALL,
+)
+_BASH_SUBSTITUTION_OR_QUOTE = re.compile(
+    rf"(?P<substitution>{_BASH_SUBSTITUTION})|{_BASH_QUOTED_SPAN}",
+    re.DOTALL,
+)
+
+_GREP_SHORT_VALUE_OPTIONS: dict[str, frozenset[str]] = {
+    "grep": frozenset("efmABCdD"),
+    "rg": frozenset("efmABCtTgjMErd"),
+}
+_GREP_LIMIT_OPTIONS = frozenset({"-c", "-l", "--count", "--files-with-matches"})
 
 ESCALATION_REF = "参照: .claude/rules/escalation-strategy.md"
 
@@ -191,64 +214,130 @@ def check_grep(tool_input: dict, _settings: dict) -> str:
     )
 
 
-def _bash_replacement(command: str) -> tuple[str, str, list[str]]:
-    """command の先頭トークンを解析し、(検出されたコマンド, 推奨ツール, トークン列) を返す。
+def _detect_bash_command(tokens: list[str]) -> tuple[str, int]:
+    """先頭のラッパーを除き、検出したコマンド名とトークン位置を返す。"""
+    for index, token in enumerate(tokens):
+        base = os.path.basename(token)
+        if base not in BASH_WRAPPER_PREFIXES:
+            return (base, index) if base in BASH_REPLACEMENTS else ("", 0)
+    return "", 0
 
-    `sudo cat foo` や `sudo nice cat foo` のような連続ラッパーは
-    BASH_WRAPPER_PREFIXES に含まれる限り何段でも剥がして次のトークンを評価する。
 
-    トークン列も返すのは、呼び出し側（`check_bash`）が検出後のコマンドに付随する
-    フラグ（例: `rg --files` の `--files`）を追加で調べる際に、再度 `shlex.split`
-    し直さずに済ませるため。
-    """
+def _split_stage_words(stage: str) -> list[str]:
+    # shlex はコマンド置換を解釈しないため、置換式全体を引用して渡す。
+    stage = _BASH_SUBSTITUTION_OR_QUOTE.sub(
+        lambda match: shlex.quote(match[0]) if match["substitution"] else match[0], stage
+    )
+    lexer = shlex.shlex(stage, posix=True, punctuation_chars="<>")
+    lexer.commenters = ""
+    lexer.whitespace_split = True
+    return list(lexer)
+
+
+def _split_first_pipeline(command: str) -> list[list[str]]:
+    stages: list[list[str]] = []
+    start = 0
+    for match in _BASH_PIPELINE_PART.finditer(command):
+        operator = match["operator"]
+        if operator is None:
+            continue
+        stage = _split_stage_words(command[start : match.start()])
+        start = match.end()
+        if not stage and (operator == "\n" or operator.startswith("#")):
+            continue
+        stages.append(stage)
+        if operator not in {"|", "|&"}:
+            return stages
+    stage = _split_stage_words(command[start:])
+    if stage:
+        stages.append(stage)
+    return stages
+
+
+def _before_option_terminator(arguments: list[str]) -> list[str]:
+    return arguments[: arguments.index("--")] if "--" in arguments else arguments
+
+
+def _has_output_limiter(stages: list[list[str]]) -> bool:
+    for stage in stages:
+        if not stage:
+            continue
+        command = os.path.basename(stage[0])
+        if command == "head" or (command == "wc" and "-l" in _before_option_terminator(stage[1:])):
+            return True
+    return False
+
+
+def _search_options(command: str, arguments: list[str]) -> set[str]:
+    options: set[str] = set()
+    tokens = iter(arguments)
+    value_options = _GREP_SHORT_VALUE_OPTIONS[command]
+    for token in tokens:
+        if token == "--":
+            break
+        if token.startswith("--"):
+            options.add(token)
+            continue
+        if not token.startswith("-"):
+            continue
+        cluster = token[1:]
+        for index, option in enumerate(cluster, start=1):
+            if option not in value_options:
+                options.add(f"-{option}")
+                continue
+            if index == len(cluster):
+                next(tokens, None)
+            break
+    return options
+
+
+def _search_kind_and_limit(command: str, arguments: list[str]) -> tuple[str, bool]:
+    if command == "find":
+        return command, "-maxdepth" in arguments
+    options = _search_options(command, arguments)
+    if command == "rg" and "--files" in options:
+        return "rg-files", False
+    return command, bool(options & _GREP_LIMIT_OPTIONS)
+
+
+def _bash_notice(command: str) -> tuple[str, str]:
     if not command:
-        return "", "", []
+        return "", ""
     try:
-        tokens = shlex.split(command, comments=False, posix=True)
+        stages = _split_first_pipeline(command)
     except ValueError:
-        return "", "", []
-
-    idx = 0
-    while idx < len(tokens) and os.path.basename(tokens[idx]) in BASH_WRAPPER_PREFIXES:
-        idx += 1
-    if idx >= len(tokens):
-        return "", "", tokens
-
-    base = os.path.basename(tokens[idx])
-    if base in BASH_REPLACEMENTS:
-        return base, BASH_REPLACEMENTS[base], tokens
-    return "", "", tokens
-
-
-def check_bash(tool_input: dict, _settings: dict) -> str:
-    """Bash 呼び出しを検査し、専用ツール推奨メッセージを返す。"""
-    command = tool_input.get("command", "")
-    used, replacement, tokens = _bash_replacement(command)
+        return "", ""
+    used, command_index = _detect_bash_command(stages[0] if stages else [])
     if not used:
-        return ""
+        return "", ""
 
-    used_safe = _sanitize_for_message(used, max_len=40)
-    if used == "rg" and "--files" in tokens:
-        # `rg --files` はファイル列挙モードであり、検索向けの `-c`/`-l` 案内は
-        # `path` を検索パターンとして扱わせてしまい誤動作を招くため、専用の
-        # ファイル列挙向け案内に差し替える（BASH_SEARCH_ADVICE["rg"] は使わない）。
-        advice = _RG_FILES_MODE_ADVICE
-    else:
-        advice = BASH_SEARCH_ADVICE.get(used)
+    kind = used
+    advice = BASH_SEARCH_ADVICE.get(used)
     if advice is None:
-        advice = f"代わりに {replacement} を使うと出力サイズを制御できます。"
-    return (
+        advice = f"代わりに {BASH_REPLACEMENTS[used]} を使うと出力サイズを制御できます。"
+    else:
+        arguments = stages[0][command_index + 1 :]
+        kind, is_limited = _search_kind_and_limit(used, arguments)
+        if is_limited or _has_output_limiter(stages[1:]):
+            return "", ""
+        if kind == "rg-files":
+            advice = _RG_FILES_MODE_ADVICE
+    used_safe = _sanitize_for_message(used, max_len=40)
+    return kind, (
         f"[Context Optimization] Bash で `{used_safe}` を使用しようとしています。\n"
         f"  → {advice}\n"
         f"  → {ESCALATION_REF}"
     )
 
 
-CHECKERS = {
-    "Read": check_read,
-    "Grep": check_grep,
-    "Bash": check_bash,
-}
+def check_bash(tool_input: dict, _settings: dict) -> str:
+    """Bash 呼び出しを検査し、専用ツール推奨メッセージを返す。"""
+    return _bash_notice(tool_input.get("command", ""))[1]
+
+
+def _claim_notice(payload: dict, project_dir: str, kind: str) -> bool:
+    context = f"agent:{payload['agent_id']}" if is_subagent_context(payload) else "main"
+    return claim_session_marker(payload, project_dir, "context-optimization", f"{context}\0{kind}")
 
 
 def main() -> None:
@@ -279,14 +368,19 @@ def main() -> None:
             sys.exit(0)
 
         tool_name = data.get("tool_name", "")
-        checker = CHECKERS.get(tool_name)
-        if checker is None:
+        tool_input = data.get("tool_input", {}) or {}
+        kind = ""
+        if tool_name == "Read":
+            kind = "read"
+            message = check_read(tool_input, settings)
+        elif tool_name == "Grep":
+            message = check_grep(tool_input, settings)
+        elif tool_name == "Bash":
+            kind, message = _bash_notice(tool_input.get("command", ""))
+        else:
             sys.exit(0)
 
-        tool_input = data.get("tool_input", {}) or {}
-        message = checker(tool_input, settings)
-
-        if not message:
+        if not message or (kind and not _claim_notice(data, project_dir, kind)):
             sys.exit(0)
 
         output = {

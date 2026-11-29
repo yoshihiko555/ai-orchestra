@@ -223,7 +223,7 @@ Taskfile からも実行できる: `task agency:fetch`（clone を最新にす�
 
 | 種別   | 名前                            | 説明                                                                     |
 | ------ | ------------------------------- | ------------------------------------------------------------------------ |
-| hook   | `check-context-optimization.py` | PreToolUse(Read/Grep/Bash): 大きすぎる読み込みや `cat` 利用を抑制        |
+| hook   | `check-context-optimization.py` | PreToolUse(Read/Grep/Bash): 大きすぎる読み込みや `cat` 利用を抑制（絞り込み済みの検索には出さず、Read と Bash の注意は同じ文脈で種類ごとに 1 回） |
 | hook   | `post-implementation-review.py` | PostToolUse(Edit/Write): 一定量の変更後にレビューを提案                  |
 | hook   | `post-test-analysis.py`         | PostToolUse(Bash): テスト実行後に結果を分析し `quality_gate` を記録      |
 | hook   | `lint-on-save.py`               | PostToolUse(Edit/Write): ファイル種別ごとの自動 lint / format 実行       |

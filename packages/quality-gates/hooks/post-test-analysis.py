@@ -47,12 +47,6 @@ from event_logger import (  # noqa: E402
     resolve_project_root_from_hook_data,
 )
 from failure_detector import analyze  # noqa: E402
-from hook_common import (  # noqa: E402
-    DEFAULT_CODEX_FLAGS,
-    DEFAULT_CODEX_MODEL,
-    DEFAULT_CODEX_SANDBOX_ANALYSIS,
-    load_package_config,
-)
 from log_common import find_project_root  # noqa: E402
 from quality_gate_config import (  # noqa: E402
     DEFAULT_TEST_GATE_STATE,
@@ -240,19 +234,6 @@ def emit_quality_gate_event(
     return blocking
 
 
-def _build_codex_command(data: dict) -> str:
-    """cli-tools.yaml から Codex コマンド文字列を構築する。"""
-    raw_project_dir = data.get("cwd", "") or os.environ.get("CLAUDE_PROJECT_DIR", "")
-    project_dir = find_project_root(raw_project_dir) if raw_project_dir else find_project_root()
-    config = load_package_config("agent-routing", "cli-tools.yaml", project_dir)
-    codex = config.get("codex", {})
-    model = codex.get("model", DEFAULT_CODEX_MODEL)
-    sandbox = codex.get("sandbox", {}).get("analysis", DEFAULT_CODEX_SANDBOX_ANALYSIS)
-    flags = codex.get("flags", DEFAULT_CODEX_FLAGS)
-    flags_part = f"{flags} " if flags else ""
-    return f'`codex exec --model {model} --sandbox {sandbox} {flags_part}"..." < /dev/null 2>/dev/null`'
-
-
 def main():
     try:
         data = json.load(sys.stdin)
@@ -344,7 +325,6 @@ def main():
 
         # EV-22: additionalContext に埋め込む前に秘匿情報をマスクする。
         failure_summary = mask_secrets(extract_failure_summary(output))
-        codex_cmd = _build_codex_command(data)
 
         output_data = {
             "hookSpecificOutput": {
@@ -352,7 +332,10 @@ def main():
                 "additionalContext": (
                     "[Codex Debug Suggestion] Test failure detected:\n"
                     f"```\n{failure_summary}\n```\n\n"
-                    f"Consider Codex for root cause analysis:\n{codex_cmd}"
+                    "Consider Codex for root cause analysis. Do not run codex from the main session. "
+                    "Hand it to a subagent:\n"
+                    'Agent(subagent_type="general-purpose", prompt="Consult Codex on the root cause of '
+                    'this test failure: {failing test and error summary}")'
                 ),
             }
         }

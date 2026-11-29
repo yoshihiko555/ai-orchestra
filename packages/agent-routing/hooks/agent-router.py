@@ -18,7 +18,6 @@ from route_config import (
     RESEARCHER_FALLBACK_TRIGGERS,
     _project_dir_from_data,
     _routing_request_clauses,
-    build_cli_suggestion,
     configured_agent_tool,
     detect_agent,
     emit_route_audit_event,
@@ -57,9 +56,6 @@ def _suggestion_messages(agent: str, trigger: str, config: dict) -> list[str]:
     tool = get_agent_tool(agent, config)
     configured_tool = configured_agent_tool(agent, config)
     messages = legacy_routing_notes(agent, configured_tool, config)
-    cli_msg = build_cli_suggestion(tool, agent, trigger, config)
-    if cli_msg:
-        messages.append(cli_msg)
     messages.append(
         f"[Agent Routing] '{trigger}' → `{agent}` (tool: {tool}):\n"
         f'Task(subagent_type="{agent}", prompt="...")'

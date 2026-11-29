@@ -654,28 +654,6 @@ def test_main_normalizes_subdirectory_before_disabled_config_lookup(
     assert not state_file.exists()
 
 
-def test_build_codex_command_normalizes_subdirectory_before_config_lookup(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
-    """Codex 提案用 cli-tools.yaml も project root から読み込む。"""
-    repo_root = tmp_path / "repo"
-    (repo_root / ".claude").mkdir(parents=True)
-    subdirectory = repo_root / "packages" / "sub"
-    subdirectory.mkdir(parents=True)
-    config_calls = []
-
-    def _load_config(package_name: str, filename: str, project_dir: str) -> dict:
-        config_calls.append((package_name, filename, project_dir))
-        return {"codex": {"model": "gpt-test", "sandbox": {"analysis": "read-only"}}}
-
-    monkeypatch.setattr(post_test_analysis, "load_package_config", _load_config)
-
-    command = post_test_analysis._build_codex_command({"cwd": str(subdirectory)})
-
-    assert config_calls == [("agent-routing", "cli-tools.yaml", str(repo_root))]
-    assert "--model gpt-test" in command
-
-
 def test_main_masks_secrets_in_debug_suggestion(
     monkeypatch: pytest.MonkeyPatch, tmp_path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -686,11 +664,6 @@ def test_main_masks_secrets_in_debug_suggestion(
         lambda _project_dir: {
             "features": {"quality_gate": {"enabled": True, "block_on_failed_test": False}}
         },
-    )
-    monkeypatch.setattr(
-        post_test_analysis,
-        "load_package_config",
-        lambda *_args: {"codex": {"model": "gpt-test", "sandbox": {"analysis": "read-only"}}},
     )
     secret_line = "FAILED test_example.py::test_case api_key=sk-1234567890abcdefghijklmno"
     _make_stdin(
@@ -709,7 +682,15 @@ def test_main_masks_secrets_in_debug_suggestion(
     output = json.loads(capsys.readouterr().out)
     context = output["hookSpecificOutput"]["additionalContext"]
     assert "sk-1234567890abcdefghijklmno" not in context
-    assert "[REDACTED]" in context
+    assert context.startswith("[Codex Debug Suggestion] Test failure detected:\n```\n")
+    assert "[REDACTED]\n```\n\n" in context
+    assert context.splitlines()[-1] == (
+        'Agent(subagent_type="general-purpose", prompt="Consult Codex on the root cause of '
+        'this test failure: {failing test and error summary}")'
+    )
+    assert "codex exec" not in context
+    assert "--sandbox" not in context
+    assert "< /dev/null" not in context
 
 
 # ---------------------------------------------------------------------------

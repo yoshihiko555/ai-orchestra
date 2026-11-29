@@ -22,9 +22,6 @@ if _orchestra_dir:
         sys.path.insert(0, _core_hooks)
 
 from hook_common import (  # noqa: E402
-    DEFAULT_CODEX_FLAGS,
-    DEFAULT_CODEX_MODEL,
-    DEFAULT_CODEX_SANDBOX_ANALYSIS,
     has_project_config,
     is_cli_enabled,
     load_package_config,
@@ -193,16 +190,6 @@ def _read_previous_source(target: Path, project_root: str) -> str | None:
         return None
 
 
-def _build_codex_command(config: dict) -> str:
-    """config から Codex コマンド文字列を構築する。"""
-    codex = config.get("codex", {})
-    model = codex.get("model", DEFAULT_CODEX_MODEL)
-    sandbox = codex.get("sandbox", {}).get("analysis", DEFAULT_CODEX_SANDBOX_ANALYSIS)
-    flags = codex.get("flags", DEFAULT_CODEX_FLAGS)
-    flags_part = f"{flags} " if flags else ""
-    return f"`codex exec --model {model} --sandbox {sandbox} {flags_part}'...' < /dev/null 2>/dev/null`"
-
-
 def main():
     try:
         data = json.load(sys.stdin)
@@ -259,15 +246,16 @@ def main():
         )
 
         if should_suggest and claim_suggestion(data, project_root, "codex-write", str(target)):
-            codex_cmd = _build_codex_command(config)
             output = {
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
                     "additionalContext": (
                         f"[Codex Suggestion] {reason}. "
                         "任意の助言です。明示 routing・スキルの委譲指定を優先し、"
-                        "相談済み・適用外なら追加相談せず続行できます。相談が有用な場合のみ:\n"
-                        f"{codex_cmd}"
+                        "相談済み・適用外なら追加相談せず続行できます。相談が有用な場合のみ、"
+                        "メインから codex を直接呼ばず、サブエージェントに渡してください:\n"
+                        'Agent(subagent_type="general-purpose", prompt="Codex に相談してください: '
+                        '{対象ファイル} の設計・契約の変更（{変更の要点}）の妥当性とリスク")'
                     ),
                 }
             }

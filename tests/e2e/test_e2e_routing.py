@@ -54,11 +54,15 @@ class TestAgentRouting:
         assert "Agent Routing" in output or "researcher" in output
 
     def test_tool_codex_routing(self, e2e_project: Path) -> None:
-        """#65: tool: codex のエージェント — Codex CLI 使用提案"""
+        """#65: tool: codex のエージェントをサブエージェントとして提案する。"""
         _setup_with_routing(e2e_project)
         run_orchex("install", "codex-suggestions", project=e2e_project)
-        output = _run_router("Codexでデバッグして", e2e_project)
-        assert "Agent Routing" in output or "debugger" in output or "codex" in output.lower()
+        output = _run_router("Pythonでバックエンド実装して", e2e_project)
+        context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+        assert "[Agent Routing] 'Python' → `backend-python-dev` (tool: codex):" in context
+        assert 'Task(subagent_type="backend-python-dev", prompt="...")' in context
+        assert "[Codex CLI]" not in context
+        assert "codex exec" not in context
 
     def test_tool_claude_direct_routing(self, e2e_project: Path) -> None:
         """#66: tool: claude-direct のエージェント（architect）は外部 CLI 実行コマンドを提案しない"""
@@ -67,13 +71,13 @@ class TestAgentRouting:
         assert "codex exec" not in output
 
     def test_codex_disabled_suppresses_codex(self, e2e_project: Path) -> None:
-        """#67: codex.enabled: false 時に Codex 提案が抑制"""
+        """#67: codex.enabled: false の場合は claude-direct にフォールバックする。"""
         _setup_with_routing(e2e_project)
         config_dir = e2e_project / ".claude" / "config" / "agent-routing"
         config_dir.mkdir(parents=True, exist_ok=True)
         (config_dir / "cli-tools.local.yaml").write_text(
             "codex:\n  enabled: false\n", encoding="utf-8"
         )
-        output = _run_router("Codexに相談して", e2e_project)
-        # codex disabled なので codex exec は提案されない
+        output = _run_router("Pythonでバックエンド実装して", e2e_project)
+        assert "`backend-python-dev` (tool: claude-direct)" in output
         assert "codex exec" not in output

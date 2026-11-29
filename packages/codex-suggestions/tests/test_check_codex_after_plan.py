@@ -81,6 +81,13 @@ def test_main_outputs_suggestion_for_plan_task(monkeypatch) -> None:
     context = output["hookSpecificOutput"]["additionalContext"]
     assert "[Codex Review Suggestion]" in context
     assert "Architecture alignment" in context
+    assert context.splitlines()[-1] == (
+        'Agent(subagent_type="general-purpose", prompt="Consult Codex to review this plan for '
+        'architecture alignment, risks, missing considerations and task granularity: {plan file or summary}")'
+    )
+    assert "codex exec" not in context
+    assert "--sandbox" not in context
+    assert "< /dev/null" not in context
 
 
 def test_main_skips_async_launch_response(monkeypatch) -> None:

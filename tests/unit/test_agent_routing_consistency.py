@@ -334,27 +334,6 @@ class TestGetAgentToolFallback:
         assert route_config.get_agent_tool("ai-architect", config) == "auto"
 
 
-class TestBuildCliSuggestionDisabled:
-    """CLI 無効時に build_cli_suggestion が None を返すか。"""
-
-    def test_codex_disabled_returns_none(self) -> None:
-        config = _make_config(codex={"enabled": False})
-        result = route_config.build_cli_suggestion("codex", "debugger", "debug", config)
-        assert result is None
-
-    def test_codex_enabled_returns_string(self) -> None:
-        config = _make_config(codex={"enabled": True})
-        result = route_config.build_cli_suggestion("codex", "debugger", "debug", config)
-        assert result is not None
-        assert "Codex" in result
-        assert "< /dev/null" in result
-
-    def test_claude_direct_always_none(self) -> None:
-        config = _make_config()
-        result = route_config.build_cli_suggestion("claude-direct", "planner", "plan", config)
-        assert result is None
-
-
 class TestBuildAliasesDisabled:
     """CLI 無効時のエイリアス構築確認。"""
 

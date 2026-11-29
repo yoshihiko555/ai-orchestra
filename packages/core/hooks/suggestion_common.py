@@ -16,6 +16,14 @@ def claim_suggestion(payload: dict, project_dir: str, namespace: str, target: st
     """同一セッション・対象の通知権を一度だけ取得する。相談成功は記録しない。"""
     if is_subagent_context(payload):
         return False
+    return claim_session_marker(payload, project_dir, namespace, target)
+
+
+def claim_session_marker(payload: dict, project_dir: str, namespace: str, target: str) -> bool:
+    """空のマーカーを排他的に作成し、セッションと対象ごとの通知権を取得する。
+
+    サブエージェント文脈は判定しない。文脈ごとに分ける場合は namespace/target に文脈を含め、サブエージェントを除外する場合は claim_suggestion を使う。
+    """
     session_id = payload.get("session_id")
     if not isinstance(session_id, str) or not session_id.strip():
         return True
