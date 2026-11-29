@@ -41,10 +41,11 @@
 - 5 節には `cc:` マーカーを書かない。タスクは Tasks にだけ書く
 - タスクの担当は、対象ファイルを次の CLI に渡して決める。CLI は編集の直前の判定と同じ関数で、base と
   `.local.yaml` をマージした `implementation_routing` から担当を解く。担当を自分で対応表から読み解いて書かない
-  （ADR-20261129-072）
+  （ADR-20261129-072）。hook と同じ Python（`AI_ORCHESTRA_PYTHON`）で実行する（PATH の `python3` に PyYAML が
+  無いと設定を読めず、既定の担当が出るため）
 
   ```bash
-  python3 "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" <対象ファイル>...
+  "${AI_ORCHESTRA_PYTHON:-python3}" "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" <対象ファイル>...
   ```
 
   - 出力は対象ごとに `path<TAB>agent<TAB>source` の 1 行。`source` が `test_patterns` の行はテストのファイル、

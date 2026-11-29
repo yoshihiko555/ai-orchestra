@@ -151,31 +151,59 @@ def _count_edit_lines(
     return lines
 
 
-@contextmanager
-def _lock_session(directory_fd: int, state_name: str) -> Iterator[None]:
-    # 状態ファイルは置換で inode が変わるため、同じセッションの操作は別のファイルで直列化する。
-    name = state_name + STATE_LOCK_SUFFIX
+def _open_session_lock(directory_fd: int, name: str, *, create: bool) -> int | None:
     flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+    if not create:
+        return os.open(name, flags, dir_fd=directory_fd)
     # macOS では O_CREAT だけだと同時に初めて開く一方が ENOENT になることがある。
     try:
-        lock_fd = os.open(name, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory_fd)
+        return os.open(name, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory_fd)
     except FileExistsError:
-        lock_fd = os.open(name, flags, dir_fd=directory_fd)
-    try:
-        if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
-            raise ValueError("invalid lock file type")
-        deadline = time.monotonic() + LOCK_TIMEOUT_SEC
-        while True:
+        with suppress(FileNotFoundError):
+            return os.open(name, flags, dir_fd=directory_fd)
+    return None
+
+
+def _flock_until(lock_fd: int, deadline: float) -> None:
+    while True:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("lock timeout") from None
+            time.sleep(min(LOCK_RETRY_INTERVAL_SEC, remaining))
+
+
+def _is_named_session_lock(directory_fd: int, name: str, lock_fd: int) -> bool:
+    with suppress(FileNotFoundError):
+        entry = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        return stat.S_ISREG(entry.st_mode) and os.path.samestat(entry, os.fstat(lock_fd))
+    return False
+
+
+@contextmanager
+def _lock_session(
+    directory_fd: int, state_name: str, *, timeout: float | None = None, create: bool = True
+) -> Iterator[int]:
+    # 状態ファイルは置換で inode が変わるため、同じセッションの操作は別のファイルで直列化する。
+    name = state_name + STATE_LOCK_SUFFIX
+    deadline = time.monotonic() + (LOCK_TIMEOUT_SEC if timeout is None else timeout)
+    while True:
+        lock_fd = _open_session_lock(directory_fd, name, create=create)
+        if lock_fd is not None:
             try:
-                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("lock timeout") from None
-                time.sleep(LOCK_RETRY_INTERVAL_SEC)
-        yield
-    finally:
-        os.close(lock_fd)
+                if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
+                    raise ValueError("invalid lock file type")
+                _flock_until(lock_fd, deadline)
+                if _is_named_session_lock(directory_fd, name, lock_fd):
+                    yield lock_fd
+                    return
+            finally:
+                os.close(lock_fd)
+        if time.monotonic() >= deadline:
+            raise TimeoutError("lock timeout")
 
 
 def _read_cumulative(directory_fd: int, state_name: str) -> int:
@@ -216,12 +244,18 @@ def _reset_cumulative(project_dir: Path, state_name: str) -> None:
         _write_cumulative(directory_fd, state_name, 0)
 
 
-def _is_regular_state_entry(
-    directory_fd: int, name: str, *, older_than: float | None = None
-) -> bool:
-    with suppress(OSError):
-        info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
-        return stat.S_ISREG(info.st_mode) and (older_than is None or info.st_mtime < older_than)
+def _stale_state_entry(directory_fd: int, name: str, cutoff: float) -> os.stat_result | None:
+    entry = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+    if stat.S_ISREG(entry.st_mode) and entry.st_mtime < cutoff:
+        return entry
+    return None
+
+
+def _state_entry_is_absent(directory_fd: int, name: str) -> bool:
+    try:
+        os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return True
     return False
 
 
@@ -237,25 +271,36 @@ def _remove_stale_state(project_dir: Path, current_state_name: str) -> None:
             if name in (current_state_name, current_lock_name):
                 continue
             state_name = name.removesuffix(STATE_LOCK_SUFFIX)
-            if not STATE_NAME_PATTERN.fullmatch(state_name) or not _is_regular_state_entry(
-                directory_fd, name, older_than=cutoff
-            ):
+            if not STATE_NAME_PATTERN.fullmatch(state_name):
                 continue
-            if name != state_name:
-                with suppress(OSError):
-                    try:
-                        os.stat(state_name, dir_fd=directory_fd, follow_symlinks=False)
-                    except FileNotFoundError:
-                        with suppress(OSError):
+            with suppress(OSError, ValueError):
+                candidate = _stale_state_entry(directory_fd, name, cutoff)
+                if candidate is None:
+                    continue
+                if name == state_name:
+                    lock_name = name + STATE_LOCK_SUFFIX
+                    with _lock_session(directory_fd, state_name, timeout=0) as lock_fd:
+                        if _stale_state_entry(directory_fd, name, cutoff) is None:
+                            continue
+                        os.unlink(name, dir_fd=directory_fd)
+                        # 大文字小文字を区別しないファイルシステムでも名前の完全一致を求める。
+                        if (lock_name in names or lock_name in os.listdir(directory_fd)) and (
+                            _is_named_session_lock(directory_fd, lock_name, lock_fd)
+                        ):
+                            os.unlink(lock_name, dir_fd=directory_fd)
+                elif _state_entry_is_absent(directory_fd, state_name):
+                    with _lock_session(
+                        directory_fd, state_name, timeout=0, create=False
+                    ) as lock_fd:
+                        if not _state_entry_is_absent(directory_fd, state_name):
+                            continue
+                        orphan = _stale_state_entry(directory_fd, name, cutoff)
+                        if (
+                            orphan is not None
+                            and os.path.samestat(candidate, orphan)
+                            and os.path.samestat(orphan, os.fstat(lock_fd))
+                        ):
                             os.unlink(name, dir_fd=directory_fd)
-                continue
-            with suppress(OSError):
-                os.unlink(name, dir_fd=directory_fd)
-                lock_name = name + STATE_LOCK_SUFFIX
-                # 大文字小文字を区別しないファイルシステムでも名前の完全一致を求める。
-                if lock_name in names and _is_regular_state_entry(directory_fd, lock_name):
-                    with suppress(OSError):
-                        os.unlink(lock_name, dir_fd=directory_fd)
 
 
 def _accumulate_if_allowed(project_dir: Path, state_name: str, lines: int, limit: int) -> int:

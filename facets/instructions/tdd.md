@@ -38,7 +38,7 @@ Key agents used in TDD:
 Select the implementation agent (`$IMPL_AGENT`) with the implementation-routing CLI, which resolves the agent with the same functions as the pre-edit guard (`implementation_routing` merged from `cli-tools.yaml` and `.local.yaml`). Pass the implementation (non-test) files of the target; do not pick the agent from `$LANG` yourself:
 
 ```bash
-python3 "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" {implementation files}...
+"${AI_ORCHESTRA_PYTHON:-python3}" "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" {implementation files}...
 ```
 
 - Each output line is `path<TAB>agent<TAB>source`. Use the `agent` of the implementation files as `$IMPL_AGENT`. If they resolve to different agents, run the cycle per agent group

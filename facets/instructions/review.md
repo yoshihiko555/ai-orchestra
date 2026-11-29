@@ -283,7 +283,7 @@ Critical 指摘をサブエージェントで自動修正する。
 **修正エージェントの決め方**:
 
 ```bash
-python3 "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" {file_path}...
+"${AI_ORCHESTRA_PYTHON:-python3}" "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" {file_path}...
 ```
 
 - 出力はファイルごとに `path<TAB>agent<TAB>source` の 1 行。`agent` をそのファイルの修正エージェントにする

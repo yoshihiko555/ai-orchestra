@@ -1049,3 +1049,86 @@ def test_state_cleanup_keeps_old_lock_when_state_is_fresh(tmp_path: Path) -> Non
     assert result.stdout == result.stderr == ""
     assert fresh_state.is_file()
     assert old_lock.is_file()
+
+
+def test_state_cleanup_skips_session_whose_lock_is_held(tmp_path: Path) -> None:
+    import fcntl
+
+    directory = (tmp_path / STATE_FILE).parent
+    directory.mkdir(parents=True)
+    state_file = directory / ("a" * 64 + ".json")
+    lock_file = state_file.with_suffix(".json.lock")
+    state_file.write_text('{"cumulative": 8}', encoding="utf-8")
+    lock_file.touch()
+    _age_state_entry(state_file)
+    _age_state_entry(lock_file)
+
+    with lock_file.open("r+b") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        started = perf_counter()
+        result = _submit_prompt(tmp_path, session_id=SESSION_ID, prompt="続けて")
+        elapsed = perf_counter() - started
+        assert os.path.samestat(lock_file.stat(), os.fstat(lock.fileno()))
+
+    assert elapsed < 1.0
+    assert result.stdout == result.stderr == ""
+    assert json.loads(state_file.read_text(encoding="utf-8")) == {"cumulative": 8}
+
+
+def test_state_cleanup_keeps_state_refreshed_before_unlink(
+    tmp_path: Path, guard: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from collections.abc import Iterator
+    from contextlib import contextmanager
+
+    directory = (tmp_path / STATE_FILE).parent
+    directory.mkdir(parents=True)
+    state_file = directory / ("a" * 64 + ".json")
+    lock_file = state_file.with_suffix(".json.lock")
+    state_file.write_text('{"cumulative": 8}', encoding="utf-8")
+    lock_file.touch()
+    _age_state_entry(state_file)
+    stale_mtime = state_file.stat().st_mtime_ns
+    lock_session = guard._lock_session
+
+    @contextmanager
+    def refresh_state_after_lock(
+        directory_fd: int, state_name: str, *, timeout: float | None = None
+    ) -> Iterator[int]:
+        with lock_session(directory_fd, state_name, timeout=timeout) as lock_fd:
+            _age_state_entry(state_file, days=1)
+            yield lock_fd
+
+    monkeypatch.setattr(guard, "_lock_session", refresh_state_after_lock)
+    guard._remove_stale_state(tmp_path, STATE_FILE.name)
+
+    assert state_file.stat().st_mtime_ns > stale_mtime
+    assert json.loads(state_file.read_text(encoding="utf-8")) == {"cumulative": 8}
+    assert lock_file.is_file()
+
+
+def test_lock_timeout_retries_when_lock_file_is_replaced(
+    tmp_path: Path, guard: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fcntl
+
+    lock_file = tmp_path / f"{STATE_FILE.name}.lock"
+    flock = fcntl.flock
+    acquisitions = 0
+
+    def replace_lock_after_first_acquisition(lock_fd: int, operation: int) -> None:
+        nonlocal acquisitions
+        flock(lock_fd, operation)
+        acquisitions += 1
+        if acquisitions == 1:
+            lock_file.unlink()
+            lock_file.touch()
+
+    monkeypatch.setattr(fcntl, "flock", replace_lock_after_first_acquisition)
+
+    with (
+        guard._open_directory(tmp_path, ()) as directory_fd,
+        guard._lock_session(directory_fd, STATE_FILE.name) as lock_fd,
+    ):
+        assert os.path.samestat(lock_file.stat(), os.fstat(lock_fd))
+        assert acquisitions == 2

@@ -211,13 +211,14 @@ implementation_routing:
 計画やスキルで担当を前もって決めるときは、hook と同じ関数で解く CLI を使う。`/order`・`/review`（自動修正）・`/tdd` はこの CLI で担当を決める。
 
 ```bash
-python3 "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" server/app.ts web/App.tsx README.md
+"${AI_ORCHESTRA_PYTHON:-python3}" "$AI_ORCHESTRA_DIR/packages/agent-routing/scripts/resolve_impl_agent.py" --project "$PWD" server/app.ts web/App.tsx README.md
 # server/app.ts	backend-ts-dev	paths
 # web/App.tsx	frontend-dev	paths
 # README.md	-	not_code
 ```
 
 - 出力はパスごとに `path<TAB>agent<TAB>source` の 1 行。`source` は担当の決まり方（`paths` / `test_patterns` / `extensions` / `default` / `not_installed`）か、対象にならない理由（`not_code` / `claude_dir` / `outside_project`。このとき `agent` は `-`）
+- hook と同じ Python（`AI_ORCHESTRA_PYTHON`）で実行する。PyYAML の無い Python で実行すると設定を読めず、既定の担当が出る
 - `--project` を省くと `CLAUDE_PROJECT_DIR`、それも無ければカレントディレクトリを使う。相対パスはプロジェクトのルートを基準に解く（カレントディレクトリではない）。パスは存在しなくてよい
 - `enabled: false` や `ORCHEX_IMPL_ROUTING=off` でも担当を出す（止まるのは編集の直前の判定だけ）
 
