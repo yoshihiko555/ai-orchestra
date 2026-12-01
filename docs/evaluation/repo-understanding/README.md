@@ -24,6 +24,7 @@ ID は英数字・ハイフン・下線だけとし、出力先のパス要素�
 `--confirm-real-api` はその了承を表す。フラグなしでは実行しない。
 
 - Claude CLI をインストールし、`claude -p` が使えるようにログインする。
+- agy 方式では Antigravity CLI にログインし、Claude Code の sandbox の中で `agy -p` が動くようにする（認証・推論の通信先をネットワークの許可に入れる）。
 - `orchex[llm]` を導入し、対象 provider のキーは `orchex auth set <provider>` で設定する。キーを問題・コマンド引数・報告へ書かない。
 - `.claude/config/agent-routing/cli-tools.local.yaml` に、対象 provider と `tools.repo_read: true` を持つプロファイルを用意する。
   例として既存 research をもとに別名を作る場合は、次のようにする。base/local のマージ規則は設定リファレンスに従う。
@@ -54,6 +55,7 @@ api:
 - **agent**: 同じ問題を `llm agent --profile … --project … --output …` へ渡す。
   スクリプト内では worktree の取り違えを避けるため、この checkout の Python と `scripts/orchestra-manager.py` を使う。
   これは `orchex llm agent` と同じ CLI の入口である。実効プロファイルの許可・deny・上限を変更しない。
+- **agy**: Antigravity CLI（`agy -p`）。評価スクリプトは起動せず、セッションが呼んだ記録を取り込む（下の「agy 方式の手順」）。
 - **採点**: 道具なしの `claude -p` と JSON Schema を使い、問題・正解要点・回答を渡す。
   `correct` と短い `reason` を受け取る。採点失敗と結果欠落は不正答として理由を残す。partial も回答があれば採点する。
 
@@ -63,11 +65,57 @@ OUT=$(mktemp -d "${TMPDIR:-/tmp}/repo-eval.XXXXXX")
 AI_ORCHESTRA_DIR="$PWD" uv run --no-project --python 3.12 --with-editable ".[dev,llm]" python tests/experiments/repo_understanding_eval.py run --profile eval-reader --out "$OUT" --confirm-real-api
 ```
 
-`--project` と `--questions` で対象を明示できる。新規または空の `--out` だけを受け付け、
+`--project` と `--questions` で対象を明示できる。新規・空、または `prompts` が書いた `agy/` だけを含む `--out` を受け付け、
 `agent/<問題ID>/` を問題ごとに作る。使用済みの結果を消さずに拒否する。
 各探索・採点コマンドの時間上限は `--timeout-sec`（既定 1800 秒）。
 実効プロファイルの `max_duration_sec + 2 × timeout_sec` より大きい値を設定する。
 既定値を超える長時間プロファイルでは、この CLI オプションも増やす。
+`--methods`（既定 `baseline,agent`）で流す方式を選ぶ。`--profile` は agent を含むときだけ必須。
+
+## agy 方式の手順
+
+Antigravity CLI（`agy`）は、利用規約（https://antigravity.google/terms §6）でスクリプトやバッチの推論部品にすることが禁じられている。
+そのため評価スクリプトは agy を起動しない。スクリプトは依頼文の書き出しと記録の取り込みだけを行い、Claude Code のセッションが
+1 問ずつ、改変していない `agy -p` をサブエージェントとして呼ぶ。`--dangerously-skip-permissions` は付けず、資格情報は読まない。
+
+正解は、評価資料を消したコピーで隠す。`agy --settings` に `permissions` を渡すと利用者の既存の deny が置き換わる
+（2026-12-01 の実測）ので、評価でも `--settings` は使わない。
+
+1. `prepare --commit <SHA> --out <COPY>`: コミットを `git archive` で新規の空ディレクトリに書き出し、
+   `docs/evaluation/repo-understanding/` を消す。
+2. `prompts --out <OUT>`: 問題ごとに `<OUT>/agy/<問題ID>/prompt.txt` を書く。文面は baseline と同じ探索の依頼に、
+   `antigravity-delegation` rule と同じ「組み込みの道具（grep_search / find_by_name / list_dir / view_file）だけを使い、
+   run_command を使わない」を足したもの。正解要点は含めない。
+3. 同じコピーで baseline を流す: `run --methods baseline --project <COPY> --out <OUT> --confirm-real-api`。
+4. セッションが 1 問ずつ、Claude Code の sandbox の中で次を実行する。並列にしない。`<antigravity.model>` は実効の設定値。
+
+```bash
+# 1 問につき 1 回の Bash 呼び出し（timeout 600000）。ID と各パスは表示された値を文字列で書く。
+(cd '<COPY>' || exit 1; START=$(date +%s); agy -p "$(cat '<OUT>/agy/<ID>/prompt.txt')" --model <antigravity.model> \
+  --output-format stream-json --print-timeout 540s < /dev/null > '<OUT>/agy/<ID>/out.jsonl' 2> '<OUT>/agy/<ID>/err.log'; \
+  echo $? > '<OUT>/agy/<ID>/exit'; echo $(( $(date +%s) - START )) > '<OUT>/agy/<ID>/elapsed_sec')
+```
+
+5. `ingest-agy --run <OUT> --project <COPY> --agy-model <モデル> --agy-version <版> --confirm-real-api`: 記録を取り込んで `claude -p` で採点し、
+   `results.json` に加えて `report-draft.md` と `spot-check.md` を作り直す。agy の記録がすでにあれば拒否する。
+6. `report` で報告書の下書きを作る。評価中は `agy update` しない。報告書に agy のバージョンとモデルを書く。
+
+取り込みの規則:
+
+- 回答は stream-json の `result` イベントの `response`。`parse_final_answer` で根拠を取り出す。
+- 読取記録は `read_file` の完了イベント（`state: DONE`）から作る。Path をコピーからの相対パスにし、StartLine / EndLine があれば
+  その範囲、無ければ先頭から 1 回の表示の上限（実測値。スクリプトの定数）までを、ファイルの総行数で切って `ReadLedger` に記録する。
+- コピーの外のパス、`docs/evaluation/repo-understanding/` を含むパス、サブエージェントの起動（中の読み取りが記録に出ないおそれがある）は、
+  問題ごとに要確認とし、理由を `results.json` と `spot-check.md` に出す。集計からは除かず、人が抜き取りで判断する。
+- トークンは完了したステップ（`state: DONE`）の usage の合計。入力は input + cache_read（cache_creation があれば加える）、出力は output + thinking とする。
+- 時間は `elapsed_sec`（agy の起動から終了までの壁時計）。採点の時間・トークンは含めない。
+- `exit` が 0 で回答が空でなければ complete、3（`--print-timeout` 切れ）は partial、それ以外の終了コードと空の回答は失敗とする。
+
+agy 方式の比較の限界:
+
+- agy は範囲を指定せずにファイルを読むことが多く、読取記録はファイルの大部分を覆う。照合は `llm agent` より緩い。
+- 検索・一覧の道具の結果は記録しない（baseline の Grep / Glob と同じ）。
+- 端末コマンドは、依頼文で禁じ、Claude Code の sandbox が PTY を作らせないので実行されない。
 
 ## 集計と根拠の扱い
 
@@ -81,10 +129,11 @@ AI_ORCHESTRA_DIR="$PWD" uv run --no-project --python 3.12 --with-editable ".[dev
 - 時間は探索開始から結果の読込み・根拠確認までの壁時計。採点時間・採点トークンを含めない。全体と種類別の数字を出す。
 - 採用は「対象の正答率 ≥ 基準の正答率 × 0.9」かつ「対象の未確認割合 ≤ 0.1」。境界は整数比で比較する。
   対象の根拠がゼロなら採用しない。verified は主張の意味的な正しさを保証しない。
+- 採用は対象の方式（agent・agy）ごとに基準と比べて判定する。記録が 1 件も無い方式は集計・判定に出さない。
 
 ## 出力と人による確認
 
-`results.json` に問題・正解・両方式の回答・採点・status・stop_reason・終了コード・集計を保存する。
+`results.json` に問題・正解・各方式の回答・採点・status・stop_reason・終了コード・集計を保存する。
 `spot-check.md` は抜き取り確認の一覧、`report-draft.md` は `report-template.md` から作る報告書の下書き。
 モデル・プロファイル・ソースのコミット・実行条件を記入し、各種類と partial / 失敗を含めて抜き取り、採点との一致を確認する。
 

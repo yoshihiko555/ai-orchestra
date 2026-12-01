@@ -8,6 +8,7 @@
 - エージェント .md のフォールバックデフォルトが cli-tools.yaml と矛盾しない
 - manifest.json の agents 配列と docs/reference/packages.md のエージェント一覧表が一致する（EV-26）
 - CLI にルーティングするエージェントの定義が Bash ツールを持つ（EV-33）
+- エージェント定義の agy 手順と、配布元の sandbox 設定が仕様に沿う（EV-67・EV-68）
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -31,6 +33,7 @@ os.environ["AI_ORCHESTRA_DIR"] = str(REPO_ROOT)
 _REAL_CONFIG = hook_common.load_package_config("agent-routing", "cli-tools.yaml", str(REPO_ROOT))
 _AGENTS_IN_CONFIG = set(_REAL_CONFIG.get("agents", {}).keys())
 _AGENTS_DIR = REPO_ROOT / "packages" / "agent-routing" / "agents"
+_SHIPPED_CONFIG_PATH = REPO_ROOT / "packages/agent-routing/config/cli-tools.yaml"
 # agency-agents（upstream から取り込んだエージェント）も cli-tools.yaml でルーティングする。
 # ルーティング設定の無い取り込みエージェントは vendor スクリプトが警告するだけなので、
 # 孤立 .md の検査（TestNoOrphanAgentMd）は agent-routing だけを対象にする
@@ -220,6 +223,73 @@ class TestResolvedRoutingFollowsHookInjection:
         assert "only the last one is authoritative" not in content
 
 
+_CODE_FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
+
+
+def _read_agent_body(path: Path) -> str:
+    content = path.read_text(encoding="utf-8")
+    if content.startswith("---\n"):
+        _, delimiter, body = content.partition("\n---\n")
+        if delimiter:
+            return body
+    return content
+
+
+def _fenced_code_lines(body: str) -> Iterator[str]:
+    open_fence = ""
+    for line in body.splitlines():
+        marker = _CODE_FENCE_RE.match(line)
+        if not open_fence:
+            if marker:
+                open_fence = marker[1]
+        elif marker and marker[1].startswith(open_fence) and not marker[2].strip():
+            open_fence = ""
+        else:
+            yield line
+
+
+class TestAgentAgyProcedures:
+    """EV-67: 配布される agy 手順に必要な記述がそろっている。"""
+
+    _AGY_AGENT_FILES = sorted(
+        path.name for path in _AGENTS_DIR.glob("*.md") if "agy -p" in _read_agent_body(path)
+    )
+
+    def test_agy_agent_files_are_found(self) -> None:
+        assert self._AGY_AGENT_FILES
+        assert {"researcher.md", "general-purpose.md"} <= set(self._AGY_AGENT_FILES)
+
+    @pytest.mark.parametrize("agent_file", _AGY_AGENT_FILES)
+    def test_agy_procedure_includes_required_details(self, agent_file: str) -> None:
+        body = _read_agent_body(_AGENTS_DIR / agent_file)
+        for required in (
+            "< /dev/null",
+            "agy.XXXXXX",
+            "prompt.txt",
+            "--print-timeout",
+            "antigravity-delegation",
+        ):
+            assert required in body, f"{agent_file} の agy 手順に {required} がありません"
+
+    @pytest.mark.parametrize("agent_file", _AGY_AGENT_FILES)
+    def test_code_examples_never_skip_permissions(self, agent_file: str) -> None:
+        body = _read_agent_body(_AGENTS_DIR / agent_file)
+        for line in _fenced_code_lines(body):
+            assert "--dangerously-skip-permissions" not in line, (
+                f"{agent_file} のコード例で --dangerously-skip-permissions が使われています"
+            )
+
+
+class TestShippedCliSandboxConfig:
+    """EV-68: 配布元では Codex だけが sandbox 無効化の設定キーを持つ。"""
+
+    def test_requires_sandbox_disable_is_only_in_codex_section(self) -> None:
+        config = yaml.safe_load(_SHIPPED_CONFIG_PATH.read_text(encoding="utf-8"))
+
+        assert "requires_sandbox_disable" not in config["antigravity"]
+        assert "requires_sandbox_disable" in config["codex"]
+
+
 class TestAgentMdFallbackConsistency:
     """エージェント .md のフォールバックデフォルト Tool が cli-tools.yaml と矛盾しないか。"""
 
@@ -251,9 +321,7 @@ class TestResearcherInstructionContract:
     """researcher に配布される実行先と利用可能な道具を検証する。"""
 
     def test_shipped_researcher_defaults_to_antigravity_without_api_key(self) -> None:
-        config = yaml.safe_load(
-            (REPO_ROOT / "packages/agent-routing/config/cli-tools.yaml").read_text(encoding="utf-8")
-        )
+        config = yaml.safe_load(_SHIPPED_CONFIG_PATH.read_text(encoding="utf-8"))
 
         routing = hook_common.resolve_agent_routing("researcher", config)
         assert config["agents"]["researcher"]["tool"] == "antigravity"

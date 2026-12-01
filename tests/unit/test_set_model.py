@@ -150,22 +150,43 @@ def test_antigravity_preserves_allowlist_and_updates_docs(model_tree: Path) -> N
     assert "--model gemini-4-pro" in hooks
 
 
-def test_antigravity_does_not_duplicate_existing_allowlist_item(model_tree: Path) -> None:
-    """新モデルが allowlist にあれば重複追加しない。"""
+@pytest.mark.parametrize("item", ["gemini-4-pro", '"gemini-4-pro"', "'gemini-4-pro'"])
+@pytest.mark.parametrize("options", [(), ("--add-to-allowlist",)])
+def test_antigravity_does_not_duplicate_commented_allowlist_item(
+    model_tree: Path, item: str, options: tuple[str, ...]
+) -> None:
+    """行末コメントがある既存項目は明示的な追加指定でも重複しない。"""
+    item_line = f"    - {item}  # 確認済み\n"
     for relative in (SSOT, MIRROR):
         path = model_tree / relative
         content = path.read_text(encoding="utf-8")
         path.write_text(
-            content.replace(
-                "    - gemini-3.1-flash\n", "    - gemini-3.1-flash\n    - gemini-4-pro\n"
-            ),
+            content.replace("    - gemini-3.1-flash\n", "    - gemini-3.1-flash\n" + item_line),
             encoding="utf-8",
         )
-    result = _run_cli(model_tree, "antigravity", "gemini-4-pro")
+    result = _run_cli(model_tree, "antigravity", "gemini-4-pro", *options)
     assert result.returncode == 0, result.stderr
     for relative in (SSOT, MIRROR):
-        data = yaml.safe_load((model_tree / relative).read_text(encoding="utf-8"))
+        content = (model_tree / relative).read_text(encoding="utf-8")
+        data = yaml.safe_load(content)
         assert data["antigravity"]["model_allowlist"].count("gemini-4-pro") == 1
+        assert item_line in content
+
+
+def test_antigravity_adds_allowlist_item_at_existing_indentation(model_tree: Path) -> None:
+    """追加した項目は既存のリストと同じ深さに並ぶ。"""
+    for relative, indent in ((SSOT, "  "), (MIRROR, "      ")):
+        path = model_tree / relative
+        content = path.read_text(encoding="utf-8")
+        path.write_text(content.replace("    - gemini-", f"{indent}- gemini-"), encoding="utf-8")
+
+    result = _run_cli(model_tree, "antigravity", "gemini-4-pro", "--add-to-allowlist")
+
+    assert result.returncode == 0, result.stderr
+    for relative, indent in ((SSOT, "  "), (MIRROR, "      ")):
+        content = (model_tree / relative).read_text(encoding="utf-8")
+        assert f"\n{indent}- gemini-4-pro\n{indent}- gemini-3.1-pro-high\n" in content
+        assert yaml.safe_load(content)["antigravity"]["model_allowlist"][0] == "gemini-4-pro"
 
 
 def test_antigravity_unknown_model_requires_explicit_allowlist_addition(model_tree: Path) -> None:
@@ -271,6 +292,45 @@ def test_claude_accepts_alias_and_full_id(model_tree: Path, new_model: str) -> N
 
 
 @pytest.mark.parametrize(
+    ("tool", "section", "field", "old", "new"),
+    [
+        ("codex", "codex", "model", "gpt-6-sol", "gpt-6-astra"),
+        ("antigravity", "antigravity", "model", "gemini-3.8-flash-high", "gemini-3.1-flash"),
+        ("claude", "subagent", "default_model", "sonnet", "opus"),
+    ],
+)
+@pytest.mark.parametrize(
+    "quoted_old", [None, r'"old \"quoted\" # model"', "'old ''quoted'' # model'"]
+)
+def test_model_update_preserves_field_indentation_and_trailing_comment(
+    model_tree: Path,
+    tool: str,
+    section: str,
+    field: str,
+    old: str,
+    new: str,
+    quoted_old: str | None,
+) -> None:
+    """値の表記にかかわらず、正本とミラーの字下げと行末コメントを保つ。"""
+    suffix = "  # 既定値\n"
+    for relative in (SSOT, MIRROR):
+        path = model_tree / relative
+        content = path.read_text(encoding="utf-8")
+        path.write_text(
+            content.replace(f"  {field}: {old}\n", f"  {field}:  {quoted_old or old}{suffix}", 1),
+            encoding="utf-8",
+        )
+
+    result = _run_cli(model_tree, tool, new)
+
+    assert result.returncode == 0, result.stderr
+    for relative in (SSOT, MIRROR):
+        content = (model_tree / relative).read_text(encoding="utf-8")
+        assert f"\n  {field}:  {new}{suffix}" in content
+        assert yaml.safe_load(content)[section][field] == new
+
+
+@pytest.mark.parametrize(
     ("tool", "model"),
     [
         ("claude", "claude sonnet"),
@@ -292,6 +352,21 @@ def test_invalid_model_writes_nothing(model_tree: Path, tool: str, model: str) -
     result = _run_cli(model_tree, tool, model)
     assert result.returncode == 1
     assert "invalid" in result.stderr
+    assert _snapshot(model_tree) == before
+
+
+@pytest.mark.parametrize("tool", ["codex", "antigravity", "claude"])
+@pytest.mark.parametrize("model", ["-model", ".model", "_model", "モデル"])
+def test_model_id_requires_ascii_alphanumeric_first_character(
+    model_tree: Path, tool: str, model: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """先頭が ASCII の英数字でないモデル名は書き込まない。"""
+    before = _snapshot(model_tree)
+    options = ["--add-to-allowlist"] if tool == "antigravity" else []
+    argv = [tool, *options, "--root", str(model_tree), "--", model]
+
+    assert set_model.main(argv) == 1
+    assert "invalid model id" in capsys.readouterr().err
     assert _snapshot(model_tree) == before
 
 
@@ -462,6 +537,7 @@ def test_antigravity_dry_run_prints_diff_without_writes(
     output = capsys.readouterr().out
     assert "--- packages/agent-routing/config/cli-tools.yaml" in output
     assert "+  model: gemini-4-pro" in output
+    assert "+    - gemini-4-pro" in output
     assert _snapshot(model_tree) == before
 
 
@@ -480,10 +556,13 @@ def test_show_reports_antigravity_local_override(
 def test_antigravity_update_keeps_local_override(model_tree: Path) -> None:
     """Antigravity の切り替えは *.local.yaml を書き換えない。"""
     local = model_tree / ".claude/config/agent-routing/cli-tools.local.yaml"
-    local.write_text("antigravity:\n  model: gemini-3.1-flash\n", encoding="utf-8")
+    override = b"antigravity:\r\n  model: gemini-3.1-flash  # local\r\n"
+    local.write_bytes(override)
+    original_mtime = local.stat().st_mtime_ns
     result = _run_cli(model_tree, "antigravity", "gemini-4-pro", "--add-to-allowlist")
     assert result.returncode == 0, result.stderr
-    assert local.read_text(encoding="utf-8") == "antigravity:\n  model: gemini-3.1-flash\n"
+    assert local.read_bytes() == override
+    assert local.stat().st_mtime_ns == original_mtime
 
 
 @pytest.mark.parametrize("missing", ["  model: gpt-6-sol\n", "codex:\n", "  model_allowlist:\n"])

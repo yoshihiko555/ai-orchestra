@@ -325,6 +325,69 @@ class TestLoadCliToolsConfig:
         assert any("antigravity.enabled is false" in note for note in routing["notes"])
 
 
+@pytest.mark.parametrize(
+    ("enabled", "default", "expected"),
+    [
+        ("false", True, False),
+        (" Off ", True, False),
+        ("no", True, False),
+        ("0", True, False),
+        ("disabled", True, False),
+        ("true", False, True),
+        ("on", False, True),
+        ("yes", False, True),
+        ("1", False, True),
+        ("enabled", False, True),
+        (None, True, False),
+        (0, True, False),
+        (1, False, True),
+    ],
+)
+def test_cli_enabled_uses_explicit_values(enabled: object, default: bool, expected: bool) -> None:
+    config = {"codex": {"enabled": enabled}}
+    assert hook_common.is_cli_enabled("codex", config, default=default) is expected
+
+
+@pytest.mark.parametrize("default", [True, False])
+@pytest.mark.parametrize("enabled", ["maybe", "", [1], {}, 0.0])
+def test_cli_enabled_uses_default_for_unsupported_values(enabled: object, default: bool) -> None:
+    config = {"codex": {"enabled": enabled}}
+    assert hook_common.is_cli_enabled("codex", config, default=default) is default
+
+
+@pytest.mark.parametrize("default", [True, False])
+def test_cli_enabled_uses_default_for_missing_key(default: bool) -> None:
+    assert hook_common.is_cli_enabled("codex", {"codex": {}}, default=default) is default
+
+
+@pytest.mark.parametrize("allowlist", ["a", [["a"]], [1], {}])
+def test_invalid_antigravity_allowlist_adds_note_and_keeps_routing(allowlist: object) -> None:
+    config = {
+        "agents": {"researcher": {"tool": "antigravity"}},
+        "antigravity": {"model": "gemini-4-neon-high", "model_allowlist": allowlist},
+    }
+
+    routing = hook_common.resolve_agent_routing("researcher", config)
+
+    assert routing["tool"] == "antigravity"
+    assert routing["antigravity"]["model"] == "gemini-4-neon-high"
+    assert routing["antigravity"]["allowlist_warning"] == ""
+    assert routing["notes"] == ["antigravity.model_allowlist must be a list of strings"]
+
+
+def test_null_antigravity_allowlist_is_treated_as_unset() -> None:
+    config = {
+        "agents": {"researcher": {"tool": "antigravity"}},
+        "antigravity": {"model": "gemini-4-neon-high", "model_allowlist": None},
+    }
+
+    routing = hook_common.resolve_agent_routing("researcher", config)
+
+    assert routing["tool"] == "antigravity"
+    assert routing["antigravity"]["allowlist_warning"] == ""
+    assert routing["notes"] == []
+
+
 class TestSafeHookExecution:
     """safe_hook_execution のテスト。"""
 

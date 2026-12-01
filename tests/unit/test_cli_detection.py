@@ -30,6 +30,11 @@ AGY_EXEC_RE = audit_cli.AGY_EXEC_RE
         'something | codex exec --full-auto "piped"',
         'codex exec --model gpt-5.5 --sandbox read-only --full-auto "q" < /dev/null 2>/dev/null',
         "codex exec --sandbox read-only 'q' </dev/null 2>/dev/null",
+        'true\n./codex exec --full-auto "q"',
+        'timeout 30m /usr/local/bin/codex exec --full-auto "q"',
+        'timeout 1.5h ./codex exec --full-auto "q"',
+        'timeout 90s ./codex exec --full-auto "q"',
+        'timeout 2d ./codex exec --full-auto "q"',
     ],
     ids=[
         "basic_codex_exec",
@@ -42,6 +47,11 @@ AGY_EXEC_RE = audit_cli.AGY_EXEC_RE
         "piped",
         "stdin_redirect",
         "stdin_redirect_nospace",
+        "new_line_relative_path",
+        "minutes_absolute_path",
+        "fractional_hours",
+        "seconds",
+        "days",
     ],
 )
 def test_codex_detected(command: str) -> None:
@@ -63,6 +73,11 @@ def test_codex_detected(command: str) -> None:
         "which codex",
         "file $(which codex)",
         'grep "codex" config.yaml',
+        'echo ./codex exec "q"',
+        './not-codex exec "q"',
+        'CODEX=/usr/local/bin/codex exec "q"',
+        'timeout 30x ./codex exec "q"',
+        './codex exec-other "q"',
     ],
     ids=[
         "ls_codex_dir",
@@ -74,6 +89,11 @@ def test_codex_detected(command: str) -> None:
         "which_codex",
         "file_which_codex",
         "grep_codex",
+        "executable_path_as_argument",
+        "different_basename",
+        "assignment_with_executable_path",
+        "invalid_timeout_unit",
+        "different_subcommand",
     ],
 )
 def test_codex_not_detected(command: str) -> None:
@@ -96,6 +116,11 @@ def test_codex_not_detected(command: str) -> None:
         'timeout 5 agy -p "timeout prefix"',
         'echo done && agy -p "chained"',
         'true; agy -p "after semicolon"',
+        'true\n/usr/local/bin/agy --prompt="hello world"',
+        "timeout 30m ./agy --prompt=hello",
+        "timeout 1.5h ./agy --print=hello",
+        "timeout 90s ./agy --print=hello",
+        "timeout 2d ./agy --print=hello",
     ],
 )
 def test_agy_detected(command: str) -> None:
@@ -118,6 +143,15 @@ def test_agy_detected(command: str) -> None:
         'grep "agy" config.yaml',
         'gemini -p "legacy gemini is not detected"',
         "gemini -m gemini-2.5-pro -p 'x'",
+        "/usr/local/bin/agy models",
+        "./agy models --prompt=hello",
+        "./agy -- --prompt=hello",
+        "./agy --help; echo --prompt=hello",
+        'agy --model "text --prompt=hello"',
+        "echo ./agy --print=hello",
+        "./not-agy --print=hello",
+        "AGY=/usr/local/bin/agy --print=hello",
+        "timeout 30x ./agy --print=hello",
     ],
 )
 def test_agy_not_detected(command: str) -> None:

@@ -33,7 +33,7 @@ codex exec --model <codex.model> --sandbox <codex.sandbox.implementation> <codex
 
 ```bash
 # config の antigravity.model を --model フラグに展開して使う
-# sandbox 内で直接実行できる（antigravity.requires_sandbox_disable: false）。stdin は < /dev/null で封じる
+# sandbox 内で直接実行できる。stdin は < /dev/null で封じる
 # 呼び出しの詳細（組み込みの道具だけを指示する、空の回答は失敗として扱う等）は antigravity-delegation rule に従う
 
 # リサーチ

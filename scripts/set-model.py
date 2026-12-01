@@ -26,10 +26,14 @@ MODEL_KEYS = {
     "antigravity": ("antigravity", "model"),
     "claude": ("subagent", "default_model"),
 }
-MODEL_ID = re.compile(r"[A-Za-z0-9._:\-]+\Z")
+MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\-]*\Z")
 CLAUDE_ID = re.compile(r"claude-[a-z0-9.\-]+\Z")
 CLAUDE_ALIASES = {"sonnet", "opus", "haiku", "inherit"}
-LIST_ITEM = re.compile(r"^(\s*)-\s+(\S.*?)\s*$")
+YAML_VALUE = (
+    r"""(?P<value>"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^# \t].*?)?"""
+    r"(?P<suffix>[ \t]+#.*|[ \t]*)"
+)
+LIST_ITEM = re.compile(rf"^(?P<indent>[ \t]*)-[ \t]+{YAML_VALUE}$")
 CHOICES_COMMENT = "# 選択肢: sonnet, opus, haiku"
 UPDATED_COMMENT = (
     "# 選択肢: sonnet, opus, haiku, inherit, またはフルモデル ID（例: claude-sonnet-5）"
@@ -92,12 +96,14 @@ def _replace_field(lines: list[str], section: str, field: str, new: str) -> bool
     section_lines = _section_range(lines, section)
     if section_lines is None:
         return False
-    pattern = re.compile(rf"^(\s*){re.escape(field)}:\s*.*$")
+    pattern = re.compile(rf"^(?P<prefix>\s*{re.escape(field)}:[ \t]*){YAML_VALUE}$")
     for index in section_lines:
         body, ending = _line_parts(lines[index])
         match = pattern.fullmatch(body)
         if match:
-            lines[index] = f"{match.group(1)}{field}: {new}{ending}"
+            prefix = match["prefix"]
+            separator = "" if prefix.endswith((" ", "\t")) else " "
+            lines[index] = f"{prefix}{separator}{new}{match['suffix']}{ending}"
             return True
     return False
 
@@ -122,6 +128,16 @@ def _allowlist(
     return None
 
 
+def _matches_allowlist_value(match: re.Match[str], model: str) -> bool:
+    value = match["value"]
+    if value and value.startswith(("'", '"')):
+        try:
+            return yaml.safe_load(value) == model
+        except yaml.YAMLError:
+            return False
+    return value == model
+
+
 def _patch_allowlist(lines: list[str], section: str, new: str) -> bool:
     """Codex は単一項目、Antigravity は既存項目を残して先頭に追加する。"""
     block = _allowlist(lines, section)
@@ -133,12 +149,12 @@ def _patch_allowlist(lines: list[str], section: str, new: str) -> bool:
             return False
         first, match = items[0]
         _, ending = _line_parts(lines[first])
-        lines[first : items[-1][0] + 1] = [f"{match.group(1)}- {new}{ending}"]
+        lines[first : items[-1][0] + 1] = [f"{match['indent']}- {new}{match['suffix']}{ending}"]
         return True
-    if any(match.group(2).strip() == new for _, match in items):
+    if any(_matches_allowlist_value(match, new) for _, match in items):
         return True
     heading_body, heading_ending = _line_parts(lines[heading])
-    indent = items[0][1].group(1) if items else re.match(r"^\s*", heading_body).group() + "  "
+    indent = items[0][1]["indent"] if items else re.match(r"^\s*", heading_body).group() + "  "
     ending = _line_parts(lines[items[0][0]])[1] if items else heading_ending or "\n"
     lines.insert(heading + 1, f"{indent}- {new}{ending}")
     return True

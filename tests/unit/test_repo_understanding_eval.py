@@ -6,8 +6,11 @@ import itertools
 import json
 import socket
 import subprocess
+import tarfile
 from collections import Counter
+from io import BytesIO
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import Mock
 
 import pytest
@@ -26,6 +29,7 @@ def no_external_execution(monkeypatch):
 
     def git_listing(argv, **kwargs):
         # 根拠確認は実物を通し、Git による許可一覧だけを外部境界で置き換える。
+        assert "agy" not in argv
         assert argv[:2] == ["git", "-C"] and argv[3] == "ls-files"
         assert "--exclude-standard" in argv and "-z" in argv
         assert (Path(argv[2]) / "src/config.py").is_file()
@@ -74,6 +78,7 @@ def _citation(start=2, end=3, **extra):
 def project(tmp_path):
     root = tmp_path / "project"
     (root / "src").mkdir(parents=True)
+    (root / ".git").touch()
     (root / "src/config.py").write_text(
         "# 設定\ndef load_config():\n    return {}\n# 終わり\n", encoding="utf-8"
     )
@@ -93,18 +98,28 @@ def _main(evaluator, argv, **kwargs):
         return exc.code
 
 
-def _run_args(path, project, output, *, confirm=True):
+def _run_args(
+    path: Path,
+    project: Path,
+    output: Path,
+    *,
+    confirm: bool = True,
+    profile: str | None = "read-profile",
+    methods: str | None = None,
+) -> list[str | Path]:
     args = [
         "run",
         "--questions",
         path,
         "--project",
         project,
-        "--profile",
-        "read-profile",
         "--out",
         output,
     ]
+    if profile is not None:
+        args.extend(["--profile", profile])
+    if methods is not None:
+        args.extend(["--methods", methods])
     if confirm:
         args.append("--confirm-real-api")
     return args
@@ -182,25 +197,34 @@ class EvaluationRunner:
     """runner の戻り値と agent のファイル出力だけを置き換える。"""
 
     def __init__(
-        self, project, *, agent_result=None, agent_code=0, broken=None, grade_correct=True
-    ):
+        self,
+        project: Path,
+        *,
+        agent_result: dict | None = None,
+        agent_code: int = 0,
+        broken: str | None = None,
+        grade_correct: bool = True,
+        profile: str = "read-profile",
+    ) -> None:
         self.project = project
         self.agent_result = _agent_result() if agent_result is None else agent_result
         self.agent_code = agent_code
         self.broken = broken
         self.grade_correct = grade_correct
+        self.profile = profile
         self.calls = []
         self.agent_outputs = []
         self.grade_prompts = []
 
     def __call__(self, argv, cwd, timeout):
         argv = [str(arg) for arg in argv]
+        assert "agy" not in argv
         assert Path(cwd) == self.project
         assert timeout > 0
         self.calls.append(argv)
         if "agent" in argv:
             assert argv[argv.index("agent") - 1] == "llm"
-            assert argv[argv.index("--profile") + 1] == "read-profile"
+            assert f"--profile={self.profile}" in argv
             assert Path(argv[argv.index("--project") + 1]) == self.project
             output = Path(cwd) / Path(argv[argv.index("--output") + 1])
             assert not output.exists() or not any(output.iterdir())
@@ -552,7 +576,7 @@ def test_adoption_uses_both_thresholds_and_reports_failed_condition(
             _record("agent", qid, correct=index < correct, verified=flags if index == 0 else ())
         )
     summary = evaluator.summarize(records)
-    adoption = summary["adoption"]
+    adoption = summary["adoption"]["agent"]
     assert adoption["accepted"] is accepted
     assert adoption["accuracy_ok"] is accuracy_ok
     assert adoption["citations_ok"] is citations_ok
@@ -707,3 +731,497 @@ def test_failed_grader_envelope_is_not_accepted(evaluator, project):
     )
     with pytest.raises(ValueError):
         evaluator._grade(_question(), "回答", runner, project, 17)
+
+
+def _agy_step(**step: object) -> dict:
+    return {"event": "step_update", "step_update": {"step_index": 2, "state": "DONE", **step}}
+
+
+def _agy_tool_step(tool_name: str, parameters: dict, *, state: str = "DONE") -> dict:
+    return _agy_step(
+        state=state,
+        step_type="tool",
+        tool_name=tool_name,
+        tool_info={"name": tool_name, "parameters": parameters, "output": "4 lines, 77 bytes"},
+    )
+
+
+def _agy_stream(
+    *events: dict, answer: str = "agy 方式の回答", citations: list | None = None
+) -> str:
+    response = json.dumps({"answer": answer, "citations": citations or []}, ensure_ascii=False)
+    result = {"event": "result", "result": {"status": "SUCCESS", "response": response}}
+    return "\n".join(json.dumps(event, ensure_ascii=False) for event in (*events, result))
+
+
+def _save_agy_record(output: Path, qid: str, stream: str, *, code: int = 0) -> None:
+    directory = output / "agy" / qid
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "out.jsonl").write_text(stream, encoding="utf-8")
+    (directory / "exit").write_text(f"{code}\n", encoding="utf-8")
+    (directory / "elapsed_sec").write_text("17.5\n", encoding="utf-8")
+
+
+def _ingest_args(path: Path, project: Path, output: Path) -> list[str | Path]:
+    return ["ingest-agy", "--run", output, "--project", project, "--questions", path]
+
+
+@pytest.mark.parametrize(
+    "parameters,start,end",
+    [
+        ({"StartLine": 101, "EndLine": 110}, 101, 110),
+        ({"StartLine": 990, "EndLine": 1500}, 990, 1000),
+        ({"StartLine": 12}, 12, 811),
+        ({"StartLine": 900}, 900, 1000),
+        ({}, 1, 800),
+        ({"EndLine": 930}, 1, 930),
+        ({"EndLine": 1500}, 1, 1000),
+    ],
+)
+def test_agy_read_range_uses_inclusive_bounds_and_file_length(
+    evaluator: ModuleType, project: Path, parameters: dict, start: int, end: int
+) -> None:
+    source = project / "src/config.py"
+    source.write_text("# 行\n" * 1000, encoding="utf-8")
+    stream = _agy_stream(
+        _agy_tool_step("read_file", {"Path": str(source), **parameters}),
+        citations=[_citation(start, end), _citation(start - 1, start), _citation(end, end + 1)],
+    )
+
+    parsed = evaluator._agy_result(stream, project)
+
+    assert [item["verified"] for item in parsed["citations"]] == [True, False, False]
+    assert parsed["needs_review"] is False
+
+
+def test_agy_only_completed_absolute_reads_can_verify_citations(
+    evaluator: ModuleType, project: Path
+) -> None:
+    stream = _agy_stream(
+        _agy_tool_step("read_file", {"Path": str(project / "src/config.py")}, state="RUNNING"),
+        _agy_tool_step("read_file", {"Path": "src/config.py"}),
+        citations=[_citation()],
+    )
+
+    assert evaluator._agy_result(stream, project)["citations"][0]["verified"] is False
+
+
+def test_agy_review_catches_outside_and_eval_paths_in_tool_parameters(
+    evaluator: ModuleType, project: Path, tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside.py"
+    outside.write_text("# 外部\n", encoding="utf-8")
+    link = project / "external.py"
+    link.symlink_to(outside)
+    stream = _agy_stream(
+        _agy_tool_step("read_file", {"Path": str(link)}),
+        _agy_tool_step("list_dir", {"Path": str(outside)}, state="RUNNING"),
+        _agy_tool_step("grep_search", {"Options": ["docs/evaluation/repo-understanding"]}),
+        citations=[_citation(1, 1, path="external.py")],
+    )
+
+    parsed = evaluator._agy_result(stream, project)
+
+    assert parsed["needs_review"] is True
+    assert set(parsed["review_reasons"]) == {"コピー外のパス", "評価資料のパス"}
+    assert parsed["citations"][0]["verified"] is False
+
+
+@pytest.mark.parametrize(
+    "tool_name",
+    [
+        "invoke_subagent",
+        "define_subagent",
+        "browser_subagent",
+        "run_workflow",
+        "manage_subagents",
+        "run_command",
+    ],
+)
+def test_agy_flags_launcher_and_command_steps_even_without_parameters(
+    evaluator: ModuleType, project: Path, tool_name: str
+) -> None:
+    parsed = evaluator._agy_result(
+        _agy_stream(_agy_step(step_type="tool", tool_name=tool_name, state="RUNNING")), project
+    )
+
+    assert parsed["needs_review"] is True
+    assert len(parsed["review_reasons"]) == 1
+    assert tool_name in parsed["review_reasons"][0]
+
+
+def test_agy_sums_done_step_usage_with_cache_and_thinking(
+    evaluator: ModuleType, project: Path
+) -> None:
+    stream = _agy_stream(
+        _agy_step(
+            step_type="agent_response",
+            usage={
+                "input_tokens": 20702,
+                "output_tokens": 282,
+                "thinking_tokens": 205,
+                "cache_read_tokens": 0,
+                "total_tokens": 20984,
+            },
+        ),
+        _agy_step(
+            step_type="agent_response",
+            usage={"cache_read_tokens": 101, "cache_creation_tokens": 83},
+        ),
+        _agy_step(state="RUNNING", usage={"input_tokens": 99999}),
+        _agy_step(),
+    )
+
+    assert evaluator._agy_result(stream, project)["tokens"] == {
+        "input": 20886,
+        "output": 487,
+        "total": 21373,
+    }
+
+
+@pytest.mark.parametrize(
+    "code,answer,status,stop_reason,graded",
+    [
+        (0, "回答", "complete", None, True),
+        (3, "回答", "partial", "print_timeout", True),
+        (1, "回答", "failed", None, False),
+        (0, "   ", "failed", None, False),
+        (3, "", "failed", "print_timeout", False),
+    ],
+)
+def test_ingest_agy_grades_only_complete_or_timeout_records_with_answers(
+    evaluator: ModuleType,
+    project: Path,
+    tmp_path: Path,
+    code: int,
+    answer: str,
+    status: str,
+    stop_reason: str | None,
+    graded: bool,
+) -> None:
+    _save_agy_record(tmp_path, "L-01", _agy_stream(answer=answer), code=code)
+    (tmp_path / "agy/L-01/err.log").write_text("private-marker\n別の行\n", encoding="utf-8")
+    runner = EvaluationRunner(project)
+
+    record = evaluator._ingest_agy_record(_question(), project, tmp_path / "agy/L-01", runner, 17)
+
+    assert record["exit_code"] == code
+    assert record["elapsed_sec"] == 17.5
+    assert record["status"] == status
+    assert record["stop_reason"] == stop_reason
+    assert record["correct"] is graded
+    assert bool(record["error"]) is not graded
+    assert "private-marker" not in json.dumps(record)
+    assert len(runner.grade_prompts) == int(graded)
+
+
+def test_ingest_agy_adds_failed_record_for_missing_question_directory(
+    evaluator: ModuleType, project: Path, tmp_path: Path
+) -> None:
+    _, output, _ = _run(evaluator, tmp_path, project)
+    runner = Mock(side_effect=AssertionError("記録がない問題は採点できません。"))
+    args = _ingest_args(tmp_path / "questions.yaml", project, output)
+
+    assert _main(evaluator, [*args, "--confirm-real-api"], runner=runner) == 0
+
+    runner.assert_not_called()
+    saved = json.loads((output / "results.json").read_text(encoding="utf-8"))
+    record = saved["records"][-1]
+    assert record["method"] == "agy" and record["status"] == "failed" and record["error"]
+    assert saved["summary"]["overall"]["agy"]["accuracy"] == 0
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_ingest_agy_requires_run_results_and_confirmation(
+    evaluator: ModuleType, project: Path, tmp_path: Path, confirmed: bool
+) -> None:
+    if confirmed:
+        path = _write_questions(tmp_path, [_question()])
+        output = tmp_path / "run"
+        output.mkdir()
+    else:
+        _, output, _ = _run(evaluator, tmp_path, project)
+        path = tmp_path / "questions.yaml"
+    _save_agy_record(output, "L-01", _agy_stream())
+    runner = Mock(side_effect=AssertionError("取り込みの前提を満たしていません。"))
+    args = _ingest_args(path, project, output)
+    if confirmed:
+        args.append("--confirm-real-api")
+
+    assert _main(evaluator, args, runner=runner) != 0
+
+    runner.assert_not_called()
+
+
+def _prepare_runner(project: Path, *, invalid_member: tarfile.TarInfo | None = None) -> Mock:
+    def git(argv: list[str], cwd: Path, timeout: float) -> tuple[int, str]:
+        assert "agy" not in argv and cwd == project and timeout > 0
+        commit = "a" * 40
+        if argv[:2] == ["git", "rev-parse"]:
+            assert argv == ["git", "rev-parse", "--verify", "--end-of-options", "release^{commit}"]
+            return 0, commit + "\n"
+        assert argv[:3] == ["git", "archive", "--format=tar"] and argv[-1] == commit
+        archive = argv[3].removeprefix("--output=")
+        with tarfile.open(archive, "w") as bundle:
+            bundle.add(project / "src", arcname="src")
+            evaluation_file = tarfile.TarInfo("docs/evaluation/repo-understanding/questions.yaml")
+            evidence = b"expected_points: private-marker\n"
+            evaluation_file.size = len(evidence)
+            bundle.addfile(evaluation_file, BytesIO(evidence))
+            if invalid_member is not None:
+                bundle.addfile(invalid_member)
+        return 0, ""
+
+    return Mock(side_effect=git)
+
+
+def _prepare_args(project: Path, copy: Path) -> list[str | Path]:
+    return ["prepare", "--commit", "release", "--project", project, "--out", copy]
+
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_prepare_exports_commit_and_excludes_evaluation_set(
+    evaluator: ModuleType,
+    project: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    existing: bool,
+) -> None:
+    copy = tmp_path / "copy"
+    if existing:
+        copy.mkdir()
+    runner = _prepare_runner(project)
+
+    assert _main(evaluator, _prepare_args(project, copy), runner=runner) == 0
+
+    assert capsys.readouterr().out == "a" * 40 + "\n"
+    assert {path.relative_to(copy).as_posix() for path in copy.rglob("*") if path.is_file()} == {
+        "src/config.py"
+    }
+    assert not (copy / "docs/evaluation/repo-understanding").exists()
+    assert runner.call_count == 2
+
+
+@pytest.mark.parametrize("kind", ["absolute", "traversal", "symlink", "hardlink"])
+def test_prepare_rejects_unsafe_tar_members_without_publishing_copy(
+    evaluator: ModuleType, project: Path, tmp_path: Path, kind: str
+) -> None:
+    outside = tmp_path / "outside.py"
+    if kind in ("symlink", "hardlink"):
+        member = tarfile.TarInfo("linked.py")
+        member.type = tarfile.SYMTYPE if kind == "symlink" else tarfile.LNKTYPE
+        member.linkname = "src/config.py"
+    else:
+        member = tarfile.TarInfo(str(outside) if kind == "absolute" else "../../outside.py")
+    copy = tmp_path / "copy"
+    copy.mkdir()
+
+    assert (
+        _main(
+            evaluator,
+            _prepare_args(project, copy),
+            runner=_prepare_runner(project, invalid_member=member),
+        )
+        != 0
+    )
+
+    assert list(copy.iterdir()) == []
+    assert not outside.exists()
+
+
+@pytest.mark.parametrize("command", ["prepare", "prompts"])
+def test_prepare_and_prompts_refuse_nonempty_output(
+    evaluator: ModuleType, project: Path, tmp_path: Path, command: str
+) -> None:
+    output = tmp_path / "used"
+    output.mkdir()
+    existing = output / "existing"
+    existing.write_text("再利用しない", encoding="utf-8")
+    path = _write_questions(tmp_path, [_question()])
+    args = (
+        _prepare_args(project, output)
+        if command == "prepare"
+        else [command, "--questions", path, "--out", output]
+    )
+    runner = Mock(side_effect=AssertionError("使用済みの出力先では実行できません。"))
+
+    assert _main(evaluator, args, runner=runner) != 0
+
+    runner.assert_not_called()
+    assert list(output.iterdir()) == [existing]
+
+
+@pytest.mark.parametrize("methods", ["agy", "baseline,agy", "agent", "baseline,baseline", ""])
+def test_run_rejects_unsupported_methods_or_agent_without_profile_before_execution(
+    evaluator: ModuleType, project: Path, tmp_path: Path, methods: str
+) -> None:
+    path = _write_questions(tmp_path, [_question()])
+    output = tmp_path / "run"
+    runner = Mock(side_effect=AssertionError("方式を検証するまで実行できません。"))
+
+    assert (
+        _main(
+            evaluator,
+            _run_args(path, project, output, profile=None, methods=methods),
+            runner=runner,
+        )
+        != 0
+    )
+
+    runner.assert_not_called()
+    assert not output.exists()
+
+
+def test_run_rejects_output_with_non_prompt_files_under_agy(
+    evaluator: ModuleType, project: Path, tmp_path: Path
+) -> None:
+    output = tmp_path / "run"
+    path = _write_questions(tmp_path, [_question()])
+    assert _main(evaluator, ["prompts", "--questions", path, "--out", output]) == 0
+    _save_agy_record(output, "L-01", _agy_stream())
+    runner = Mock(side_effect=AssertionError("プロンプト以外の記録があります。"))
+
+    assert _main(evaluator, _run_args(path, project, output), runner=runner) != 0
+
+    runner.assert_not_called()
+    assert not (output / "results.json").exists()
+
+
+def test_agent_profile_named_agy_remains_an_option_value(
+    evaluator: ModuleType, project: Path, tmp_path: Path
+) -> None:
+    path = _write_questions(tmp_path, [_question()])
+    output = tmp_path / "run"
+    runner = EvaluationRunner(project, profile="agy")
+    args = _run_args(path, project, output, profile="agy", methods="agent")
+
+    assert _main(evaluator, args, runner=runner) == 0
+
+    records = json.loads((output / "results.json").read_text(encoding="utf-8"))["records"]
+    assert [record["method"] for record in records] == ["agent"]
+    assert len(runner.calls) == 2
+
+
+def test_adoption_evaluates_each_present_target_against_baseline(evaluator: ModuleType) -> None:
+    records = [
+        _record("agy", verified=(False,)),
+        _record("agent"),
+        _record("baseline"),
+    ]
+
+    summary = evaluator.summarize(records)
+
+    assert list(summary["overall"]) == ["baseline", "agent", "agy"]
+    assert summary["adoption"] == {
+        "agent": {"accepted": True, "accuracy_ok": True, "citations_ok": True},
+        "agy": {"accepted": False, "accuracy_ok": True, "citations_ok": False},
+    }
+    assert evaluator.summarize(records[1:2])["adoption"]["agent"]["accuracy_ok"] is False
+
+
+def test_report_regenerates_legacy_two_method_results_without_agy_row(
+    evaluator: ModuleType, tmp_path: Path
+) -> None:
+    previous = REPO_ROOT / "docs/evaluation/repo-understanding/2026-11-27/results.json"
+    runner = Mock(side_effect=AssertionError("保存結果から再生成します。"))
+
+    assert (
+        _main(evaluator, ["report", "--results", previous, "--out", tmp_path], runner=runner) == 0
+    )
+
+    runner.assert_not_called()
+    saved = json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))
+    assert list(saved["summary"]["overall"]) == ["baseline", "agent"]
+    assert list(saved["summary"]["adoption"]) == ["agent"]
+    draft = (tmp_path / "report-draft.md").read_text(encoding="utf-8")
+    assert "| agy |" not in draft
+    assert "- agent は " in draft and "- agy は " not in draft
+
+
+def test_all_subcommands_follow_agy_workflow_without_passing_agy_to_runner(
+    evaluator: ModuleType, project: Path, tmp_path: Path
+) -> None:
+    question = _question()
+    path = _write_questions(tmp_path, [question])
+    copy = tmp_path / "copy"
+    output = tmp_path / "run"
+    report = tmp_path / "report"
+    prepare_runner = _prepare_runner(project)
+    evaluation_runner = EvaluationRunner(copy)
+
+    def guard(argv: list[str], cwd: Path, timeout: float) -> tuple[int, str]:
+        assert "agy" not in argv
+        if argv[0] == "git":
+            return prepare_runner(argv, cwd, timeout)
+        return evaluation_runner(argv, cwd, timeout)
+
+    assert _main(evaluator, _prepare_args(project, copy), runner=guard) == 0
+    assert _main(evaluator, ["check", "--questions", path, "--project", copy], runner=guard) == 0
+    assert _main(evaluator, ["prompts", "--questions", path, "--out", output], runner=guard) == 0
+    assert (
+        _main(
+            evaluator, _run_args(path, copy, output, profile=None, methods="baseline"), runner=guard
+        )
+        == 0
+    )
+    baseline_args, _ = evaluation_runner.calls
+    prefix = (
+        "Use only the built-in tools (grep_search, find_by_name, list_dir, view_file). Do not use run_command.\n"
+        "IMPORTANT: Do not ask any clarifying questions. Provide your best answer based on the available information.\n"
+    )
+    prompt = (output / "agy/L-01/prompt.txt").read_text(encoding="utf-8")
+    assert prompt == prefix + baseline_args[-1]
+    assert question["expected_points"][0] not in prompt
+    assert question["evidence"][0]["contains"] not in prompt
+    assert sorted(
+        path.relative_to(output / "agy").as_posix() for path in (output / "agy").rglob("*")
+    ) == ["L-01", "L-01/prompt.txt"]
+    previous = json.loads((output / "results.json").read_text(encoding="utf-8"))
+    assert [item["method"] for item in previous["records"]] == ["baseline"]
+    assert previous["records"][0]["citations"][0]["verified"] is True
+    assert previous["summary"]["adoption"] == {}
+    _save_agy_record(
+        output,
+        "L-01",
+        _agy_stream(
+            _agy_tool_step("read_file", {"Path": str(copy / "src/config.py")}),
+            _agy_tool_step("run_command", {}),
+            citations=[_citation()],
+        ),
+    )
+    ingest = [
+        *_ingest_args(path, copy, output),
+        "--agy-model",
+        "eval-model",
+        "--agy-version",
+        "1.5.13",
+        "--timeout-sec",
+        "42",
+        "--confirm-real-api",
+    ]
+    assert _main(evaluator, ingest, runner=guard) == 0
+    saved = json.loads((output / "results.json").read_text(encoding="utf-8"))
+    assert saved["metadata"] == {"agy_model": "eval-model", "agy_version": "1.5.13"}
+    assert saved["records"][:1] == previous["records"]
+    agy = saved["records"][1]
+    assert agy["citations"][0]["verified"] is True and agy["needs_review"] is True
+    assert saved["summary"]["overall"]["agy"]["needs_review"] == 1
+    assert saved["summary"]["overall"]["agy"]["questions"] == 1
+    assert saved["summary"]["adoption"]["agy"]["accepted"] is True
+    assert len(evaluation_runner.calls) == 3
+    assert "run_command の呼び出し" in (output / "spot-check.md").read_text(encoding="utf-8")
+    draft = (output / "report-draft.md").read_text(encoding="utf-8")
+    assert "要確認の問題数" in draft and "eval-model" in draft and "1.5.13" in draft
+    assert "- agy は 採用" in draft
+    assert _main(evaluator, ingest, runner=guard) != 0
+    assert (
+        _main(
+            evaluator,
+            ["report", "--results", output / "results.json", "--out", report],
+            runner=guard,
+        )
+        == 0
+    )
+    assert len(evaluation_runner.calls) == 3
+    assert (report / "results.json").read_bytes() == (output / "results.json").read_bytes()
+    assert (report / "report-draft.md").read_text(encoding="utf-8") == draft

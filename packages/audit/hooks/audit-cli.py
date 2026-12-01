@@ -6,8 +6,8 @@ from __future__ import annotations
 import dataclasses
 import os
 import re
-import stat
 import sys
+from pathlib import Path
 
 _hook_dir = os.path.dirname(os.path.abspath(__file__))
 if _hook_dir not in sys.path:
@@ -27,22 +27,27 @@ from event_logger import (
     load_trace_state,
     resolve_project_root_from_hook_data,
 )
-from hook_common import read_hook_input, safe_hook_execution
+from hook_common import (
+    open_directory_nofollow,
+    read_hook_input,
+    read_regular_file_bytes,
+    safe_hook_execution,
+)
 from secret_masking import mask_secrets as _mask_secrets
 
 # ---------------------------------------------------------------------------
 # CLI detection patterns
 # ---------------------------------------------------------------------------
 
+_CLI_COMMAND_PREFIX = (
+    r"(?:^|[;&|])[ \t]*"
+    r"(?:timeout[ \t]+\d+(?:\.\d+)?[smhd]?[ \t]+)?"
+    r"(?:\w+=[^\s;&|]+[ \t]+)*"
+    r"(?!\w+=)(?:[^\s'\";&|<>()]*/)?"
+)
+
 CODEX_EXEC_RE = re.compile(
-    r"(?:^|&&|\|\||;|\|)\s*"
-    r"(?:timeout\s+\d+\s+)?"
-    r"(?:\w+=\S+\s+)*codex\s+exec\b",
-    # re.MULTILINE: PROMPT_FILE 形式（heredoc でファイル書き込み後、改行を挟んで
-    # `codex exec ...` を呼び出す）でも `^` が各行頭にマッチするようにする。
-    # 注意: heredoc 本文中に偶然 "codex exec" 等の文字列が含まれる誤検知を防ぐため、
-    # 呼び出し検出には _detection_command() でマスクした文字列を使うこと
-    # （prompt/model 抽出には元の command を使う。詳細は _detection_command の docstring）。
+    _CLI_COMMAND_PREFIX + r"codex[ \t]+exec(?=[\s;&|<>]|$)",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -81,9 +86,28 @@ CODEX_PROMPT_FILE_PATH_ARG_RE = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 
-AGY_PROMPT_FILE_PATH_ARG_RE = re.compile(
-    r"agy\b.*?(?:-p|--print|--prompt)\s+\"\$\(cat\s+(?:'([^'\n]+)'|\"([^\"$`\n]+)\")\)\"",
-    re.DOTALL | re.IGNORECASE,
+_SHELL_WORD = r"""(?:[^\s'"<>;&|]|'[^']*'|"(?:[^"\\]|\\.)*")+"""
+_LONG_MODEL_OPTION = r"--model(?:[ \t]+|=)"
+_CODEX_MODEL_OPTION = rf"(?:{_LONG_MODEL_OPTION}|-m[ \t]+)"
+_CODEX_DIRECT_PROMPT_RE = re.compile(
+    rf"""codex[ \t]+exec\s+(?:{_CODEX_MODEL_OPTION}{_SHELL_WORD}\s+)*(?:"([^"]+)"|'([^']+)')\s*$"""
+)
+_SHELL_SPACE = r"(?:[ \t]|\\\n)"
+_AGY_PROMPT_VALUE_PREFIX = rf"(?:=|{_SHELL_SPACE}+)"
+_AGY_PROMPT_FILE_ARG_RE = re.compile(
+    _AGY_PROMPT_VALUE_PREFIX + r"\"\$\(cat\s+(?:'([^'\n]+)'|\"([^\"$`\\\n]+)\")\)\""
+)
+_AGY_PROMPT_VALUE_RE = re.compile(
+    _AGY_PROMPT_VALUE_PREFIX + r"""(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^\s'"<>;&|]+))""",
+    re.DOTALL,
+)
+_LITERAL_SHELL_PATH = r"""(?:'[^'\n]+'|"[^"$`\\\n]+"|/[\w./-]+)"""
+_AGY_STDOUT_REDIRECT_RE = re.compile(
+    rf"(?<!\S)1?(?P<operator>>)[ \t]*(?P<path>{_LITERAL_SHELL_PATH})"
+    rf"(?:{_SHELL_SPACE}+2>[ \t]*{_LITERAL_SHELL_PATH})?{_SHELL_SPACE}*$"
+)
+_AGY_EXIT_REDIRECT_RE = re.compile(
+    rf"[;\n]\s*echo[ \t]+\$\?[ \t]*>[ \t]*(?P<path>{_LITERAL_SHELL_PATH})(?=[ \t]*(?:[;\n]|$))"
 )
 
 # `_read_codex_prompt_file` が読み込みを許可するファイル名の prefix。
@@ -92,26 +116,25 @@ AGY_PROMPT_FILE_PATH_ARG_RE = re.compile(
 CODEX_PROMPT_FILE_BASENAME_PREFIX = "codex-prompt."
 
 # agy の標準手順（`DIR=$(mktemp -d "${TMPDIR:-/tmp}/agy.XXXXXX")` 配下の `prompt.txt`）で
-# 読み込みを許可するファイル名と親ディレクトリ名の prefix。
+# 読み込みを許可するファイル名と親ディレクトリ名。
 AGY_PROMPT_FILE_BASENAME = "prompt.txt"
-AGY_PROMPT_DIR_BASENAME_PREFIX = "agy."
+_AGY_TEMP_DIR_RE = re.compile(r"agy\.[A-Za-z0-9]{6}")
 
-# `_read_codex_prompt_file` が読み込みを許可するファイルサイズの上限（1 MiB）。
+# プロンプトや agy の実行結果のファイルを読み込む際の上限（1 MiB）。
 # 暴走・巨大ファイルの読み込みによるメモリ膨張・ログ肥大化を防ぐ。
 CODEX_PROMPT_FILE_MAX_BYTES = 1024 * 1024
 
-# テレメトリ用の prompt 上限文字数（暴走・巨大 heredoc 本文からの防御。KPI/調査用途では
+# テレメトリ用のプロンプトと agy の回答の上限文字数（暴走・巨大 heredoc 本文からの防御。KPI/調査用途では
 # 全文である必要はなく、上限超過分は切り詰める）
 MAX_PROMPT_CHARS = 20000
 
 # agy（Antigravity CLI）は `-p` / `--print` / `--prompt` を伴う呼び出しだけを対象にする
 # （`agy models` や `--prompt-interactive` は記録しない）。gemini は検出しない。
 AGY_EXEC_RE = re.compile(
-    r"(?:^|&&|\|\||;|\|)\s*"
-    r"(?:timeout\s+\d+\s+)?"
-    r"(?:\w+=\S+\s+)*agy(?=\s|$)"
-    r"(?:(?!&&|\|\||;|\|).)*\s+(?:-p|--print|--prompt)(?=\s|$)",
-    re.IGNORECASE,
+    _CLI_COMMAND_PREFIX
+    + rf"agy(?=[ \t]+-)(?:[ \t]+(?!--(?=\s|$)){_SHELL_WORD})*?"
+    + r"[ \t]+(?:-p(?=\s|$)|--(?:print|prompt)(?=[=\s]|$))",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 # ---------------------------------------------------------------------------
@@ -248,52 +271,41 @@ def _mask_heredoc_bodies(command: str) -> str:
     return "\n".join(lines)
 
 
-def _mask_quoted_newlines(command: str) -> str:
-    """引用符（`'` / `"`）内部の実改行文字を空白に置換した文字列を返す。
-
-    `CODEX_EXEC_RE` 等は `re.MULTILINE` で `^` を使うため、引用符内に実際の
-    改行が含まれていると、shell の実コマンド境界ではないのに `^` が誤って
-    一致してしまう（例: `printf` に渡す複数行の quoted string の内部に、
-    偶然 `codex exec ...` のような文字列が含まれる場合）。引用符内の改行だけを
-    空白に置き換えることで、この誤検知を防ぐ（他の文字は変更しないため、
-    文字数・文字位置は変化しない）。
-
-    Args:
-        command: Bash コマンド文字列（通常は `_mask_heredoc_bodies` 適用後）。
-
-    Returns:
-        引用符内の改行を空白に置換した文字列（元の文字列と同じ長さ）。
-    """
+def _mask_shell_literals(command: str) -> str:
+    """引用符内やエスケープされた構文を隠し、元の文字位置を保つ。"""
     result_chars: list[str] = []
     quote_char: str | None = None
     escaped = False
     for char in command:
-        if quote_char == "'":
-            if char == "'":
+        if escaped:
+            escaped = False
+            if char == "\n" and quote_char is None:
+                result_chars[-1] = " "
+                result_chars.append(" ")
+            else:
+                result_chars.append("#")
+        elif quote_char is not None:
+            if char == quote_char:
                 quote_char = None
-            result_chars.append(" " if char == "\n" else char)
-            continue
-        if quote_char == '"':
-            if escaped:
-                escaped = False
-            elif char == "\\":
+                result_chars.append(char)
+                continue
+            if char == "\\" and quote_char == '"':
                 escaped = True
-            elif char == '"':
-                quote_char = None
-            result_chars.append(" " if char == "\n" else char)
-            continue
-        if char in ("'", '"'):
-            quote_char = char
-        result_chars.append(char)
+            result_chars.append("#")
+        else:
+            if char == "\\":
+                escaped = True
+            elif char in ("'", '"'):
+                quote_char = char
+            result_chars.append(char)
     return "".join(result_chars)
 
 
 def _detection_command(command: str) -> str:
     """CLI 呼び出し検出専用の文字列を返す。
 
-    heredoc 本文のマスク（`_mask_heredoc_bodies`）と引用符内改行のマスク
-    （`_mask_quoted_newlines`）を順に適用する。どちらも元の文字列と同じ
-    長さ・行構造を保つため、戻り値中でマッチした位置は元の `command` に
+    heredoc 本文と引用符内のテキストをマスクする。元の文字列と同じ長さを
+    保つため、戻り値中でマッチした位置は元の `command` に
     そのまま適用できる（`_exec_command_segment` が利用する）。
 
     Args:
@@ -302,7 +314,7 @@ def _detection_command(command: str) -> str:
     Returns:
         検出専用にマスクした文字列。
     """
-    return _mask_quoted_newlines(_mask_heredoc_bodies(command))
+    return _mask_shell_literals(_mask_heredoc_bodies(command))
 
 
 def _find_segment_end(text: str, start: int) -> int:
@@ -338,6 +350,8 @@ def _find_segment_end(text: str, start: int) -> int:
                 quote_char = None
         elif char in ("'", '"'):
             quote_char = char
+        elif char == "\\":
+            index += 1
         elif char in _COMMAND_SEPARATOR_CHARS:
             return index
         index += 1
@@ -440,8 +454,8 @@ def _exec_command_segment(command: str, exec_re: re.Pattern[str] = CODEX_EXEC_RE
 # ---------------------------------------------------------------------------
 
 
-def _truncate_prompt(prompt: str) -> str:
-    """テレメトリ記録用に prompt を上限文字数へ切り詰める。
+def _truncate_audit_text(text: str) -> str:
+    """テレメトリに記録するプロンプトや回答を上限文字数へ切り詰める。
 
     必ず `_mask_secrets` を適用した後の文字列に対して呼び出すこと。マスク前に
     切り詰めると、ghp_/AKIA/AIza 等の固定長シークレットパターンが上限文字数の
@@ -449,14 +463,14 @@ def _truncate_prompt(prompt: str) -> str:
     危険。マスク→切り詰めの順序を守ること）。
 
     Args:
-        prompt: マスク済みの prompt 文字列。
+        text: マスク済みの文字列。
 
     Returns:
-        上限以内の prompt 文字列。上限超過時は末尾に truncation マーカーを付与する。
+        上限以内の文字列。上限超過時は末尾に truncation マーカーを付与する。
     """
-    if len(prompt) <= MAX_PROMPT_CHARS:
-        return prompt
-    return prompt[:MAX_PROMPT_CHARS] + "...[truncated]"
+    if len(text) <= MAX_PROMPT_CHARS:
+        return text
+    return text[:MAX_PROMPT_CHARS] + "...[truncated]"
 
 
 def _extract_heredoc_content(command: str, var_name: str) -> str | None:
@@ -522,10 +536,34 @@ def _extract_heredoc_content(command: str, var_name: str) -> str | None:
 
 
 def _is_agy_prompt_path(path: str) -> bool:
-    """agy 標準手順の `<agy.XXXX>/prompt.txt` 形式のパスか判定する。"""
-    return os.path.basename(path) == AGY_PROMPT_FILE_BASENAME and os.path.basename(
-        os.path.dirname(path)
-    ).startswith(AGY_PROMPT_DIR_BASENAME_PREFIX)
+    """agy 標準手順の `<agy.XXXXXX>/prompt.txt` 形式のパスか判定する。"""
+    prompt_path = Path(path)
+    return prompt_path.name == AGY_PROMPT_FILE_BASENAME and bool(
+        _AGY_TEMP_DIR_RE.fullmatch(prompt_path.parent.name)
+    )
+
+
+def _read_agy_file(path: Path) -> str | None:
+    if (
+        not path.is_absolute()
+        or ".." in path.parts
+        or not _AGY_TEMP_DIR_RE.fullmatch(path.parent.name)
+    ):
+        return None
+
+    temp_root = Path(os.environ.get("TMPDIR") or "/tmp")
+    try:
+        # macOS の /tmp や /var の別名を許可し、temp root より下はリンクを拒否する。
+        resolved_root = temp_root.resolve(strict=True)
+        command_root = temp_root if path.is_relative_to(temp_root) else resolved_root
+        relative = path.relative_to(command_root)
+        if len(relative.parts) < 2:
+            return None
+        with open_directory_nofollow(resolved_root, relative.parts[:-1]) as directory_fd:
+            raw = read_regular_file_bytes(directory_fd, relative.name, CODEX_PROMPT_FILE_MAX_BYTES)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return raw.decode("utf-8", errors="replace")
 
 
 def _read_codex_prompt_file(path: str, *, allow_agy: bool = False) -> str | None:
@@ -545,13 +583,12 @@ def _read_codex_prompt_file(path: str, *, allow_agy: bool = False) -> str | None
     - basename が `CODEX_PROMPT_FILE_BASENAME_PREFIX`（`codex-prompt.`）で
       始まること（`mktemp "${TMPDIR:-/tmp}/codex-prompt.XXXXXX"` の命名規約に
       従う一時ファイルのみを許可する）
-    - `os.lstat` で通常ファイルと判定できること（symlink 経由で任意ファイルを
-      指すのを防ぐため、symlink の場合は対象にしない）
+    - シンボリックリンクをたどらず開ける通常ファイルであること
     - サイズが `CODEX_PROMPT_FILE_MAX_BYTES` 以下であること
 
     Args:
         path: `$(cat '...')` / `$(cat "...")` から取り出したリテラルパス。
-        allow_agy: True なら agy 標準手順の `agy.*/prompt.txt` も許可する。
+        allow_agy: True なら一時ディレクトリにある `agy.XXXXXX/prompt.txt` も許可する。
 
     Returns:
         ファイル内容（utf-8、デコード不能なバイト列は `errors="replace"` で置換）。
@@ -559,22 +596,20 @@ def _read_codex_prompt_file(path: str, *, allow_agy: bool = False) -> str | None
     """
     if not os.path.isabs(path):
         return None
-    is_codex_name = os.path.basename(path).startswith(CODEX_PROMPT_FILE_BASENAME_PREFIX)
-    if not is_codex_name and not (allow_agy and _is_agy_prompt_path(path)):
+    if allow_agy and _is_agy_prompt_path(path):
+        return _read_agy_file(Path(path)) or None
+    if not os.path.basename(path).startswith(CODEX_PROMPT_FILE_BASENAME_PREFIX):
         return None
+    directory, filename = os.path.split(path)
     try:
-        file_stat = os.lstat(path)
-    except OSError:
+        directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            raw = read_regular_file_bytes(directory_fd, filename, CODEX_PROMPT_FILE_MAX_BYTES)
+        finally:
+            os.close(directory_fd)
+    except (OSError, ValueError):
         return None
-    if not stat.S_ISREG(file_stat.st_mode):
-        return None
-    if file_stat.st_size > CODEX_PROMPT_FILE_MAX_BYTES:
-        return None
-    try:
-        with open(path, encoding="utf-8", errors="replace") as prompt_file:
-            content = prompt_file.read()
-    except OSError:
-        return None
+    content = raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
     return content or None
 
 
@@ -606,7 +641,7 @@ def extract_codex_prompt(command: str) -> str | None:
 
     Returns:
         プロンプト文字列（未切り詰め）。検出できなければ None。
-        呼び出し側で `_mask_secrets` 適用後に `_truncate_prompt` で切り詰めること
+        呼び出し側で `_mask_secrets` 適用後に `_truncate_audit_text` で切り詰めること
         （マスク前の切り詰めはシークレットパターンの境界またぎ検知漏れを起こすため）。
     """
     segment = _exec_command_segment(command)
@@ -639,35 +674,32 @@ def extract_codex_prompt(command: str) -> str | None:
         match = re.search(pattern, segment, re.DOTALL)
         if match:
             return match.group(1).strip()
-    return None
+    match = _CODEX_DIRECT_PROMPT_RE.search(segment)
+    return (match.group(1) or match.group(2)).strip() if match else None
 
 
 def extract_agy_prompt(command: str) -> str | None:
-    """検出済み agy 呼び出しの区間からプロンプトを抽出する。
-
-    引用符付きの直接指定と、`"$(cat '<codex-prompt.* または agy.*/prompt.txt の絶対パス>')"` 形式
-    （codex と同じ安全な読み込み）に対応する。
-
-    Returns:
-        プロンプト文字列（未切り詰め）。検出できなければ None。
-    """
-    segment = _exec_command_segment(command, AGY_EXEC_RE)
-    if segment is None:
+    """agy のプロンプト引数または指定された一時ファイルから本文を抽出する。"""
+    match = AGY_EXEC_RE.search(_detection_command(command))
+    if match is None:
         return None
+    end = _find_segment_end(command, match.end())
+    return _extract_agy_prompt_value(command[match.end() : end])
 
-    path_match = AGY_PROMPT_FILE_PATH_ARG_RE.search(segment)
-    if path_match:
-        return _read_codex_prompt_file(
-            path_match.group(1) or path_match.group(2) or "", allow_agy=True
-        )
 
-    for quote in ('"', "'"):
-        match = re.search(
-            rf"(?:-p|--print|--prompt)\s+{quote}([^{quote}]+){quote}", segment, re.DOTALL
-        )
-        if match:
-            return match.group(1).strip()
-    return None
+def _agy_prompt_file_path(prompt_argument: str) -> str | None:
+    match = _AGY_PROMPT_FILE_ARG_RE.match(prompt_argument)
+    return (match.group(1) or match.group(2)) if match else None
+
+
+def _extract_agy_prompt_value(prompt_argument: str) -> str | None:
+    prompt_path = _agy_prompt_file_path(prompt_argument)
+    if prompt_path is not None:
+        return _read_codex_prompt_file(prompt_path, allow_agy=True)
+    match = _AGY_PROMPT_VALUE_RE.match(prompt_argument)
+    if match is None:
+        return None
+    return (match.group(1) or match.group(2) or match.group(3) or "").strip() or None
 
 
 def extract_model(command: str, exec_re: re.Pattern[str] = CODEX_EXEC_RE) -> str | None:
@@ -675,8 +707,44 @@ def extract_model(command: str, exec_re: re.Pattern[str] = CODEX_EXEC_RE) -> str
     segment = _exec_command_segment(command, exec_re)
     if segment is None:
         return None
-    match = re.search(r"--model\s+(\S+)", segment)
-    return match.group(1) if match else None
+    model_option = _CODEX_MODEL_OPTION if exec_re is CODEX_EXEC_RE else _LONG_MODEL_OPTION
+    match = re.search(rf"(?<!\S){model_option}([^\s<>;&|]+)", _mask_shell_literals(segment))
+    if match is None:
+        return None
+    model = segment[match.start(1) : match.end(1)]
+    return model[1:-1] if model.startswith(("'", '"')) and model[-1] == model[0] else model
+
+
+def _literal_shell_path(word: str) -> Path:
+    return Path(word[1:-1] if word.startswith(("'", '"')) else word)
+
+
+def _read_agy_redirected_result(
+    command: str, detection_command: str, prompt_start: int, segment_end: int
+) -> tuple[int, str] | None:
+    prompt_argument = command[prompt_start:segment_end]
+    prompt_path = _agy_prompt_file_path(prompt_argument)
+    stdout_redirect = _AGY_STDOUT_REDIRECT_RE.search(prompt_argument)
+    exit_redirect = _AGY_EXIT_REDIRECT_RE.match(command, segment_end)
+    if not (prompt_path and _is_agy_prompt_path(prompt_path) and stdout_redirect and exit_redirect):
+        return None
+    if detection_command[prompt_start + stdout_redirect.start("operator")] != ">":
+        return None
+
+    directory = Path(prompt_path).parent
+    stdout_path = _literal_shell_path(stdout_redirect.group("path"))
+    exit_path = _literal_shell_path(exit_redirect.group("path"))
+    if stdout_path != directory / "out.md" or exit_path != directory / "exit":
+        return None
+
+    recorded_exit = _read_agy_file(exit_path)
+    if recorded_exit is None:
+        return None
+    try:
+        exit_code = int(recorded_exit.strip())
+    except ValueError:
+        return None
+    return exit_code, _read_agy_file(stdout_path) or ""
 
 
 def _classify_error(exit_code: int, output: str) -> str | None:
@@ -726,23 +794,25 @@ def main() -> None:
     command = tool_input.get("command", "")
     output = tool_response.get("stdout", "") or tool_response.get("content", "")
 
-    # 呼び出し検出は heredoc 本文・引用符内改行をマスクした文字列で行う
-    # （本文中の "codex exec" 等の例文や、quoted string 内の実改行に続く
-    # 文字列を実行呼び出しと誤検知しないため）。
     detection_command = _detection_command(command)
-
     is_codex = bool(CODEX_EXEC_RE.search(detection_command))
-    is_agy = not is_codex and bool(AGY_EXEC_RE.search(detection_command))
-    if not (is_codex or is_agy):
+    agy_match = None if is_codex else AGY_EXEC_RE.search(detection_command)
+    if not is_codex and agy_match is None:
         return
 
-    if is_codex:
+    redirected_result = None
+    if agy_match is None:
         tool = "codex"
         prompt = extract_codex_prompt(command)
         model = extract_model(command) or ""
     else:
         tool = "antigravity"
-        prompt = extract_agy_prompt(command)
+        segment_end = _find_segment_end(command, agy_match.end())
+        prompt = _extract_agy_prompt_value(command[agy_match.end() : segment_end])
+        if prompt:
+            redirected_result = _read_agy_redirected_result(
+                command, detection_command, agy_match.end(), segment_end
+            )
         model = extract_model(command, AGY_EXEC_RE) or ""
 
     if not prompt:
@@ -751,14 +821,19 @@ def main() -> None:
     # マスク（シークレット除去）→ 切り詰めの順序を必ず守る。切り詰め後にマスクすると
     # 固定長シークレットパターンが上限文字数の境界をまたいだ場合に検知漏れする。
     masked_prompt = _mask_secrets(prompt)
-    prompt = _truncate_prompt(masked_prompt)
+    prompt = _truncate_audit_text(masked_prompt)
 
     # exit_code は明示的に欠落判定する（デフォルト 0 だと失敗時の success 誤判定が起きる）
     exit_code = tool_response.get("exit_code")
+    if redirected_result is not None:
+        exit_code, output = redirected_result
     success = exit_code == 0 and bool(output)
     error_type = (
         _classify_error(exit_code, output) if (not success and exit_code is not None) else None
     )
+    response = _mask_secrets(output)
+    if redirected_result is not None:
+        response = _truncate_audit_text(response)
 
     duration_ms = tool_response.get("duration_ms")
 
@@ -773,7 +848,7 @@ def main() -> None:
             "tool": tool,
             "model": model,
             "prompt": prompt,
-            "response": _mask_secrets(output),
+            "response": response,
             "success": success,
             "exit_code": exit_code,
             "error_type": error_type,

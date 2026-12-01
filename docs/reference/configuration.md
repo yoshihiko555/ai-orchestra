@@ -100,9 +100,6 @@ antigravity:
 
   # agy コマンドに常に付与するフラグ（--dangerously-skip-permissions を含むと agy は使われない）
   flags: ""
-
-  # sandbox 内で実行する（通信先の許可が必要: antigravity-delegation 参照）
-  requires_sandbox_disable: false
 ```
 
 | キー                       | 型     | デフォルト           | 説明                                                                     |
@@ -111,8 +108,8 @@ antigravity:
 | `model`                    | string | `gemini-4-neon-high` | agy で使用するモデル slug                                                |
 | `model_allowlist`          | list   | `agy models` の ID   | slug 妥当性チェック用（無効な slug は agy が exit 1 で止める）           |
 | `flags`                    | string | `""`                 | agy に常時付与するフラグ                                                 |
-| `requires_sandbox_disable` | bool   | `false`              | sandbox 外での実行が必要か                                               |
 
+agy は Claude Code の sandbox の中で実行する（`requires_sandbox_disable` は持たない。通信先の許可は antigravity-delegation rule を参照）。
 `agy` が未導入・使えない・空の回答のときも、エージェントは `claude-direct` に戻る。モデルは `scripts/set-model.py antigravity <model>`（`task model:antigravity`）で切り替えられる。
 
 ### subagent セクション
