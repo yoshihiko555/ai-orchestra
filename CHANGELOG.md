@@ -22,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`codex.model` / `antigravity.model` が `-` で始まると、その CLI を使わないようにした**: オプションとして読まれる値を拒否する。`scripts/set-model.py` も同じ値を書き込まない。
 - **`enabled: "false"` などの文字列を無効として読むようにした**: `codex` / `antigravity` の節の `enabled` が対象。これまでは文字列 `"false"` が有効と読まれていた。
 - **`scripts/set-model.py` が行末のコメントを消さないようにした**: コメント付きの `model_allowlist` の項目も、同じモデルを重複して足さない。
-- **監査が取りこぼしていた `agy` / `codex` の呼び出しを記録するようにした**: 改行でつないだ呼び出し、パス付きの実行ファイル、`--model=x`、`--prompt=…`、単位付きの `timeout` に対応した。出力をファイルに受ける `agy` の標準手順の呼び出しも、成否と回答を記録する。
+- **監査が取りこぼしていた `agy` / `codex` の呼び出しを記録するようにした**: 改行でつないだ呼び出し、パス付きの実行ファイル、`--model=x`、`--prompt=…`、単位付きの `timeout` に対応した。出力をファイルに受ける `agy` の標準手順の呼び出しも、終わってから記録されるときは成否と回答を記録する（Bash がバックグラウンドへ移ったときは従来の判定のまま）。
 - **`antigravity.model_allowlist` が文字列の配列でないときに注意を出すようにした**: これまでは黙って無視していた。
 
 ## [0.3.10] - 2026-11-30

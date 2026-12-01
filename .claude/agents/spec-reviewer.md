@@ -102,8 +102,8 @@ codex exec --model <model> --sandbox <sandbox> <flags> "{spec review question}" 
 
 ## Review Process
 
-1. **Locate Specs**: Find relevant specification documents
-2. **Compare**: Check implementation against spec
+1. **Collect locations by the resolved tool first**: When the resolved tool is `antigravity` (the default), run agy as described in "CLI Usage" to collect the relevant specification sections and implementation locations before anything else. Do not start your own Read / Grep / Glob exploration until that agy run has finished or failed. With `api`, use the repo-reader agent the same way. Only with `claude-direct`, or after agy / the API failed, locate the specs yourself
+2. **Compare**: Verify the collected locations with Read, then check implementation against spec
 3. **Identify Gaps**: Find missing or deviated features
 4. **Verify Contracts**: Check API contracts, data schemas
 5. **Validate Criteria**: Check acceptance criteria
