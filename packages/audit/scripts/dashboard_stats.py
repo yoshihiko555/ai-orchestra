@@ -63,6 +63,7 @@ def calc_cli_stats(events: list[dict]) -> dict:
     return {
         "total": total,
         "codex": by_tool.get("codex", 0),
+        "antigravity": by_tool.get("antigravity", 0),
         "by_tool": dict(by_tool),
         "success": success,
         "success_rate": round((success / total) * 100, 1) if total > 0 else 0.0,

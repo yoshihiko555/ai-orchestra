@@ -46,7 +46,7 @@ from route_config import build_aliases, load_config
 _COMMAND_SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||[;|]")
 # セグメント先頭の環境変数代入（`FOO=bar` 形式）を読み飛ばすための判定。
 _ENV_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-_KNOWN_CLI_EXECUTABLES = ("codex",)
+_KNOWN_CLI_EXECUTABLES = ("codex", "agy")
 
 
 def _detect_cli_executable(command: str) -> str | None:
@@ -61,7 +61,7 @@ def _detect_cli_executable(command: str) -> str | None:
         command: Bash コマンド文字列。
 
     Returns:
-        検出した実行ファイル名（"codex"）。該当なしは None。
+        検出した実行ファイル名（"codex" / "agy"）。該当なしは None。
     """
     for segment in _COMMAND_SEGMENT_SPLIT_RE.split(command):
         tokens = segment.split()

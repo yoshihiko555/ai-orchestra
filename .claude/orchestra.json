@@ -81,36 +81,36 @@
       "config/core/task-memory.yaml": "c059d1d84cd186fcf7f20bb9ffcb7475b3355784a3a0c890f1a39312f4ffe9b1"
     },
     "agent-routing": {
-      "config/agent-routing/cli-tools.yaml": "ec356aa6321261018dcaae5d1d671870d594cce90a700c10ea9e13f9fc9bf987",
-      "agents/ai-architect.md": "caa3e5d37b58c7ceab1f1950da3412d897e0f39aa9929bde07dae272c92dd57e",
-      "agents/ai-dev.md": "245fb8fd9a10fc51330fafed1dbe2b8cc81a00f9f2697718e85a35e9e2ab2611",
-      "agents/api-designer.md": "712b08e07b9ce34a86023f8fcccbf6529703098d76f979503ba3d57cca6a56ce",
-      "agents/architect.md": "ebe8df30edb995d92f2fd825b18c19d2c7242200d0f22ec82f925549e599e3df",
-      "agents/architecture-reviewer.md": "0368729c47fffd63c84bf61baf0289747ca54077c69de2311eefa142b974f156",
-      "agents/auth-designer.md": "11d5b479b397286fe8549fff3cd11ce4dc06bc4128e58a314f5ae2b0e2534b61",
-      "agents/backend-go-dev.md": "5f0cf121b02d64f8ab501c916c4f6a6b333d398429e887e450869388057be181",
-      "agents/backend-python-dev.md": "da4b30a7c7e277e43f3190bc290b74fdbf15a6a5fcbcd545126052fb0d8130e2",
+      "config/agent-routing/cli-tools.yaml": "067f08cc89b6eb713050bf9ca955370f419c743d641dddab4b2e34bc61689483",
+      "agents/ai-architect.md": "ce86b12a1a27d43518c0b905ecb58bf3b5154a88f97d8a2fa350f3e2c2ceb29e",
+      "agents/ai-dev.md": "835cbad82fa2820cba554d9f39f569269670dee9c534fb494ca7a52818490976",
+      "agents/api-designer.md": "1007c34ceebd122d49830ca88c0da6d6e6b5852fc05b60f44d7846456f7faa96",
+      "agents/architect.md": "7ccc759d6d887ee2f890459ecf79ece845a19000fa364fc7cb690dcb87e5d5a5",
+      "agents/architecture-reviewer.md": "e1ee69a2c4c06f1873e837a61b045c1c34e74414e089952ec889fe02576e0388",
+      "agents/auth-designer.md": "08bc4a248bb5a5cc5e9c976c7899ad01e71ed99b64353e8441be68ef98ebe06f",
+      "agents/backend-go-dev.md": "f7cf267c5fb8fb04e28722ab88b2efd7053b759c018b0ab7d05965be94a563bb",
+      "agents/backend-python-dev.md": "d73054c9e051c945bbaea3456f272d19d6396c67480fcf35fc7cdd2f1d3ee81e",
       "agents/backend-ts-dev.md": "ccee2feb3a7a3f04060bfd71aeb81295fc5088d04015116084f0374f632cf39c",
-      "agents/code-reviewer.md": "58ed5049c466b6f105e47f678dbb15a99864a74bc83028be43b0dc8cd935c777",
-      "agents/data-modeler.md": "b0d30fb000edeb8768d6bd532854834af49b36a905692459dc7241c9bcf9d383",
-      "agents/debugger.md": "879fed9974409849420c910b06a2b59672da0443a620fdbd03438d5f50c5dac5",
+      "agents/code-reviewer.md": "8ba9eedca55eded0c5c2aeab22595cddff1d06bd3081a6ef24d79158d51416aa",
+      "agents/data-modeler.md": "fbcad150866864188035a1cb0efcf819684d7cd3a13e7d4cdc825a5c26be0ddb",
+      "agents/debugger.md": "e6bfd7341f4556fedebcabdcf1e448a3bd25037e1aa6e28d773be07e8ac86f7d",
       "agents/docs-writer.md": "387b272ccefd506197562f9da9b10de3f360355e2ae8dd07754e5dca8f2d0d95",
-      "agents/frontend-dev.md": "12a47dff0e7659dee72d99812c4867abf243a39f6ff14305fbe515ab81bd5660",
-      "agents/general-purpose.md": "7622d96a4d4f9712bc130579942f41cf210fa5e8774e3432c432ffe91eea0dde",
-      "agents/performance-reviewer.md": "21308247b9fa9383c4f2d555e3ff97053e182532315f55b0f099d2c5c7344bdb",
+      "agents/frontend-dev.md": "0d5d1539da89f1bd1decbf2189ec899def6e6182965155bbf17cf7bd5cc94b29",
+      "agents/general-purpose.md": "adb3cb29ecda4058e0535b06cf3a5f45e387f150d590d4643614f4a127a20603",
+      "agents/performance-reviewer.md": "a51ec936d248550d9d3f4a256a0c600b97e18201f6f4f2e467b3e2406d7e83d3",
       "agents/planner.md": "e820cc5b6e9e42b106edad324ab927edc9b53b13dc1dde62c456620736ac4079",
       "agents/prompt-engineer.md": "ad9b55d225805b47a50160c9ea4095dc11ff02466c56a1f934b44b135bb27148",
-      "agents/rag-engineer.md": "61a91db9cd660d85845b6ce1e726748ffefab45dbf88a1fe7016ba42a8763678",
+      "agents/rag-engineer.md": "88229a5d417710a71a6b13aa336405995b323a238e9015d793fcc1b1eb8b8fe9",
       "agents/requirements.md": "4caaa703214dd3ddd0f68f76038a238860df61bf29131e71485794e4c03033db",
-      "agents/researcher.md": "48916b27514e00c766a630ef89eb8bac7b561f61af425b595e62cddf9d62edb3",
-      "agents/security-reviewer.md": "971f8b9225c4b7004cd6c86fd51157323e30961b275539966b836fac0792f110",
+      "agents/researcher.md": "d9745386d6b6c5bb5eb9885f71e4d57bd04bdcfc2d154b1031dbf70dbe35c117",
+      "agents/security-reviewer.md": "c432ace77e6a0f9439343236b5a3156ba30fc45140da911a677e78ed4b56f9aa",
       "agents/spec-reviewer.md": "83e0f496b703cfda38b68ec8ed55d0c8fe96cb58d7633eaf6d4d0bab8b84f290",
       "agents/spec-writer.md": "ea8d53669e523c96c92a711a264e7b9d8a48425ba2395a83bf87809c2d14ddb0",
       "agents/tester.md": "52cb656b87db708af31f51921e54076f1e15cf598966b87190369a8f52eccb3c",
       "agents/testing-reality-checker.md": "52710daa71b002800c423181d472fecfb9c81e5e13eb4cf7b0279b43e661804f",
-      "agents/ux-reviewer.md": "14ceff6de78068de85320d2c75c571801f45d3906aa8df02605279c549eb313f",
-      "agents/adversarial-reviewer.md": "06cd7790863db77ee5a40cb118e926d012a8a490780aa8906571a3613b7336e3",
-      "agents/finding-verifier.md": "8e8c510e821867900c774bf15494ec760d5d58af2f84a6c1183ec38c05fd594d"
+      "agents/ux-reviewer.md": "79ec1f2abf054c6d6c65de0f1400feaa27186051f11f260f3328432fbcef0229",
+      "agents/adversarial-reviewer.md": "8ce1da2aa1edf2c2a7e0421a857c4a71f0ae2521434b894fd18c9d0e494d3102",
+      "agents/finding-verifier.md": "51f2cc915424ccd76a68870838eaa92300ba3043e6be195db749fd3d85336669"
     },
     "audit": {
       "config/audit/delegation-policy.json": "b092b5385d3ec51252c5781cdbafa2d2e55d075d9cb74d25e89b71e95279d231",
@@ -135,7 +135,7 @@
       "config/loop-harness/loops/issue-loop.yaml": "f0355b7d55a1dc603fbf65ec5721056511e7891a794d523934f02062832f5257"
     },
     "fail-logs": {
-      "config/fail-logs/fail-logs.yaml": "67f5a7a152264d11e203dfcb7b8d07a927a6f280ef032521e88e6357e023254e"
+      "config/fail-logs/fail-logs.yaml": "e05d0bb19d86ce9a517fea9308e50c9e9bb63249a4c1804d426274b59181eeda"
     },
     "skill-evolution": {
       "config/skill-evolution/skill-evolution.yaml": "f265050f94eacd1d25bff0d75e5e051c5ac237c0a04931344c6726f80f8e7e25"

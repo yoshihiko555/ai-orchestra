@@ -22,6 +22,9 @@ codex:
   sandbox:
     analysis: read-only
     implementation: workspace-write
+
+antigravity:
+  model: gemini-4-neon-high
 ```
 
 プロジェクト固有の上書き:
@@ -36,6 +39,7 @@ codex:
 
 - `codex.model` = `o3-pro`（local で上書き）
 - `codex.sandbox.analysis` = `read-only`（ベースの値を継続使用）
+- `antigravity.model` = `gemini-4-neon-high`（ベースの値を継続使用）
 
 ## 対象ファイル
 

@@ -32,6 +32,7 @@ from hook_common import (  # noqa: E402, F401
     load_package_config,
     resolve_agent_routing,
     resolve_agent_sandbox,
+    resolve_antigravity_section,
 )
 
 DEFAULT_IMPL_MAX_DIRECT_LINES = 10
@@ -620,9 +621,13 @@ def detect_agent(
 def build_aliases(config: dict) -> dict[str, list[str]]:
     """cli-tools.yaml の agents セクションから動的 aliases を構築。"""
     codex_enabled = is_cli_enabled("codex", config)
+    antigravity_available = (
+        is_cli_enabled("antigravity", config) and resolve_antigravity_section(config)[0] is not None
+    )
 
     aliases: dict[str, list[str]] = {
         "codex": ["bash:codex"] if codex_enabled else [],
+        "antigravity": ["bash:agy"] if antigravity_available else [],
         "claude-direct": [],
         "auto": [],
     }
@@ -630,6 +635,8 @@ def build_aliases(config: dict) -> dict[str, list[str]]:
     # auto の bash エイリアスは有効な CLI のみ
     if codex_enabled:
         aliases["auto"].append("bash:codex")
+    if antigravity_available:
+        aliases["auto"].append("bash:agy")
 
     for name in config.get("agents", {}):
         tool = get_agent_tool(name, config)

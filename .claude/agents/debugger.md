@@ -27,6 +27,7 @@ Do NOT hardcode model names or CLI options.
 
 ### Sandbox Policy
 
+Antigravity CLI（`agy`）は sandbox 内で直接実行する。
 Codex CLI は sandbox 内で動作しないため、`codex exec` の Bash 呼び出しに限り sandbox を無効化
 （`dangerouslyDisableSandbox: true`）して実行する（詳細規則が配布されている場合は
 `codex-delegation.md` を優先する）。
@@ -82,6 +83,19 @@ codex exec --model <codex.model> --sandbox <codex.sandbox> <codex.flags> "{debug
 
 外部CLIを呼ばず、自身の知識とツール（Read/Grep/Glob等）で処理する。
 
+### tool = "antigravity" の場合
+
+`antigravity-delegation` rule に従う。
+
+```bash
+# 依頼文は別の Bash 呼び出しで mktemp に書き出し、表示された絶対パスを渡す
+agy -p "$(cat '<依頼文を書いた一時ファイルの絶対パス>')" --model <antigravity.model> --print-timeout <秒>s < /dev/null
+```
+
+- `< /dev/null` は必須（stdin が開いたままだと agy は EOF まで待つ）
+- 回答が空なら exit 0 でも失敗として扱い、claude-direct に戻す（exit 非ゼロ・`agy` が無い・`--print-timeout` 超過も同様）
+- `antigravity.model` が空なら `--model` を省略する。`--dangerously-skip-permissions` は使わない
+- リポジトリを読ませるときは、依頼文に「組み込みの道具（grep_search / find_by_name / list_dir / view_file）だけを使い、run_command は使わない」と書く
 
 ### フォールバック
 

@@ -67,7 +67,7 @@ def render_dashboard(events: list[dict], session_id: str | None = None) -> str:
     lines.append("## CLI Calls")
     lines.append(
         f"  total: {cli_stats['total']} "
-        f"(codex: {cli_stats['codex']}, "
+        f"(codex: {cli_stats['codex']}, antigravity: {cli_stats['antigravity']}, "
         f"success_rate: {cli_stats['success_rate']}%)"
     )
     if cli_stats["errors_by_type"]:

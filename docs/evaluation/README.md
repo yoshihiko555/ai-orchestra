@@ -139,7 +139,7 @@ must 観点を将来 CI で実行可能な check へ写像する任意の sideca
 
 - 対話規約: 対話フェーズが AskUserQuestion を使い、Dialog Rules Policy に沿っているか
 - 非対話完結性: 外部 CLI 呼び出しが stdin 封じ・タイムアウト・exit code 判定を守り、ハングしないか
-- フォールバック: 外部 CLI（Codex）不能時に claude-direct へフォールバックするか
+- フォールバック: 外部 CLI（Codex / Antigravity）不能時に claude-direct へフォールバックするか
 - ルーティング尊重: `cli-tools.yaml`（+ `.local.yaml`）の enabled / tool 設定に従うか
 - 成果物規約: 生成物の置き場所・命名がスキル定義通りか
 

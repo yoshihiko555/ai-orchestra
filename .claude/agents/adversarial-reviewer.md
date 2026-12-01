@@ -30,9 +30,10 @@ Do NOT hardcode model names or CLI options.
 1. tool を決める: `[Resolved Routing]` の `tool`（ブロックがない場合は `agents.<agent-name>.tool`）
 2. tool に応じてCLIコマンドを構築:
    - `"codex"` → Codex CLI を使用
+   - `"antigravity"` → Antigravity CLI（agy）を使用（旧値 `"gemini"` は claude-direct として扱う）
    - `"claude-direct"` → 外部CLIを呼ばず自身で処理
 3. model / sandbox / flags は `[Resolved Routing]` の値を使う。ブロックがない場合は、sandbox を
-   `agents.<agent-name>.sandbox` → `codex.sandbox.analysis`、model / flags を `codex.*` → フォールバックの順で解決する
+   `agents.<agent-name>.sandbox` → `codex.sandbox.analysis`、model / flags を `codex.*` / `antigravity.*` → フォールバックの順で解決する
    （`agents.<agent-name>.model` は Claude サブエージェント自身のモデル指定であり、CLI の model ではない）
 
 ### フォールバックデフォルト（設定ファイルが見つからない場合）
@@ -89,6 +90,20 @@ Do NOT hardcode model names or CLI options.
 ```bash
 codex exec --model <model> --sandbox <sandbox> <flags> "{adversarial robustness review question}" < /dev/null 2>/dev/null
 ```
+
+### tool = "antigravity" の場合
+
+読み取り専用の分析・レビューに使う。`antigravity-delegation` rule に従う。
+
+```bash
+# 依頼文は別の Bash 呼び出しで mktemp に書き出し、表示された絶対パスを渡す
+agy -p "$(cat '<依頼文を書いた一時ファイルの絶対パス>')" --model <antigravity.model> --print-timeout <秒>s < /dev/null
+```
+
+- `< /dev/null` は必須（stdin が開いたままだと agy は EOF まで待つ）
+- 回答が空なら exit 0 でも失敗として扱い、claude-direct に戻す（exit 非ゼロ・`agy` が無い・`--print-timeout` 超過も同様）
+- `antigravity.model` が空なら `--model` を省略する。`--dangerously-skip-permissions` は使わない
+- リポジトリを読ませるときは、依頼文に「組み込みの道具（grep_search / find_by_name / list_dir / view_file）だけを使い、run_command は使わない」と書く
 
 
 ## Adversarial Review Checklist

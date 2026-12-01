@@ -817,7 +817,7 @@
     - packages/meta-harness/tests/test_overlay_validation.py::TestValidateConfigPatch::test_allowlisted_codex_model_is_accepted
     - packages/meta-harness/tests/test_overlay_validation.py::TestValidateConfigPatch::test_non_allowlisted_codex_model_is_rejected
     - packages/meta-harness/tests/test_overlay_validation.py::TestValidateConfigPatch::test_missing_or_empty_codex_model_allowlist_rejects_any_model
-  notes: human / proposer の tool は codex / claude-direct / auto / api を受理する。scalar 型、model slug / YAML の安全性と model membership を検証し、model allowlist の未定義・空配列は拒否する。
+  notes: human / proposer の tool は codex / antigravity / claude-direct / auto / api を受理する。scalar 型、model slug / YAML の安全性と model membership を検証し、model allowlist の未定義・空配列は拒否する。
 
 - ev_id: EV-67
   phase: 3

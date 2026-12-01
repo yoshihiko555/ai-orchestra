@@ -102,6 +102,8 @@ AI Orchestra の全パッケージ一覧と詳細。`packages/*/agents` と `pac
 | rule   | `orchestra-usage.md`      | AI Orchestra 使用ガイド                                  |
 | rule   | `agent-routing-policy.md` | エージェントルーティングポリシー                         |
 | rule   | `api-delegation.md`       | API 利用サブエージェントの呼出し・待機・根拠確認          |
+| rule   | `antigravity-delegation.md` | Antigravity CLI（`agy -p`）の委譲ルール（規約上の禁止事項・判定手順・長時間実行・空の回答の扱い） |
+| skill  | `antigravity-system`      | Antigravity CLI 利用ガイド（リサーチ・マルチモーダル）    |
 | config | `cli-tools.yaml`          | モデル名・サンドボックス・フラグの一元管理               |
 
 ### 提案の判定（`router.engine`）
@@ -258,7 +260,7 @@ Taskfile からも実行できる: `task agency:fetch`（clone を最新にす�
 | hook   | `audit-session-end.py`         | SessionEnd: セッション集計 + `session_end` 記録                           |
 | hook   | `audit-prompt.py`              | UserPromptSubmit: 期待ルート予測 + `prompt` 記録                          |
 | hook   | `audit-route.py`               | PostToolUse: 実ルート照合 + `route_decision` 記録                         |
-| hook   | `audit-cli.py`                 | PostToolUse(Bash): Codex CLI 呼び出しを `cli_call` として記録 |
+| hook   | `audit-cli.py`                 | PostToolUse(Bash): Codex / Antigravity CLI（`agy -p`）呼び出しを `cli_call` として記録 |
 | hook   | `audit-subagent-start.py`      | SubagentStart: サブエージェント開始を記録                                 |
 | hook   | `audit-subagent-end.py`        | SubagentStop: サブエージェント終了を記録                                  |
 | hook   | `audit-instructions-loaded.py` | InstructionsLoaded: 読み込まれた指示書を記録                              |

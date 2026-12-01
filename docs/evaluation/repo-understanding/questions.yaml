@@ -6,8 +6,8 @@ questions:
   - inject-shared-context.py の build_routing_value_lines が描画し、ハイフンで始まる profile には --profile= を使う
   evidence:
   - path: packages/core/hooks/inject-shared-context.py
-    start_line: 238
-    end_line: 253
+    start_line: 246
+    end_line: 261
     contains: profile_option =
 - id: L-02
   category: location
@@ -140,8 +140,8 @@ questions:
   - resolve_agent_routing は claude-direct に戻し、codex.enabled is false の理由を notes に追加する
   evidence:
   - path: packages/core/hooks/hook_common.py
-    start_line: 395
-    end_line: 407
+    start_line: 428
+    end_line: 441
     contains: resolved_tool = "claude-direct"
 - id: C-05
   category: configuration
@@ -194,12 +194,12 @@ questions:
     と provider_enabled を除き routing.api に格納し、build_routing_value_lines が描画する
   evidence:
   - path: packages/core/hooks/hook_common.py
-    start_line: 414
-    end_line: 438
+    start_line: 454
+    end_line: 477
     contains: routing["api"] = values
   - path: packages/core/hooks/inject-shared-context.py
-    start_line: 238
-    end_line: 253
+    start_line: 246
+    end_line: 261
     contains: 'lines.append(f"- api.{field}: {rendered}")'
 - id: X-04
   category: cross_file

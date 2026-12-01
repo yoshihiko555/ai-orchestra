@@ -51,7 +51,7 @@ def _read_cli_tools_yaml_raw() -> dict:
 
 
 # agents.<name>.tool が取りうる実行先の語彙（config-loading / codex-delegation ルール準拠）
-VALID_AGENT_TOOLS = frozenset({"codex", "claude-direct", "auto", "api"})
+VALID_AGENT_TOOLS = frozenset({"codex", "antigravity", "claude-direct", "auto", "api"})
 
 
 # =========================================================================
@@ -82,6 +82,7 @@ class TestRouteConfigLoadConfig:
         config = route_config.load_config({"cwd": str(REPO_ROOT)})
         expected = _read_cli_tools_yaml_raw()
         assert config.get("codex", {}).get("model") == expected["codex"]["model"]
+        assert config["antigravity"] == expected["antigravity"]
 
     def test_loads_agents_section(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """agents セクションが tool 値まで含めて読み込まれることを検証する。

@@ -145,6 +145,29 @@ class TestCalcCliStats:
 # ---------------------------------------------------------------------------
 # TestCalcSubagentStats
 # ---------------------------------------------------------------------------
+class TestCalcCliStatsAgy:
+    """EV-43: agy を codex と並べて CLI 別に集計する。"""
+
+    def test_counts_agy_alongside_codex(self) -> None:
+        events = [
+            {"type": "cli_call", "data": {"tool": "codex", "success": True}},
+            {"type": "cli_call", "data": {"tool": "antigravity", "success": True}},
+            {
+                "type": "cli_call",
+                "data": {"tool": "antigravity", "success": False, "error_type": "auth"},
+            },
+        ]
+        result = calc_cli_stats(events)
+        assert result["codex"] == 1
+        assert result["antigravity"] == 2
+        assert result["by_tool"] == {"codex": 1, "antigravity": 2}
+        assert "gemini" not in result
+
+    def test_no_agy_calls_does_not_raise(self) -> None:
+        result = calc_cli_stats([{"type": "cli_call", "data": {"tool": "codex", "success": True}}])
+        assert result["antigravity"] == 0
+
+
 class TestCalcSubagentStats:
     """calc_subagent_stats のテスト。"""
 
@@ -230,3 +253,38 @@ class TestRoutingSuggestionEvents:
         distribution = calc_event_distribution(with_routing)
         assert distribution.pop("routing_suggestion") == 1
         assert distribution == calc_event_distribution(sample_events)
+
+
+class TestAgyInTextReports:
+    """EV-43: dashboard / analyze-cli-usage のテキスト出力が agy を CLI 別に出す。"""
+
+    def test_dashboard_text_shows_agy(self) -> None:
+        dashboard = load_module("dashboard", "packages/audit/scripts/dashboard.py")
+        events = [
+            {"type": "cli_call", "data": {"tool": "codex", "success": True}},
+            {"type": "cli_call", "data": {"tool": "antigravity", "success": True}},
+        ]
+        text = dashboard.render_dashboard(events)
+        assert "codex: 1" in text
+        assert "antigravity: 1" in text
+
+    def test_dashboard_text_without_agy_does_not_raise(self) -> None:
+        dashboard = load_module("dashboard", "packages/audit/scripts/dashboard.py")
+        text = dashboard.render_dashboard([{"type": "cli_call", "data": {"tool": "codex"}}])
+        assert "antigravity: 0" in text
+
+    def test_analyze_cli_usage_counts_agy_by_tool(self) -> None:
+        analyze = load_module("analyze_cli_usage", "packages/audit/scripts/analyze-cli-usage.py")
+        calls = [
+            {"data": {"tool": "codex", "success": True, "prompt": "a"}},
+            {"data": {"tool": "antigravity", "success": True, "prompt": "b"}},
+        ]
+        result = analyze.analyze(calls)
+        assert result["by_tool"] == {"codex": 1, "antigravity": 1}
+        assert "antigravity: 1" in analyze.render_text(result, "all")
+
+    def test_analyze_cli_usage_without_agy_does_not_raise(self) -> None:
+        analyze = load_module("analyze_cli_usage", "packages/audit/scripts/analyze-cli-usage.py")
+        result = analyze.analyze([{"data": {"tool": "codex", "success": True}}])
+        assert "antigravity" not in result["by_tool"]
+        analyze.render_text(result, "all")

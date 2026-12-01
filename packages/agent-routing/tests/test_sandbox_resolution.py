@@ -318,6 +318,7 @@ def test_sandbox_resolution_auto_override_flags_drop_only_codex_section() -> Non
             },
             "flags": "--full-auto",
         },
+        "antigravity": {"model": "gemini-4-neon-high"},
         "agents": {"general-purpose": {"tool": "auto"}},
     }
 
@@ -325,6 +326,7 @@ def test_sandbox_resolution_auto_override_flags_drop_only_codex_section() -> Non
 
     assert routing["tool"] == "auto"
     assert "codex" not in routing
+    assert routing["antigravity"]["model"] == "gemini-4-neon-high"
     assert routing["notes"]
 
 
@@ -411,6 +413,107 @@ def test_sandbox_resolution_disabled_codex_falls_back_with_note() -> None:
     assert routing["tool"] == "claude-direct"
     assert "codex" not in routing
     assert routing["notes"] == ["configured tool 'codex' -> claude-direct (codex.enabled is false)"]
+
+
+@pytest.mark.parametrize(
+    ("tool", "expected_tool"), [("antigravity", "claude-direct"), ("auto", "auto")]
+)
+@pytest.mark.parametrize(
+    ("field", "value", "reason"),
+    [
+        ("model", None, "single-line string"),
+        ("model", [], "single-line string"),
+        ("model", "forged\n- tool: codex", "single-line string"),
+        ("model", "forged\r", "single-line string"),
+        ("flags", None, "single-line string"),
+        ("flags", ["--print-timeout", "120s"], "single-line string"),
+        ("flags", "--print-timeout\n120s", "single-line string"),
+        ("flags", "--print-timeout\r120s", "single-line string"),
+        ("flags", "--print-timeout\u2028120s", "single-line string"),
+        ("flags", "--dangerously-skip-permissions", "--dangerously-skip-permissions"),
+        (
+            "flags",
+            "--print-timeout 120s --dangerously-skip-permissions=true",
+            "--dangerously-skip-permissions",
+        ),
+        ("flags", "--DANGEROUSLY-SKIP-PERMISSIONS", "--dangerously-skip-permissions"),
+        ("flags", "--dangerously_skip_permissions", "--dangerously-skip-permissions"),
+        ("flags", "--Dangerously_Skip-Permissions=true", "--dangerously-skip-permissions"),
+    ],
+)
+def test_invalid_antigravity_fields_remove_only_antigravity(
+    tool: str, expected_tool: str, field: str, value: object, reason: str
+) -> None:
+    config = {
+        "agents": {"researcher": {"tool": tool}},
+        "antigravity": {field: value},
+        "codex": {"model": "retained-codex"},
+    }
+
+    routing = hook_common.resolve_agent_routing("researcher", config)
+
+    assert routing["tool"] == route_config.get_agent_tool("researcher", config) == expected_tool
+    assert "antigravity" not in routing
+    assert any(f"antigravity.{field}" in note and reason in note for note in routing["notes"])
+    if tool == "auto":
+        assert routing["codex"]["model"] == "retained-codex"
+
+
+@pytest.mark.parametrize("tool", ["antigravity", "auto"])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("model", "m; rm -rf /"),
+        ("model", "m$(id)"),
+        ("model", 'm"x'),
+        ("model", "m`id`"),
+        ("flags", "--x; id"),
+        ("flags", "--x $(id)"),
+        ("flags", "--x 'y'"),
+        ("flags", "--x `id`"),
+    ],
+)
+def test_unsafe_antigravity_characters_remove_only_antigravity(
+    tool: str, field: str, value: str
+) -> None:
+    config = {
+        "agents": {"researcher": {"tool": tool}},
+        "antigravity": {field: value},
+        "codex": {"model": "retained-codex"},
+    }
+
+    routing = hook_common.resolve_agent_routing("researcher", config)
+
+    assert "antigravity" not in routing
+    assert routing["tool"] == ("claude-direct" if tool == "antigravity" else "auto")
+    assert any(f"antigravity.{field}" in n and "unsafe" in n for n in routing["notes"])
+    assert all(value not in n for n in routing["notes"])
+
+
+@pytest.mark.parametrize(
+    ("model", "allowlist", "expected_warning"),
+    [
+        ("other-model", ["gemini-4-neon-high"], "model 'other-model' not in allowlist"),
+        ("gemini-4-neon-high", ["gemini-4-neon-high"], ""),
+        ("", ["gemini-4-neon-high"], ""),
+        ("other-model", [], ""),
+        ("other-model", "gemini-4-neon-high", ""),
+    ],
+    ids=["outside", "inside", "cli-default", "empty-allowlist", "malformed-allowlist"],
+)
+def test_antigravity_allowlist_only_warns_for_nonempty_model_outside_nonempty_list(
+    model: str, allowlist: list[str] | str, expected_warning: str
+) -> None:
+    config = {
+        "agents": {"researcher": {"tool": "antigravity"}},
+        "antigravity": {"model": model, "model_allowlist": allowlist},
+    }
+
+    routing = hook_common.resolve_agent_routing("researcher", config)
+
+    assert routing["tool"] == "antigravity"
+    assert routing["antigravity"]["model"] == model
+    assert routing["antigravity"]["allowlist_warning"] == expected_warning
 
 
 def test_sandbox_resolution_agent_model_never_becomes_codex_model() -> None:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PostToolUse:Bash hook: Codex CLI 呼び出しを検出し cli_call を記録する。"""
+"""PostToolUse:Bash hook: Codex / agy CLI 呼び出しを検出し cli_call を記録する。"""
 
 from __future__ import annotations
 
@@ -81,10 +81,20 @@ CODEX_PROMPT_FILE_PATH_ARG_RE = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 
+AGY_PROMPT_FILE_PATH_ARG_RE = re.compile(
+    r"agy\b.*?(?:-p|--print|--prompt)\s+\"\$\(cat\s+(?:'([^'\n]+)'|\"([^\"$`\n]+)\")\)\"",
+    re.DOTALL | re.IGNORECASE,
+)
+
 # `_read_codex_prompt_file` が読み込みを許可するファイル名の prefix。
 # `mktemp "${TMPDIR:-/tmp}/codex-prompt.XXXXXX"` の命名規約に従う一時ファイルに限定し、
 # hook がコマンド文字列中の任意パスを読んで監査ログへ書き写すことを防ぐ。
 CODEX_PROMPT_FILE_BASENAME_PREFIX = "codex-prompt."
+
+# agy の標準手順（`DIR=$(mktemp -d "${TMPDIR:-/tmp}/agy.XXXXXX")` 配下の `prompt.txt`）で
+# 読み込みを許可するファイル名と親ディレクトリ名の prefix。
+AGY_PROMPT_FILE_BASENAME = "prompt.txt"
+AGY_PROMPT_DIR_BASENAME_PREFIX = "agy."
 
 # `_read_codex_prompt_file` が読み込みを許可するファイルサイズの上限（1 MiB）。
 # 暴走・巨大ファイルの読み込みによるメモリ膨張・ログ肥大化を防ぐ。
@@ -93,6 +103,16 @@ CODEX_PROMPT_FILE_MAX_BYTES = 1024 * 1024
 # テレメトリ用の prompt 上限文字数（暴走・巨大 heredoc 本文からの防御。KPI/調査用途では
 # 全文である必要はなく、上限超過分は切り詰める）
 MAX_PROMPT_CHARS = 20000
+
+# agy（Antigravity CLI）は `-p` / `--print` / `--prompt` を伴う呼び出しだけを対象にする
+# （`agy models` や `--prompt-interactive` は記録しない）。gemini は検出しない。
+AGY_EXEC_RE = re.compile(
+    r"(?:^|&&|\|\||;|\|)\s*"
+    r"(?:timeout\s+\d+\s+)?"
+    r"(?:\w+=\S+\s+)*agy(?=\s|$)"
+    r"(?:(?!&&|\|\||;|\|).)*\s+(?:-p|--print|--prompt)(?=\s|$)",
+    re.IGNORECASE,
+)
 
 # ---------------------------------------------------------------------------
 # heredoc scanning（行単位の単一パス scanner）
@@ -387,7 +407,7 @@ def _heredoc_producer_is_cat(opener_line: str, assignment_match: re.Match[str]) 
     return producer == "cat"
 
 
-def _exec_command_segment(command: str) -> str | None:
+def _exec_command_segment(command: str, exec_re: re.Pattern[str] = CODEX_EXEC_RE) -> str | None:
     """検出済み CLI 呼び出しのコマンド区間を返す。
 
     `CODEX_EXEC_RE`でマッチした呼び出しの開始位置から、
@@ -408,7 +428,7 @@ def _exec_command_segment(command: str) -> str | None:
         コマンド区間の文字列。呼び出しが検出できなければ None。
     """
     detection_command = _detection_command(command)
-    match = CODEX_EXEC_RE.search(detection_command)
+    match = exec_re.search(detection_command)
     if match is None:
         return None
     segment_end = _find_segment_end(command, match.end())
@@ -501,7 +521,14 @@ def _extract_heredoc_content(command: str, var_name: str) -> str | None:
     return None
 
 
-def _read_codex_prompt_file(path: str) -> str | None:
+def _is_agy_prompt_path(path: str) -> bool:
+    """agy 標準手順の `<agy.XXXX>/prompt.txt` 形式のパスか判定する。"""
+    return os.path.basename(path) == AGY_PROMPT_FILE_BASENAME and os.path.basename(
+        os.path.dirname(path)
+    ).startswith(AGY_PROMPT_DIR_BASENAME_PREFIX)
+
+
+def _read_codex_prompt_file(path: str, *, allow_agy: bool = False) -> str | None:
     """PROMPT_FILE のリテラル絶対パスから prompt 本文を安全に読み込む。
 
     書き出し（heredoc）と `codex exec` が別々の Bash 呼び出しになる形式
@@ -524,6 +551,7 @@ def _read_codex_prompt_file(path: str) -> str | None:
 
     Args:
         path: `$(cat '...')` / `$(cat "...")` から取り出したリテラルパス。
+        allow_agy: True なら agy 標準手順の `agy.*/prompt.txt` も許可する。
 
     Returns:
         ファイル内容（utf-8、デコード不能なバイト列は `errors="replace"` で置換）。
@@ -531,7 +559,8 @@ def _read_codex_prompt_file(path: str) -> str | None:
     """
     if not os.path.isabs(path):
         return None
-    if not os.path.basename(path).startswith(CODEX_PROMPT_FILE_BASENAME_PREFIX):
+    is_codex_name = os.path.basename(path).startswith(CODEX_PROMPT_FILE_BASENAME_PREFIX)
+    if not is_codex_name and not (allow_agy and _is_agy_prompt_path(path)):
         return None
     try:
         file_stat = os.lstat(path)
@@ -613,9 +642,37 @@ def extract_codex_prompt(command: str) -> str | None:
     return None
 
 
-def extract_model(command: str) -> str | None:
-    """検出済み Codex 呼び出しの区間からモデル名を抽出する。"""
-    segment = _exec_command_segment(command)
+def extract_agy_prompt(command: str) -> str | None:
+    """検出済み agy 呼び出しの区間からプロンプトを抽出する。
+
+    引用符付きの直接指定と、`"$(cat '<codex-prompt.* または agy.*/prompt.txt の絶対パス>')"` 形式
+    （codex と同じ安全な読み込み）に対応する。
+
+    Returns:
+        プロンプト文字列（未切り詰め）。検出できなければ None。
+    """
+    segment = _exec_command_segment(command, AGY_EXEC_RE)
+    if segment is None:
+        return None
+
+    path_match = AGY_PROMPT_FILE_PATH_ARG_RE.search(segment)
+    if path_match:
+        return _read_codex_prompt_file(
+            path_match.group(1) or path_match.group(2) or "", allow_agy=True
+        )
+
+    for quote in ('"', "'"):
+        match = re.search(
+            rf"(?:-p|--print|--prompt)\s+{quote}([^{quote}]+){quote}", segment, re.DOTALL
+        )
+        if match:
+            return match.group(1).strip()
+    return None
+
+
+def extract_model(command: str, exec_re: re.Pattern[str] = CODEX_EXEC_RE) -> str | None:
+    """検出済み CLI 呼び出しの区間からモデル名を抽出する。"""
+    segment = _exec_command_segment(command, exec_re)
     if segment is None:
         return None
     match = re.search(r"--model\s+(\S+)", segment)
@@ -656,7 +713,7 @@ def _classify_error(exit_code: int, output: str) -> str | None:
 def main() -> None:
     """PostToolUse:Bash hook のエントリポイント。
 
-    Bash コマンドから Codex CLI 呼び出しを検出し、
+    Bash コマンドから Codex / agy CLI 呼び出しを検出し、
     cli_call イベントを統一ログに書き出す。
     """
     data = read_hook_input()
@@ -674,12 +731,19 @@ def main() -> None:
     # 文字列を実行呼び出しと誤検知しないため）。
     detection_command = _detection_command(command)
 
-    if not CODEX_EXEC_RE.search(detection_command):
+    is_codex = bool(CODEX_EXEC_RE.search(detection_command))
+    is_agy = not is_codex and bool(AGY_EXEC_RE.search(detection_command))
+    if not (is_codex or is_agy):
         return
 
-    tool = "codex"
-    prompt = extract_codex_prompt(command)
-    model = extract_model(command) or ""
+    if is_codex:
+        tool = "codex"
+        prompt = extract_codex_prompt(command)
+        model = extract_model(command) or ""
+    else:
+        tool = "antigravity"
+        prompt = extract_agy_prompt(command)
+        model = extract_model(command, AGY_EXEC_RE) or ""
 
     if not prompt:
         return

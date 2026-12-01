@@ -10,7 +10,7 @@ AI Orchestra は AI コーディングの実行基盤を 3 つの層で組み立
 | --------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Prompt**            | 何を指示するか           | facets（policies / instructions / output-contracts）から合成する Skill・Rule                                                                     |
 | **Context**           | 何を踏まえるか           | `AGENTS.md` テンプレート（Claude Code / Codex 共通）、config の階層上書き、`.claude/context/` のセッション間共有                   |
-| **Harness**           | どう実行するか           | hooks、agent-routing（30 エージェント）、packages 配布、外部 CLI（Codex）協調                                                      |
+| **Harness**           | どう実行するか           | hooks、agent-routing（30 エージェント）、packages 配布、外部 CLI（Codex / Antigravity）協調                                                      |
 | **Coherence（CoDD）** | 変更が入っても整合を保つ | `packages/codd`：各ドキュメントの `codd:` フロントマターで依存を宣言し、`scan` で依存グラフ構築・`validate` で不整合検出・`ack` で追従確認の記録 |
 
 最初の 3 層が「一度うまく動かす」ための基盤であるのに対し、**CoDD（Coherence-Driven Development / 整合性駆動開発）** は「要件や設計が変わったとき、波及先の成果物まで整合を保つ」ことを扱うレイヤー。AI Orchestra ではこれを独立パッケージ `packages/codd`（essential プリセット）として配布レールに載せ、導入先プロジェクトが生成するドキュメントまで整合性管理の対象にする。
@@ -69,6 +69,7 @@ GitHub App token を使う場合は `comment-author: "<app-slug>[bot]"` を指�
 Claude Code (Orchestrator)
     │
     ├── Codex CLI            # `cli-tools.yaml` の設定に応じて利用（役割は config-driven）
+    ├── Antigravity CLI (agy) # `cli-tools.yaml` の設定に応じて利用（役割は config-driven）
     │
     ├── $AI_ORCHESTRA_DIR/packages/
     │   ├── core/                     # 共通ユーティリティ
@@ -463,7 +464,9 @@ UserPromptSubmit のエージェント提案は、プロジェクトに `.claude
 CLI はパス・担当・判定理由・テスト判定の 4 列を TSV で出す。担当があり、パスが `test_patterns` に当たる行の 4 列目は `test`、それ以外は `-`。ファイルパスと `--project` には、半角スペースを含む印字可能な文字を使える。
 
 `spec-reviewer` と `/reverse` の `reverse-coordinator` は既定で `repo-reader`（Gemini）に結び付き、実装・設計書やリポジトリの概観に必要な該当箇所を agent で集めます。裏取りと判定は Claude 自身が行います。
-`researcher` は `research` のまま、Web・添付の調査には `orchex llm ask --profile research`、リポジトリの調査には `orchex llm agent --profile research` を使い分けます。3エージェントとも、キー未設定・プロバイダ無効・SDK未導入の場合は理由付きで `claude-direct` に戻り、Claude だけで調査を完結させます。
+`spec-reviewer` と `reverse-coordinator` は、キー未設定・プロバイダ無効・SDK未導入の場合は理由付きで `claude-direct` に戻り、Claude だけで調査を完結させます。
+
+`researcher` は既定で `tool: antigravity` とし、Antigravity CLI（`agy -p`）で Web・ドキュメント・リポジトリを調べます（ADR-20261201-074）。`agy` が未導入・使えない・空の回答のとき、または `antigravity.enabled: false`（`cli-tools.local.yaml`）のときは、理由付きで `claude-direct` に戻り、Claude 自身が Read / Grep / Glob / WebSearch / WebFetch で調査します。API で調べたいときは `cli-tools.local.yaml` で `agents.researcher.tool: api`（`api_profile: research`。Web・添付は `orchex llm ask`、リポジトリは `orchex llm agent`）にします。Antigravity の利用は、改変していない `agy` を `agy -p` で呼ぶ形に限ります（規約上の条件と手順は `antigravity-delegation` ルール）。
 
 meta-harness の `routing-config` 候補でも `agents.*.tool: api` を指定できます。`api_profile` は既存の設定を引き継ぎ、プロファイルを解決できない場合は `claude-direct` に戻ります。
 
@@ -561,6 +564,7 @@ after-plan hook の発火条件と既存の advisory は変更しません。詳
 | `/issue-create`       | GitHub Issue の作成と計画策定                                 |
 | `/issue-fix`          | Issue ベースの計画→実装→テスト→レビューフロー                 |
 | `/codex-system`       | `cli-tools.yaml` に基づく Codex 利用ガイド（config-driven）   |
+| `/antigravity-system` | Antigravity CLI（agy）でのリサーチ・マルチモーダル処理        |
 | `/order`              | 対話の結論を発注書（plan ファイル / Issue）に書き出す         |
 | `/design`             | 設計テンプレート                                              |
 | `/design-tracker`     | 設計記録                                                      |

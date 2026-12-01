@@ -298,6 +298,32 @@ class TestLoadCliToolsConfig:
         result = hook_common.load_cli_tools_config(str(tmp_path))
         assert result == {}
 
+    def test_local_antigravity_disable_preserves_base_model_and_flags(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("AI_ORCHESTRA_DIR", raising=False)
+        project_dir = self._write_configs(
+            tmp_path,
+            base_yaml=(
+                "antigravity:\n  enabled: true\n  model: gemini-4-neon-high\n"
+                "  flags: --print-timeout 120s\n"
+                "agents:\n  researcher:\n    tool: antigravity\n"
+            ),
+            local_yaml="antigravity:\n  enabled: false\n",
+        )
+
+        config = hook_common.load_cli_tools_config(project_dir)
+        routing = hook_common.resolve_agent_routing("researcher", config)
+
+        assert config["antigravity"] == {
+            "enabled": False,
+            "model": "gemini-4-neon-high",
+            "flags": "--print-timeout 120s",
+        }
+        assert (
+            routing["tool"] == hook_common.get_agent_tool("researcher", config) == "claude-direct"
+        )
+        assert "antigravity" not in routing
+        assert any("antigravity.enabled is false" in note for note in routing["notes"])
+
 
 class TestSafeHookExecution:
     """safe_hook_execution のテスト。"""
