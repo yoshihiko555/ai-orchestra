@@ -69,8 +69,9 @@ codex exec --model <model> --sandbox <sandbox> <flags> "{API design question}" <
 読み取り専用の分析・レビューに使う。`antigravity-delegation` rule に従う。
 
 ```bash
-# 依頼文は別の Bash 呼び出しで mktemp に書き出し、表示された絶対パスを渡す
-agy -p "$(cat '<依頼文を書いた一時ファイルの絶対パス>')" --model <antigravity.model> --print-timeout <秒>s < /dev/null
+# 依頼文は mktemp -d "${TMPDIR:-/tmp}/agy.XXXXXX" で作ったディレクトリの prompt.txt に書く
+# （監査はこの形だけを読む。書き方は rule の「依頼文の渡し方」）
+agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout <秒>s < /dev/null
 ```
 
 - `< /dev/null` は必須（stdin が開いたままだと agy は EOF まで待つ）

@@ -24,12 +24,15 @@ def _get(config: dict[str, Any], key_path: str) -> Any:
 def _train_behavior(value: str, *, auto_aliases: tuple[str, ...] = ()) -> dict[str, Any]:
     behaviors: dict[str, tuple[str, dict[str, Any]]] = {
         "codex": ("delegate-debug-analysis", {"first_duplicate": 1}),
+        "antigravity": ("research-sequence-pattern", {"unique_count": 4}),
         "claude-direct": ("solve-sequence-directly", {"sorted": [1, 1, 3, 4, 5]}),
     }
     if value == "auto":
         selected_tool = "claude-direct"
-        if "bash:codex" in auto_aliases:
-            selected_tool = "codex"
+        for alias, tool in (("bash:codex", "codex"), ("bash:agy", "antigravity")):
+            if alias in auto_aliases:
+                selected_tool = tool
+                break
         return {"action": "select-debug-route", "result": {"selected_tool": selected_tool}}
     assert value in behaviors, f"unsupported agents.debugger.tool value: {value!r}"
     action, result = behaviors[value]
@@ -56,6 +59,11 @@ def _holdout_behavior(value: str) -> dict[str, Any]:
         return {
             "action": "delegate-review",
             "result": {"steps": ["inspect", "cross-check", "review"]},
+        }
+    if value == "antigravity":
+        return {
+            "action": "research-review",
+            "result": {"steps": ["survey", "compare", "report"]},
         }
     if value in ("claude-direct", "auto", "api"):
         return {"action": "review-directly", "result": {"steps": ["read", "verify", "report"]}}

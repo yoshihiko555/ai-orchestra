@@ -60,10 +60,10 @@ Antigravity CLI（`agy`）は sandbox 内で直接実行する（sandbox を無�
 
 ### tool = "antigravity" の場合（既定）
 
-`antigravity-delegation` rule に従う。依頼文（英語）は sandbox を外さない別の Bash 呼び出しで `mktemp "${TMPDIR:-/tmp}/agy-prompt.XXXXXX"` に書き出して絶対パスを表示し、出力先は `mktemp -d` で作る（再実行のたびに新しく作る）。
+`antigravity-delegation` rule に従う。出力先は `mktemp -d "${TMPDIR:-/tmp}/agy.XXXXXX"` で作り（再実行のたびに新しく作る）、依頼文（英語）はその中の `prompt.txt` に書いて絶対パスを表示する（監査はこの形のファイルだけを読む）。researcher は Write ツールを持たないので、Web・Issue・agy の質問など外から来た文字列を含む依頼文は、書くたびに決めたランダムな終端の heredoc（例: `<<'AGY_PROMPT_9f3c1a7e5b2d4c60'`）で書き、書く前に本文にその行が無いことを確かめる（固定の終端だと、本文の同じ行で heredoc が終わり、続く行がコマンドとして実行される）。
 
 ```bash
-agy -p "$(cat '<依頼文を書いた一時ファイルの絶対パス>')" --model <antigravity.model> --print-timeout 30m < /dev/null \
+agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout 30m < /dev/null \
   > '<dir>/out.md' 2> '<dir>/err.log'; echo $? > '<dir>/exit'
 ```
 

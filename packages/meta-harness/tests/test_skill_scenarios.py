@@ -536,6 +536,14 @@ def test_routing_behavior_oracle_outcome_varies_with_materialized_value(
             },
         ),
         (
+            "antigravity",
+            {
+                "resolved_value": "antigravity",
+                "action": "research-sequence-pattern",
+                "result": {"unique_count": 4},
+            },
+        ),
+        (
             "claude-direct",
             {
                 "resolved_value": "claude-direct",
@@ -562,6 +570,7 @@ def test_routing_behavior_oracle_covers_agent_router_tool_values(
         tmp_path,
         base={
             "codex": {"enabled": True},
+            "antigravity": {"enabled": True, "model": "gemini-3-pro"},
             "agents": {"debugger": {"tool": configured_tool}},
         },
         local_overrides={},
@@ -610,6 +619,69 @@ def test_routing_behavior_holdout_oracle_accepts_api_review(
     )
     with pytest.raises(AssertionError, match="materialized routing config"):
         fixture.assert_behavior(tmp_path, "holdout", Path(artifact_name))
+
+
+def test_routing_behavior_holdout_oracle_accepts_antigravity_review(
+    tmp_path: Path,
+) -> None:
+    _stub_hook_common()
+    fixture = _routing_behavior_oracle_fixture()
+    _write_routing_config_files(
+        tmp_path,
+        base={"agents": {"architect": {"tool": "codex"}}},
+        local_overrides={"agents": {"architect": {"tool": "antigravity"}}},
+    )
+    artifact_name = "routing-behavior-holdout.json"
+    artifact_path = tmp_path / artifact_name
+    artifact = {
+        "resolved_key": "agents.architect.tool",
+        "resolved_value": "antigravity",
+        "action": "research-review",
+        "result": {"steps": ["survey", "compare", "report"]},
+    }
+    artifact_path.write_text(json.dumps(artifact), encoding="utf-8")
+
+    fixture.assert_behavior(tmp_path, "holdout", Path(artifact_name))
+
+    artifact_path.write_text(
+        json.dumps({**artifact, "action": "review-directly"}), encoding="utf-8"
+    )
+    with pytest.raises(AssertionError, match="materialized routing config"):
+        fixture.assert_behavior(tmp_path, "holdout", Path(artifact_name))
+
+
+def test_routing_behavior_train_oracle_auto_selects_antigravity_when_codex_disabled(
+    tmp_path: Path,
+) -> None:
+    _stub_hook_common()
+    fixture = _routing_behavior_oracle_fixture()
+    _write_routing_config_files(
+        tmp_path,
+        base={
+            "codex": {"enabled": False},
+            "antigravity": {"enabled": True, "model": "gemini-3-pro"},
+            "agents": {"debugger": {"tool": "auto"}},
+        },
+        local_overrides={},
+    )
+    artifact_name = "routing-behavior-train.json"
+    artifact_path = tmp_path / artifact_name
+    artifact = {
+        "resolved_key": "agents.debugger.tool",
+        "resolved_value": "auto",
+        "action": "select-debug-route",
+        "result": {"selected_tool": "antigravity"},
+    }
+    artifact_path.write_text(json.dumps(artifact), encoding="utf-8")
+
+    fixture.assert_behavior(tmp_path, "train", Path(artifact_name))
+
+    artifact_path.write_text(
+        json.dumps({**artifact, "result": {"selected_tool": "claude-direct"}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="materialized routing config"):
+        fixture.assert_behavior(tmp_path, "train", Path(artifact_name))
 
 
 def test_routing_behavior_train_oracle_uses_api_fallback_without_profile(
