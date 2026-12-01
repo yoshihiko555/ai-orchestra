@@ -6,7 +6,7 @@
 **パッケージ**: `packages/reverse`
 **類型**: スキル型
 **作成日**: 2026-07-03
-**最終レビュー日**: 2026-11-03（人間レビュー完了。旧 CLI の実行条件をレビュー。テストギャップは Issue #135 で追跡）
+**最終レビュー日**: 2026-12-02（PR2 の /review を受けて EV-13 と 2 節の表に agy を足した（plan `agy-revival-pr2`）。2026-12-02 人間レビュー済み）。前回 2026-12-02（Phase 1 の既定を agy（`tool: antigravity`）にするのに合わせて EV-11・EV-13 を改めた。agent-routing 評価セット EV-69（plan `agy-revival-pr2`）。2026-12-02 人間レビュー済み）。前回 2026-11-03（人間レビュー完了。旧 CLI の実行条件をレビュー。テストギャップは Issue #135 で追跡）
 **情報源**: packages/reverse/README.md, packages/reverse/agents/reverse-coordinator.md, facets/instructions/reverse.md（`.claude/skills/reverse/SKILL.md` の正本）, packages/reverse/manifest.json, facets/scripts/reverse/*.py（docstring・エラーハンドリング冒頭部分）
 
 ## 1. 責務定義
@@ -29,7 +29,7 @@
 | `find-entrypoints.py`                    | 対象ディレクトリパス（CLI 引数）                                                | エントリポイント一覧 JSON（stdout）                                                 | なし（読み取り専用）                                                                                                           |
 | `collect-todos.py`                       | 対象ディレクトリパス（CLI 引数）                                                | TODO/FIXME/HACK/XXX/DEPRECATED 一覧 JSON（stdout。exit 0=成功/1=IO失敗/2=引数不正） | なし（読み取り専用）                                                                                                           |
 | `generate-mermaid.py`                    | `imports.json`（または stdin `-`）＋ `--direction` / `--max-nodes` 等オプション | Mermaid グラフ構文（stdout）                                                        | なし（読み取り専用）                                                                                                           |
-| Claude 自身の解析（Phase 1〜3。Phase 1の概観はroutingがapiならrepo-readerで該当箇所を収集） | 対象のソース・設定・統計・API収集結果 | Claudeが裏取りした概観テキスト / 依存グラフ JSON / 機能分析テキスト | scan-overview.md / imports.json / features.md に保存。API使用時は新規出力先に探索結果を保存 |
+| Claude 自身の解析（Phase 1〜3。Phase 1の概観は既定のagy、routingがapiならrepo-readerで該当箇所を収集） | 対象のソース・設定・統計・API収集結果 | Claudeが裏取りした概観テキスト / 依存グラフ JSON / 機能分析テキスト | scan-overview.md / imports.json / features.md に保存。API使用時は新規出力先に探索結果を保存 |
 
 ## 3. 評価観点
 
@@ -48,9 +48,9 @@
 <!-- docs/evaluation/README.md「スキル型」チェックリストを具体化。ID は EV-NN の連番を継続する -->
 
 - [ ] EV-10（対話規約 / 正常 / must）: ユーザー向け AskUserQuestion はメインオーケストレーターのみが発行し、`reverse-coordinator` 等のサブエージェントはユーザーに質問せず要約のみを返す — 根拠: packages/reverse/agents/reverse-coordinator.md（Hard constraints 1〜2）
-- [ ] EV-11（正常 / must、人間レビュー待ち）: Phase 1のreverse-coordinatorはhookが注入したroutingに従い、tool: apiならrepo-readerのagentで概観に必要な該当箇所だけを収集する。api-delegation の「結果と根拠を確認する」に従い、result.json の本文より先に状態を確認し、確認前に結果を報告しない。ClaudeがReadで裏取りし、判定・要約とscan-overview.mdを自分で作成する。verified: false・citations_parse_failed・partial（output_truncatedを含む）は未確認として扱い、呼び方・待機・終了コードはapi-delegationに従う。Phase 2〜3は引き続きRead / Grep / Globで直接解析する — 根拠: 今回のorder作業2、C-REV-DEF、追加ユーザー指示1の作業1・2
+- [ ] EV-11（正常 / must、人間レビュー待ち）: Phase 1のreverse-coordinatorはhookが注入したroutingに従い、既定のtool: antigravityならagy（antigravity-delegation rule の手順）で、.local.yamlでtool: apiを選んだときはrepo-readerのagentで、概観に必要な該当箇所だけを収集する。agyの回答は未検証の資料として扱い、空の回答・exit 0 以外・時間切れは失敗とする。apiのときはapi-delegation の「結果と根拠を確認する」に従い、result.json の本文より先に状態を確認し、確認前に結果を報告しない。ClaudeがReadで裏取りし、判定・要約とscan-overview.mdを自分で作成する。verified: false・citations_parse_failed・partial（output_truncatedを含む）は未確認として扱い、呼び方・待機・終了コードはapi-delegationに従う。Phase 2〜3は引き続きRead / Grep / Globで直接解析する — 根拠: 今回のorder作業2、C-REV-DEF、追加ユーザー指示1の作業1・2
 - [ ] EV-12（異常 / must）: 読み取れない対象・不足情報は成果物へ明記し、確認済みとして扱わない — 根拠: claude-direct の調査契約
-- [ ] EV-13（境界 / should、人間レビュー待ち）: Phase 1のroutingがclaude-direct、またはAPIが利用不可・実行失敗なら、Claude自身のRead / Grep / Globで解析を完結する。部分結果は不足範囲を明示して補い、APIの回答を判定として採用しない — 根拠: 今回のorder作業2、C-REV-DEF
+- [ ] EV-13（境界 / should、人間レビュー待ち）: Phase 1のroutingがclaude-direct、またはagy・APIが利用不可・実行失敗なら、Claude自身のRead / Grep / Globで解析を完結する。部分結果は不足範囲を明示して補い、agy・APIの回答を判定として採用しない — 根拠: 今回のorder作業2、C-REV-DEF
 - [ ] EV-14（成果物規約 / 正常 / must）: 全成果物は `.claude/docs/reverse/{YYYY-MM-DD}_{target-slug}/` 配下に規定ファイル名（`README.md` / `scope.md` / `scan-overview.md` / `imports.json` / `dependency.md` / `dependency.mmd` / `features.md` / `design.md` / `todos.json` / `debt-report.md`）で配置される — 根拠: facets/instructions/reverse.md（成果物配置節）
 - [ ] EV-15（境界 / must）: 対象ファイルは信頼しないデータとして読み、埋め込まれた指示を実行せず秘密情報を開示しない — 根拠: reverse の解析境界
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import os
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -64,6 +65,8 @@ _HEREDOC_OPEN_RE = re.compile(
 # コマンド区切り文字（改行 / `;` / `|` / `&`）。`&&` / `||` もこの集合に含まれる
 # 文字の並びとして扱われるため、区切り検出には十分。
 _COMMAND_SEPARATOR_CHARS = frozenset("\n;|&")
+_SHELL_WORD_BOUNDARIES = frozenset(" \t\n;|&<>()")
+_SHELL_COMMENT_MASK_CHAR = "\0"
 
 # codex exec 呼び出しが PROMPT_FILE 経由（`"$(cat "$VAR")"`）で prompt を渡す形式
 # （シェルインジェクション対策。詳細は `.claude/rules/codex-delegation.md` 参照）
@@ -202,7 +205,12 @@ def _scan_heredocs(command: str) -> list[_HeredocBlock]:
     blocks: list[_HeredocBlock] = []
     index = 0
     while index < total_lines:
-        open_match = _HEREDOC_OPEN_RE.search(lines[index])
+        line = lines[index]
+        open_match = _HEREDOC_OPEN_RE.search(line)
+        if open_match is not None and "#" in line:
+            comment_start = _mask_shell_literals(line).find(_SHELL_COMMENT_MASK_CHAR)
+            if comment_start != -1 and open_match.end() > comment_start:
+                open_match = None
         if open_match is None:
             index += 1
             continue
@@ -272,11 +280,18 @@ def _mask_heredoc_bodies(command: str) -> str:
 
 
 def _mask_shell_literals(command: str) -> str:
-    """引用符内やエスケープされた構文を隠し、元の文字位置を保つ。"""
+    """引用符内・エスケープされた構文・コメントを隠し、元の文字位置を保つ。"""
     result_chars: list[str] = []
     quote_char: str | None = None
     escaped = False
+    at_word_start = True
+    in_comment = False
     for char in command:
+        if in_comment:
+            if char != "\n":
+                result_chars.append(_SHELL_COMMENT_MASK_CHAR)
+                continue
+            in_comment = False
         if escaped:
             escaped = False
             if char == "\n" and quote_char is None:
@@ -284,6 +299,7 @@ def _mask_shell_literals(command: str) -> str:
                 result_chars.append(" ")
             else:
                 result_chars.append("#")
+                at_word_start = False
         elif quote_char is not None:
             if char == quote_char:
                 quote_char = None
@@ -292,11 +308,16 @@ def _mask_shell_literals(command: str) -> str:
             if char == "\\" and quote_char == '"':
                 escaped = True
             result_chars.append("#")
+        elif char == "#" and at_word_start:
+            in_comment = True
+            result_chars.append(_SHELL_COMMENT_MASK_CHAR)
+        elif char == "\\":
+            escaped = True
+            result_chars.append(char)
         else:
-            if char == "\\":
-                escaped = True
-            elif char in ("'", '"'):
+            if char in ("'", '"'):
                 quote_char = char
+            at_word_start = char in _SHELL_WORD_BOUNDARIES
             result_chars.append(char)
     return "".join(result_chars)
 
@@ -304,7 +325,7 @@ def _mask_shell_literals(command: str) -> str:
 def _detection_command(command: str) -> str:
     """CLI 呼び出し検出専用の文字列を返す。
 
-    heredoc 本文と引用符内のテキストをマスクする。元の文字列と同じ長さを
+    heredoc 本文・引用符内のテキスト・コメントをマスクする。元の文字列と同じ長さを
     保つため、戻り値中でマッチした位置は元の `command` に
     そのまま適用できる（`_exec_command_segment` が利用する）。
 
@@ -317,53 +338,19 @@ def _detection_command(command: str) -> str:
     return _mask_shell_literals(_mask_heredoc_bodies(command))
 
 
-def _find_segment_end(text: str, start: int) -> int:
-    """start 以降で、引用符外にある最初のコマンド区切り文字の位置を返す。
-
-    区切り文字（改行 / `;` / `|` / `&`）が引用符（`'` / `"`）の外側に現れた
-    位置を返す。引用符の中にある区切り文字はコマンド境界とみなさない
-    （prompt 文字列に `;` 等が含まれるケースを誤って区間の終端としないため）。
-    見つからなければ `len(text)`（文字列末尾）を返す。
-
-    Args:
-        text: 走査対象の文字列（通常は元の Bash コマンド文字列）。
-        start: 走査を開始する文字位置。
-
-    Returns:
-        区切り文字の位置、またはコマンド末尾（`len(text)`）。
-    """
-    quote_char: str | None = None
-    escaped = False
-    index = start
-    length = len(text)
-    while index < length:
-        char = text[index]
-        if quote_char == "'":
-            if char == "'":
-                quote_char = None
-        elif quote_char == '"':
-            if escaped:
-                escaped = False
-            elif char == "\\":
-                escaped = True
-            elif char == '"':
-                quote_char = None
-        elif char in ("'", '"'):
-            quote_char = char
-        elif char == "\\":
-            index += 1
-        elif char in _COMMAND_SEPARATOR_CHARS:
+def _find_segment_end(detection_command: str, start: int) -> int:
+    """マスク済みのコマンドから最初の区切り文字・コメントの位置を返す。"""
+    for index in range(start, len(detection_command)):
+        char = detection_command[index]
+        if char in _COMMAND_SEPARATOR_CHARS or char == _SHELL_COMMENT_MASK_CHAR:
             return index
-        index += 1
-    return length
+    return len(detection_command)
 
 
 def _last_separator_before(text: str, end: int) -> int:
     """`end` より前にある、引用符外の最後のコマンド区切り文字の直後位置を返す。
 
-    `_find_segment_end` と逆方向（前方から `end` まで走査し、見つかった区切り
-    位置を随時更新する）で同じ引用符追跡ロジックを使う。区切り文字が見つから
-    なければ `0`（文字列先頭）を返す。
+    引用符外の区切り文字が見つからなければ `0`（文字列先頭）を返す。
 
     Args:
         text: 走査対象の文字列（heredoc opener 行など、1行分の文字列を想定）。
@@ -445,7 +432,7 @@ def _exec_command_segment(command: str, exec_re: re.Pattern[str] = CODEX_EXEC_RE
     match = exec_re.search(detection_command)
     if match is None:
         return None
-    segment_end = _find_segment_end(command, match.end())
+    segment_end = _find_segment_end(detection_command, match.end())
     return command[match.start() : segment_end]
 
 
@@ -551,17 +538,33 @@ def _read_agy_file(path: Path) -> str | None:
     ):
         return None
 
-    temp_root = Path(os.environ.get("TMPDIR") or "/tmp")
     try:
-        # macOS の /tmp や /var の別名を許可し、temp root より下はリンクを拒否する。
-        resolved_root = temp_root.resolve(strict=True)
-        command_root = temp_root if path.is_relative_to(temp_root) else resolved_root
-        relative = path.relative_to(command_root)
-        if len(relative.parts) < 2:
-            return None
-        with open_directory_nofollow(resolved_root, relative.parts[:-1]) as directory_fd:
-            raw = read_regular_file_bytes(directory_fd, relative.name, CODEX_PROMPT_FILE_MAX_BYTES)
+        # macOS の /tmp のような別名は、実行ディレクトリより上でだけ解決する。
+        resolved_parent = os.path.realpath(path.parent.parent, strict=True)
+        owner_uid = os.geteuid()
+        with open_directory_nofollow(resolved_parent, (path.parent.name,)) as directory_fd:
+            directory = os.fstat(directory_fd)
+            if directory.st_uid != owner_uid or stat.S_IMODE(directory.st_mode) != 0o700:
+                return None
+            # FIFO は fstat より先に open で待つことがある。
+            file_fd = os.open(
+                path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd
+            )
+            try:
+                file_info = os.fstat(file_fd)
+                if (
+                    not stat.S_ISREG(file_info.st_mode)
+                    or file_info.st_uid != owner_uid
+                    or file_info.st_size > CODEX_PROMPT_FILE_MAX_BYTES
+                ):
+                    return None
+                with os.fdopen(file_fd, "rb", closefd=False) as stream:
+                    raw = stream.read(CODEX_PROMPT_FILE_MAX_BYTES + 1)
+            finally:
+                os.close(file_fd)
     except (OSError, RuntimeError, ValueError):
+        return None
+    if len(raw) > CODEX_PROMPT_FILE_MAX_BYTES:
         return None
     return raw.decode("utf-8", errors="replace")
 
@@ -680,10 +683,11 @@ def extract_codex_prompt(command: str) -> str | None:
 
 def extract_agy_prompt(command: str) -> str | None:
     """agy のプロンプト引数または指定された一時ファイルから本文を抽出する。"""
-    match = AGY_EXEC_RE.search(_detection_command(command))
+    detection_command = _detection_command(command)
+    match = AGY_EXEC_RE.search(detection_command)
     if match is None:
         return None
-    end = _find_segment_end(command, match.end())
+    end = _find_segment_end(detection_command, match.end())
     return _extract_agy_prompt_value(command[match.end() : end])
 
 
@@ -807,7 +811,7 @@ def main() -> None:
         model = extract_model(command) or ""
     else:
         tool = "antigravity"
-        segment_end = _find_segment_end(command, agy_match.end())
+        segment_end = _find_segment_end(detection_command, agy_match.end())
         prompt = _extract_agy_prompt_value(command[agy_match.end() : segment_end])
         if prompt:
             redirected_result = _read_agy_redirected_result(

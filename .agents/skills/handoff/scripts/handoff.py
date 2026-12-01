@@ -159,7 +159,7 @@ def is_html_comment_only(text: str) -> bool:
 # Sensitive file patterns to exclude from diff
 SENSITIVE_PATTERNS = {".env", "credentials", "secret", ".pem", ".key"}
 # Same allowed set as hook_common._CODEX_MODEL_SAFE_PATTERN (a test pins the two together).
-CODEX_MODEL_SAFE_PATTERN = re.compile(r"[A-Za-z0-9_.,:/@+=\-]+")
+CODEX_MODEL_SAFE_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.,:/@+=\-]*")
 LAUNCH_SANDBOX = "workspace-write"
 # Same candidates as git-workflow resolve_base_branch.CANDIDATES, plus origin/HEAD at runtime.
 INTEGRATION_BRANCHES = ("staging", "stage", "develop", "main", "master")

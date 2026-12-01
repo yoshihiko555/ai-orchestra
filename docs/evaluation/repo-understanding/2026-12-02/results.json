@@ -1,0 +1,3120 @@
+{
+  "records": [
+    {
+      "question_id": "L-01",
+      "category": "location",
+      "method": "baseline",
+      "question": "Resolved Routing に api.command を描画する関数とファイルはどこか。",
+      "expected_points": [
+        "inject-shared-context.py の build_routing_value_lines が描画し、ハイフンで始まる profile には --profile= を使う"
+      ],
+      "correct": true,
+      "grade_reason": "回答は正解の要点をすべて満たしています。描画するのは inject-shared-context.py の build_routing_value_lines であり、profile が「-」で始まるときに --profile= の形を使う点にも触れています。",
+      "answer": "api.command は packages/core/hooks/inject-shared-context.py の build_routing_value_lines(routing) が描画します（261行目）。routing に \"api\" があると、api.profile などの値の行に続けて `- api.command: orchex llm ask --profile <profile>` を追加します。profile が \"-\" で始まるときは `--profile=<profile>` の形にします。[Resolved Routing] の見出しと説明文は同じファイルの build_resolved_routing_section が組み立て、その後ろに build_routing_value_lines が返す行をつなげます。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 205,
+          "end_line": 216,
+          "claim": "build_resolved_routing_section が [Resolved Routing] の見出しを作り、その後ろに build_routing_value_lines(routing) の行をつなげて返す",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 219,
+          "end_line": 220,
+          "claim": "build_routing_value_lines は解決済み routing の値の行（- key: value）を描画する関数",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 246,
+          "end_line": 261,
+          "claim": "routing に api があると、api の各フィールドの行に続けて api.command の行（orchex llm ask --profile ...）を追加する。profile が '-' で始まるときは --profile= の形にする",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 49013,
+        "output": 1035,
+        "total": 50048
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 12.24766241699399
+    },
+    {
+      "question_id": "X-01",
+      "category": "cross_file",
+      "method": "baseline",
+      "question": "llm agent の空でない出力先は、どの例外と CLI 終了コードにつながるか。",
+      "expected_points": [
+        "run_output.claim_output_dir が OutputDirInUse を投げ、llm_cli.run_llm_agent が捕捉して13を返すのでループは始まらない"
+      ],
+      "correct": true,
+      "grade_reason": "要点を満たしています。claim_output_dir が OutputDirInUse を送出し、run_llm_agent がそれを捕捉して 13 を返すこと、API 呼び出しが起きない（ループが始まらない）ことが書かれています。モジュール名の記載はありませんが、関数名は合っています。",
+      "answer": "`llm agent --output` に空でないディレクトリを指定すると、`claim_output_dir()` が `OutputDirInUse`（`ValueError` のサブクラス）を送出します。メッセージは「空でない出力先は使用できません。」です。`run_llm_agent()` はこの例外を捕まえて、stderr に「出力先が空ではありません。新しいディレクトリを指定してください。」と出し、`_OUTPUT_IN_USE_CODE` を返します。値は 13 で、これが CLI の終了コードになります。この return は出力先を確保する前に起きるので、API 呼び出しも exit ファイルの書き込みもありません。テストでも、終了コードが 13 になること、API が呼ばれないこと、既存ファイルが変わらないことを確認しています。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm/run_output.py",
+          "start_line": 18,
+          "end_line": 19,
+          "claim": "OutputDirInUse は ValueError を継承した例外クラスとして定義されている",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/run_output.py",
+          "start_line": 49,
+          "end_line": 52,
+          "claim": "claim_output_dir は出力先が空でなければ OutputDirInUse を送出する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 42,
+          "end_line": 42,
+          "claim": "_OUTPUT_IN_USE_CODE は 13 と定義されている",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 78,
+          "end_line": 85,
+          "claim": "run_llm_agent は OutputDirInUse を捕まえ、stderr にメッセージを出して _OUTPUT_IN_USE_CODE を返す",
+          "verified": true
+        },
+        {
+          "path": "tests/unit/test_llm_agent_cli.py",
+          "start_line": 177,
+          "end_line": 189,
+          "claim": "空でない出力先では終了コードが 13 になり、API は呼ばれず、既存ファイルも変わらないことをテストしている",
+          "verified": false
+        }
+      ],
+      "tokens": {
+        "input": 86733,
+        "output": 1928,
+        "total": 88661
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 21.45687533299497
+    },
+    {
+      "question_id": "L-01",
+      "category": "location",
+      "method": "agy",
+      "question": "Resolved Routing に api.command を描画する関数とファイルはどこか。",
+      "expected_points": [
+        "inject-shared-context.py の build_routing_value_lines が描画し、ハイフンで始まる profile には --profile= を使う"
+      ],
+      "correct": false,
+      "grade_reason": "ファイル（inject-shared-context.py）と関数（build_routing_value_lines）は合っています。ただし、要点のもう半分「ハイフンで始まる profile には --profile= を使う」に触れていないため、要点を満たしていません。",
+      "answer": "ファイルは `packages/core/hooks/inject-shared-context.py` です。`- api.command: orchex llm ask ...` の行を直接描画する関数は `build_routing_value_lines`（219〜267行目、特に260〜261行目）で、`[Resolved Routing]` 見出しを付けてセクション全体を描画する呼び出し元関数は `build_resolved_routing_section`（205〜216行目）です。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 205,
+          "end_line": 216,
+          "claim": "build_resolved_routing_section が `[Resolved Routing]` セクションの見出しを作り、build_routing_value_lines(routing) の出力を結合して返す",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 219,
+          "end_line": 267,
+          "claim": "build_routing_value_lines が routing に `api` がある場合に各フィールドと `- api.command: orchex llm ask {profile_option}{api['profile']}`（260〜261行目）を描画する",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 331393,
+        "output": 8680,
+        "total": 340073
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 100.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "X-01",
+      "category": "cross_file",
+      "method": "agy",
+      "question": "llm agent の空でない出力先は、どの例外と CLI 終了コードにつながるか。",
+      "expected_points": [
+        "run_output.claim_output_dir が OutputDirInUse を投げ、llm_cli.run_llm_agent が捕捉して13を返すのでループは始まらない"
+      ],
+      "correct": true,
+      "grade_reason": "回答は要点と合っています。claim_output_dir が OutputDirInUse を送出し、run_llm_agent がそれを捕捉して終了コード 13 を返す流れを正しく述べています。モジュール名と「ループが始まらない」ことには触れていませんが、13 を返して早期に終わることから読み取れるため、正解とします。",
+      "answer": "空でない出力先を指定した場合、`claim_output_dir` が例外 `OutputDirInUse`（`ValueError` のサブクラス）を送出し、`run_llm_agent` がこれを捕捉して `_OUTPUT_IN_USE_CODE` である CLI 終了コード `13` を返します。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm/run_output.py",
+          "start_line": 18,
+          "end_line": 19,
+          "claim": "例外クラス `OutputDirInUse` が `ValueError` のサブクラスとして定義されている。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/run_output.py",
+          "start_line": 49,
+          "end_line": 56,
+          "claim": "`claim_output_dir` は `any(path.iterdir())` で出力先が空でないと判定した場合（および `progress.json` 作成時の `FileExistsError` 時）に `OutputDirInUse` を送出する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 42,
+          "end_line": 42,
+          "claim": "`_OUTPUT_IN_USE_CODE` が終了コード `13` として定義されている。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 78,
+          "end_line": 85,
+          "claim": "`run_llm_agent` は `claim_output_dir(args.output)` からの `OutputDirInUse` を捕捉し、エラーメッセージを標準エラー出力に表示して `_OUTPUT_IN_USE_CODE`（13）を返す。",
+          "verified": true
+        },
+        {
+          "path": "scripts/orchestra-manager.py",
+          "start_line": 1724,
+          "end_line": 1726,
+          "claim": "`llm agent` サブコマンドは `run_llm_agent` の戻り値をそのまま `sys.exit()` に渡して CLI 終了コードとする。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 134982,
+        "output": 5375,
+        "total": 140357
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 52.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "L-02",
+      "category": "location",
+      "method": "baseline",
+      "question": "読み取り道具の既定の拒否パターンはどこで何を定義するか。",
+      "expected_points": [
+        "repo_read.py の _DEFAULT_DENY が .env*、*.pem、*.key、*credentials*、*secret*、.git を拒否する"
+      ],
+      "correct": true,
+      "grade_reason": "repo_read.py の _DEFAULT_DENY が .env*、*.pem、*.key、*credentials*、*secret*、.git の 6 パターンを拒否すると正しく答えており、要点を満たしている。",
+      "answer": "既定の拒否パターンは scripts/lib/llm/tools/repo_read.py の 19 行目で、モジュール定数 _DEFAULT_DENY として定義されています。中身は (\".env*\", \"*.pem\", \"*.key\", \"*credentials*\", \"*secret*\", \".git\") です。RepoReadTools.__init__ はこの定数をもとに拒否リストを作ります。extra_deny_patterns で渡されたパターンは大小文字をそろえ、末尾の / を除きます。そのうえで、/ を含まないものはこのリストに足し、/ を含むものはパス用の拒否リスト _deny_paths に分けます。_denied はパスを小文字化し、パスの各要素を _deny の各パターンと fnmatchcase で照合します。_resolve は、そのままのパスと実パスのどちらかが拒否に当たれば deny_list として読み取りを断ります。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 19,
+          "end_line": 19,
+          "claim": "既定の拒否パターン _DEFAULT_DENY は .env*, *.pem, *.key, *credentials*, *secret*, .git の 6 つ",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 95,
+          "end_line": 110,
+          "claim": "_DEFAULT_DENY をもとに拒否リストを作り、追加パターンは / の有無で _deny か _deny_paths に振り分ける",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 241,
+          "end_line": 248,
+          "claim": "パスを小文字化し、各要素を拒否パターンと fnmatchcase で照合する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 263,
+          "end_line": 266,
+          "claim": "そのままのパスか実パスが拒否に当たれば deny_list として拒否する",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 59824,
+        "output": 1297,
+        "total": 61121
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 14.877019708001171
+    },
+    {
+      "question_id": "L-03",
+      "category": "location",
+      "method": "baseline",
+      "question": "quota_exhausted・rate_limited・auth_error の終了コードの対応はどこか。",
+      "expected_points": [
+        "llm_cli.py の _ERROR_CODES に順に9・10・11を定義する"
+      ],
+      "correct": true,
+      "grade_reason": "llm_cli.py の _ERROR_CODES で quota_exhausted=9、rate_limited=10、auth_error=11 と定義していると答えており、要点を満たす。",
+      "answer": "対応は scripts/lib/llm_cli.py の `_ERROR_CODES` 辞書で定義されています。quota_exhausted=9、rate_limited=10、auth_error=11 です。llm ask では、LLMError を捕まえたときに `_ERROR_CODES[exc.category]` を終了コードとして返します。llm agent では、同じ辞書から `_AGENT_ERROR_CODES` を作り、`_agent_exit_code` が stop_reason に応じて同じ 9/10/11 を返します。利用者向けの説明は docs/reference/configuration.md の終了コード表と .claude/rules/api-delegation.md の対応表にあります。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 31,
+          "end_line": 38,
+          "claim": "_ERROR_CODES で quota_exhausted=9、rate_limited=10、auth_error=11 と定義している",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 43,
+          "end_line": 49,
+          "claim": "agent 用の _AGENT_ERROR_CODES は、quota_exhausted・rate_limited・auth_error を _ERROR_CODES と同じ値に対応づけている",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 62,
+          "end_line": 65,
+          "claim": "_agent_exit_code は stop_reason が _AGENT_ERROR_CODES にあれば、その値を終了コードとして返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 223,
+          "end_line": 226,
+          "claim": "ask の処理では、LLMError の category を _ERROR_CODES で引いて終了コードを返す",
+          "verified": false
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 324,
+          "end_line": 336,
+          "claim": "llm ask の終了コード表で、9=quota_exhausted、10=rate_limited、11=auth_error と説明している",
+          "verified": true
+        },
+        {
+          "path": ".claude/rules/api-delegation.md",
+          "start_line": 95,
+          "end_line": 107,
+          "claim": "agent / ask の終了コード 9/10/11 の意味と、それぞれの対応（再試行しない、claude-direct へ戻すなど）を表にまとめている",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 58400,
+        "output": 2009,
+        "total": 60409
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 19.909935457995743
+    },
+    {
+      "question_id": "L-04",
+      "category": "location",
+      "method": "baseline",
+      "question": "Codex 向けに Markdown rule を生成しない分岐はどこか。",
+      "expected_points": [
+        "facet_builder.py の _build_one は target が claude 以外かつ rule の場合に旧 rule を掃除して None を返す"
+      ],
+      "correct": true,
+      "grade_reason": "facet_builder.py の _build_one で、target が claude 以外かつ rule のときに _cleanup_legacy_codex_rule で旧 rule を掃除し、None を返すと書かれており、要点を満たしている。",
+      "answer": "分岐は scripts/lib/facet_builder.py の FacetBuilder._build_one 内（326〜329 行）にある。`if target != \"claude\" and composition.get(\"type\", \"skill\") == \"rule\":` が真のとき、つまり target が claude 以外で composition の type が rule のとき、出力を生成せずに None を返す。返す前に `_cleanup_legacy_codex_rule` を呼び、以前に生成された .codex/rules/<name>.md を削除する。ルール同期をやめた理由もコメントに書かれている。Claude のルールは振る舞いの指示であり、Codex のルールは execpolicy などのコマンドポリシーで考え方が違うため、Markdown のルールを外部 CLI へは同期しない。全体ビルド（_build_all）でも、target != \"claude\" のときは `_cleanup_legacy_codex_rules` で以前の .codex/rules/*.md をまとめて削除する（585〜590 行）。削除するのは *.md の生成物だけで、execpolicy 用の *.rules や symlink は残す。なお、_build_output_path（256〜259 行）には rule を .codex/rules/<name>.md へ出すパスが今も残っている。ただし非 claude の rule は、それより前に上記の分岐で return するため、ビルドではこのパスに出力されない。",
+      "citations": [
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 323,
+          "end_line": 329,
+          "claim": "target が claude 以外で type が rule の composition は、以前の .codex/rules/<name>.md を削除してから None を返し、Markdown rule を生成しない。理由もコメントに書かれている",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 585,
+          "end_line": 590,
+          "claim": "build_all で target が claude 以外のときは、以前の .codex/rules/*.md 生成物をまとめて削除する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 518,
+          "end_line": 530,
+          "claim": "まとめて削除する対象は .codex/rules/ 直下の *.md だけで、execpolicy 用の *.rules や symlink は削除しない",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 504,
+          "end_line": 516,
+          "claim": "_cleanup_legacy_codex_rule は .codex/rules/<name>.md を 1 件削除し、symlink のときは何もしない",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 256,
+          "end_line": 259,
+          "claim": "_build_output_path には、非 claude の rule を .codex/rules/<name>.md へ出すパスが今も残っている",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 79066,
+        "output": 1803,
+        "total": 80869
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 20.045045374994515
+    },
+    {
+      "question_id": "L-05",
+      "category": "location",
+      "method": "baseline",
+      "question": "配布元の Codex sandbox 無効化要否のキーと既定値は何か。",
+      "expected_points": [
+        "packages/agent-routing/config/cli-tools.yaml の codex.requires_sandbox_disable は true"
+      ],
+      "correct": true,
+      "grade_reason": "回答は、配布元 packages/agent-routing/config/cli-tools.yaml のキー codex.requires_sandbox_disable と既定値 true を正しく示しており、要点を満たしている。",
+      "answer": "キーは `codex.requires_sandbox_disable`（`codex` セクションの `requires_sandbox_disable`）で、既定値は `true` です。配布元の packages/agent-routing/config/cli-tools.yaml に `requires_sandbox_disable: true` と書かれています。理由は、codex 0.145 系が sandbox 内では app-server の初期化に失敗するためで、呼び出し側で sandbox を無効にして実行します（Issue #85）。キーを省略したときも hook は `True` として扱います。真偽値以外が入っていた場合は `True` として扱ったうえで codex を無効にします。",
+      "citations": [
+        {
+          "path": "packages/agent-routing/config/cli-tools.yaml",
+          "start_line": 13,
+          "end_line": 13,
+          "claim": "設定は codex セクションの下にある",
+          "verified": true
+        },
+        {
+          "path": "packages/agent-routing/config/cli-tools.yaml",
+          "start_line": 30,
+          "end_line": 33,
+          "claim": "配布元の cli-tools.yaml で requires_sandbox_disable: true。sandbox 内では codex 0.145 系の起動に失敗するため、呼び出し側で sandbox を無効にする（Issue #85）",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 73,
+          "end_line": 80,
+          "claim": "設定リファレンスでも requires_sandbox_disable は bool 型で、デフォルトは true",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 358,
+          "end_line": 364,
+          "claim": "キーを省略すると True として扱う。真偽値以外なら True として扱い、codex を無効にする",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 124542,
+        "output": 2667,
+        "total": 127209
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 28.573319417002494
+    },
+    {
+      "question_id": "F-01",
+      "category": "flow",
+      "method": "baseline",
+      "question": "llm agent の出力先の確保から結果と終了コードの書込みまでの順序は何か。",
+      "expected_points": [
+        "run_llm_agent は claim_output_dir、run_agent_loop、write_result の順に進み、finally で write_exit を行う"
+      ],
+      "correct": true,
+      "grade_reason": "回答は要点を満たしています。claim_output_dir、run_agent_loop、write_result の順に進み、最後に finally で write_exit を行う流れを正しく説明しています。run_llm_agent という関数名は出てきませんが、問われている流れとは合っています。",
+      "answer": "順序は ①出力先の確保 → ②設定・可用性の確認 → ③各ターン後の progress.json 更新 → ④result.json 書込み → ⑤終了コード算出 → ⑥finally で exit 書込み、です。\n1. `--output` が指定されていれば、設定を読む前に `claim_output_dir` で出力先を確保する。中身はディレクトリの作成（parents/exist_ok）、空でなければ OutputDirInUse、`progress.json` を O_EXCL で作って turns=0・tokens=0 を書く、`RunOutput` を返す、の順。確保に失敗した場合は try/finally の外で即 return する（使用中なら 13、OSError/UnicodeError なら 8）。この場合 exit ファイルは書かれない。\n2. `code = 8` で初期化してから、設定の読込、エージェント設定とプロファイルの解決、可用性の確認を行う。可用性が無ければ code を 3/4/5 にする。\n3. `run_agent_loop` の各ターンで、応答を受けてトークンを加算した後に `on_progress` を呼ぶ。出力先があれば `write_progress` が `progress.json` を上書きする。\n4. ループが終わったら、結果の dict から API キーを `[REDACTED]` に置き換え、`write_result` で `result.json` に書く。出力先が無い場合は stdout に JSON を出す。\n5. その後 `_agent_exit_code` で code を決める。API 系の停止理由なら 6/7/9/10/11、complete なら 0、それ以外は 12。エラーなら stderr にメッセージを出す。\n6. 最後に finally で `write_exit(code)` が `exit` ファイルに終了コードを書く。finally なので、例外時や拒否リスト不正による途中 return の時も書かれる。書込みに失敗すると code を 8 にする。\n`progress.json`（初期化を除く）・`result.json`・`exit` は、どれも同じディレクトリの一時ファイルに書いてから `os.replace` で置き換える。そのため `exit` が最後に現れる。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 78,
+          "end_line": 89,
+          "claim": "run_llm_agent は最初に claim_output_dir で出力先を確保し、失敗すると 13 または 8 を即 return する。成功したら code=8 で初期化する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/run_output.py",
+          "start_line": 49,
+          "end_line": 59,
+          "claim": "claim_output_dir は mkdir、空かどうかの確認、progress.json の O_EXCL 作成と初期値（turns 0, tokens 0）の書込みを行い、RunOutput を返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 90,
+          "end_line": 111,
+          "claim": "確保の後に設定の読込、プロファイル解決、可用性の確認、道具の準備を行う。拒否リストが不正なら途中で return する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 112,
+          "end_line": 123,
+          "claim": "run_agent_loop に on_progress=output.write_progress を渡す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 143,
+          "end_line": 148,
+          "claim": "各ターンの応答後に turns と tokens を加算してから on_progress を呼ぶ",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 124,
+          "end_line": 131,
+          "claim": "結果を redact して write_result（出力先が無ければ stdout）で書き、その後に _agent_exit_code で code を決め、エラーなら stderr に出す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 62,
+          "end_line": 65,
+          "claim": "終了コードは API 系の停止理由ならその対応コード、complete なら 0、それ以外は 12",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 139,
+          "end_line": 146,
+          "claim": "finally で write_exit(code) を書き、失敗すると code=8 にする",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/run_output.py",
+          "start_line": 26,
+          "end_line": 46,
+          "claim": "progress.json・result.json・exit は一時ファイルに書いてから os.replace で置き換える",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 115068,
+        "output": 3252,
+        "total": 118320
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 35.99878691699996
+    },
+    {
+      "question_id": "F-02",
+      "category": "flow",
+      "method": "baseline",
+      "question": "探索の往復上限に達した後、ループはどうまとめて停止するか。",
+      "expected_points": [
+        "stop_reason を max_turns にして summary を真にし、道具なしのまとめの要求を一回行って break する"
+      ],
+      "correct": true,
+      "grade_reason": "回答は要点をすべて満たしています。stop_reason を max_turns にし、summary を True にしています。そのうえで道具なしのまとめの要求を一回だけ行い、break で抜けています。",
+      "answer": "max_turns に達すると、ループは道具なしで「まとめ」のターンを1回だけ実行して止まる。手順は次のとおり。(1) モデルの応答を受け取った後、turns >= limits.max_turns なら stop_reason を \"max_turns\" にし、summary を True にする。(2) この時点でモデルが出していた未実行の道具呼び出しは実行しない。各呼び出しには「上限に達したため道具を実行しません。」というエラー扱いの ToolResult を返す。(3) 次の周回の先頭で _SUMMARY_INSTRUCTION（「探索を終了します。道具は使わず、ここまでで分かったことをまとめてください。」に、Markdown 本文と CITATIONS: 形式の指示を足したもの）を UserMessage として追加する。そのうえで tools を空にしてもう1回だけモデルを呼ぶ。(4) summary 中の応答は、道具呼び出しを含んでいても break で抜ける。まとめのターンも turns に数える。テストでは max_turns=3 のとき、呼び出しは4回、道具の実行は2回だった。(5) 最後に、空でない最新の本文（last_answer）から回答と引用を取り出し、実際に読んだ範囲と照合する。stop_reason が入っているので status は \"partial\" になる。例外が2つある。まとめの応答が途中で切れた場合、stop_reason は \"output_truncated\" で上書きされる。本文が空なら、直前の回答が残る。まとめの呼び出しが API エラー（例: quota_exhausted）になった場合は、その種別が stop_reason になり、直前の回答を保ったまま止まる。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 39,
+          "end_line": 42,
+          "claim": "まとめ指示の文言は「道具は使わず、ここまでで分かったことをまとめてください。」に回答形式の指示を足したもの",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 125,
+          "end_line": 129,
+          "claim": "summary のときはまとめ指示を UserMessage として追加し、道具定義を空にしてリクエストする",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 140,
+          "end_line": 142,
+          "claim": "API エラーのときは、その種別を stop_reason にして break する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 151,
+          "end_line": 164,
+          "claim": "空でない本文だけで last_answer を更新する。truncated なら output_truncated で停止する。summary 中か道具呼び出しが無ければ break する。turns >= max_turns なら stop_reason を max_turns にし、summary を立てる",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 165,
+          "end_line": 175,
+          "claim": "summary 移行時には未実行の道具呼び出しを実行せず、『上限に達したため道具を実行しません。』のエラー結果を返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 176,
+          "end_line": 190,
+          "claim": "last_answer から回答と引用を取り出して照合し、stop_reason があれば status を partial にする",
+          "verified": true
+        },
+        {
+          "path": "tests/unit/test_llm_agent_loop.py",
+          "start_line": 88,
+          "end_line": 115,
+          "claim": "max_turns=3 のとき、結果は partial / max_turns。呼び出しは4回、道具の実行は2回。最後のリクエストは tools が空で、保留中の呼び出しはエラー結果になる",
+          "verified": false
+        },
+        {
+          "path": "tests/unit/test_llm_agent_loop.py",
+          "start_line": 144,
+          "end_line": 158,
+          "claim": "まとめの応答が切れると stop_reason は output_truncated になり、本文が空なら直前の回答が残る",
+          "verified": false
+        },
+        {
+          "path": "tests/unit/test_llm_agent_loop.py",
+          "start_line": 322,
+          "end_line": 338,
+          "claim": "まとめの呼び出しが quota_exhausted になると、それが stop_reason になり、直前の回答が残る",
+          "verified": false
+        }
+      ],
+      "tokens": {
+        "input": 74257,
+        "output": 2412,
+        "total": 76669
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 22.821153791999677
+    },
+    {
+      "question_id": "F-03",
+      "category": "flow",
+      "method": "baseline",
+      "question": "facet の一括 build で同名の local と配布元 composition がある場合の探索順と優先は何か。",
+      "expected_points": [
+        "local を先に走査して seen_names に記録し、配布元で同じ stem をスキップするので local が優先する"
+      ],
+      "correct": true,
+      "grade_reason": "local を先に走査して stem を seen_names に記録し、配布元で同じ stem をスキップするため local が優先される、という要点を満たしている。",
+      "answer": "build_all は最初にプロジェクト local の `project_facets_dir/compositions`（`.claude/facets/compositions`）を sorted rglob(\"*.yaml\") で走査し、stem を seen_names に記録しながらビルドする。その後で配布元の `orchestra_dir/facets/compositions` を同じく sorted rglob で走査し、seen_names に入っている stem は黙ってスキップする。このため同名のものがあれば local が優先され、配布元版はビルドされず、出力は 1 つだけになる。各 stem の実体は _build_one から呼ばれる _find_composition で決まる。この関数も local を先に探し、見つかればそのパスを返す。見つからないときだけ orchestra 側を探す。どちらかのディレクトリ内で同名ファイルが複数あるとエラー終了する。なお build_all の local 走査で同じ stem が 2 回目に出たときは '[warn] duplicate composition' を出してスキップする作りになっている。",
+      "citations": [
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 23,
+          "end_line": 24,
+          "claim": "orchestra_dir と、対象プロジェクトの .claude/facets/ を指す project_facets_dir を持つ",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 549,
+          "end_line": 565,
+          "claim": "最初に local の compositions を sorted rglob で走査し、stem を seen_names に追加してビルドする。local 内で重複した stem は warn を出してスキップする",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 567,
+          "end_line": 578,
+          "claim": "続いて orchestra_dir/facets/compositions を走査し、seen_names にある stem はスキップする",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 267,
+          "end_line": 291,
+          "claim": "_find_composition は local を先に探して見つかれば返し、無ければ orchestra を探す。同じディレクトリ内に複数候補があれば exit(1)",
+          "verified": true
+        },
+        {
+          "path": "tests/unit/test_facet_build.py",
+          "start_line": 550,
+          "end_line": 588,
+          "claim": "同名の場合、出力は 1 件だけで local（overridden-body）が採用され、orchestra 側の本文は含まれないことをテストで確認している",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 138096,
+        "output": 3206,
+        "total": 141302
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 31.922850875009317
+    },
+    {
+      "question_id": "F-04",
+      "category": "flow",
+      "method": "baseline",
+      "question": "最終回答の根拠の抽出から verified の決定まではどう流れるか。",
+      "expected_points": [
+        "parse_final_answer、verify_citations、RepoReadTools.check_citation の順に進み、実在・行範囲と ledger の読取範囲を照合する"
+      ],
+      "correct": true,
+      "grade_reason": "回答は parse_final_answer、verify_citations、RepoReadTools.check_citation の順に処理が進むことを示している。そのうえで、ファイルの実在（exists）、行範囲（in_bounds）、ledger の読取範囲（within_read）を照合することも書いており、要点を満たしている。",
+      "answer": "根拠の抽出から verified の判定までは、次の順に進みます。\n\n1. **最終回答を保持する**: 会話ループは、テキストを含む直近の応答を last_answer に保持します。ループを抜けると、これを parse_final_answer に渡します。\n2. **根拠を抽出する（3 段階）**:\n   - **行形式**: コードフェンスの外にある単独の `CITATIONS:` 行を区切りとして探し、複数あれば最後のものを使います。その後の各行を `path:開始-終了 | 主張` として解析します。形式に合わない行は空の dict として残ります。\n   - **JSON 形式**: 行形式が見つからない場合に試します。answer が文字列で、citations がリストのときだけ採用します。不正なバックスラッシュは一度だけ救済して再解析します。\n   - **救済**: どちらも失敗した場合は原文を answer とします。そのうえで、最後の `\"citations\": [` 以降から path・start_line・end_line・claim を個別に拾います。1 件も拾えなければ None を返します。\n3. **検証へ渡す**: 根拠が None なら空リストにして verify_citations に渡します。照合関数は道具があれば RepoReadTools.check_citation、無ければ None です。\n4. **型を確認する**: verify_citations は各根拠の path・start_line・end_line・claim を、型の完全一致で取り出します。1 つでも欠けるか型が違えば、照合せずに verified=False です。照合関数が None の場合も False です。\n5. **照合する**: 4 項目がそろっていれば `path:start-end` の文字列を照合関数に渡し、返った CitationCheck の verified を採用します。\n6. **ファイルを確かめる（RepoReadTools.check_citation）**: 次のどれかに失敗すると、すべて False の CitationCheck を返します。\n   - parse_citation による解析。開始行は 1 以上、終了行は開始行以上で、絶対パスと `..` は拒否されます。\n   - 安全なパスへの解決。\n   - 現在の総行数の取得。\n   成功すると exists=True と現在の総行数を付けて ReadLedger.check_citation に渡します。\n7. **範囲を確かめる（ReadLedger.check_citation）**:\n   - in_bounds: 行範囲が 1 から総行数の内側にあるか。\n   - within_read: 根拠の行範囲が、セッション中に記録した読取範囲（マージ済み）の 1 つに丸ごと収まるか。\n8. **記録される読取範囲**:\n   - read_file: 実際に返した行の範囲だけを記録します。\n   - grep: 一致した行を 1 行ずつ記録します。\n   - 隣接または重なる範囲は 1 つにマージされます。\n9. **最終判定**: verified は exists・in_bounds・within_read がすべて真のときだけ True です。\n10. **集計**: AgentResult の unverified_count は verified が False の件数を数えます。根拠を解析できなかった場合（道具ありで raw_citations が None）は citations_parse_failed=True となり、unverified_count は None です。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 151,
+          "end_line": 152,
+          "claim": "テキストのある直近の応答が last_answer として保持される",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 176,
+          "end_line": 180,
+          "claim": "ループ後に parse_final_answer で抽出し、None は空リストにして、道具があれば tools.check_citation、無ければ None を照合関数として verify_citations に渡す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 149,
+          "end_line": 157,
+          "claim": "抽出は行形式、JSON 形式、救済の順に試される",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 65,
+          "end_line": 99,
+          "claim": "行形式ではコードフェンス外の最後の CITATIONS: 行を区切りとし、形式に合わない行は空 dict として残す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 102,
+          "end_line": 114,
+          "claim": "JSON 形式は answer が文字列で citations がリストのときだけ採用する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 54,
+          "end_line": 62,
+          "claim": "JSON の解析に失敗したら不正なバックスラッシュを救済して再解析する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 117,
+          "end_line": 146,
+          "claim": "救済では最後の citations 配列以降から各項目を個別に拾い、1 件も無ければ None を返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 160,
+          "end_line": 184,
+          "claim": "verify_citations は 4 項目を型の完全一致で確認し、欠けているか照合関数が None なら False、そろっていれば path:start-end を照合して verified を設定する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 130,
+          "end_line": 145,
+          "claim": "RepoReadTools.check_citation は解析・解決・行数取得に失敗すると全項目 False を返し、成功すれば exists=True と現在の総行数を付けて ledger に照合させる",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 19,
+          "end_line": 32,
+          "claim": "parse_citation は開始行 1 以上、終了行が開始行以上であることを求め、絶対パスと .. を拒否する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 73,
+          "end_line": 87,
+          "claim": "ReadLedger.check_citation は総行数に対する in_bounds と、記録済みの 1 つの範囲に収まるかという within_read を計算する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 35,
+          "end_line": 43,
+          "claim": "verified は exists・in_bounds・within_read がすべて真のときだけ True",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 55,
+          "end_line": 71,
+          "claim": "読取範囲はファイルごとに記録され、隣接または重なる範囲はマージされる",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 365,
+          "end_line": 366,
+          "claim": "read_file は実際に返した行の範囲だけを記録する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 464,
+          "end_line": 465,
+          "claim": "grep は一致した行を 1 行ずつ記録する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 60,
+          "end_line": 64,
+          "claim": "unverified_count は verified が False の件数で、根拠を解析できなかった場合は None",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 189,
+          "end_line": 189,
+          "claim": "道具ありで raw_citations が None のとき citations_parse_failed が True になる",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 147788,
+        "output": 4696,
+        "total": 152484
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 85.54539879199001
+    },
+    {
+      "question_id": "F-05",
+      "category": "flow",
+      "method": "baseline",
+      "question": "core の manifest で inject-shared-context.py はどの hook に登録され、PreToolUse の matcher は何か。",
+      "expected_points": [
+        "SubagentStart と PreToolUse に登録され、PreToolUse は Agent|Task に適用される"
+      ],
+      "correct": true,
+      "grade_reason": "登録先の hook（SubagentStart と PreToolUse）と、PreToolUse の matcher（Agent|Task）がどちらも要点と一致する。",
+      "answer": "packages/core/manifest.json では、inject-shared-context.py は SubagentStart と PreToolUse の 2 つの hook に登録されている。PreToolUse での matcher は \"Agent|Task\"。SubagentStart には matcher が指定されていない。",
+      "citations": [
+        {
+          "path": "packages/core/manifest.json",
+          "start_line": 13,
+          "end_line": 15,
+          "claim": "SubagentStart hook に inject-shared-context.py が matcher なしで登録されている",
+          "verified": true
+        },
+        {
+          "path": "packages/core/manifest.json",
+          "start_line": 21,
+          "end_line": 30,
+          "claim": "PreToolUse hook に inject-shared-context.py が matcher \"Agent|Task\" で登録されている",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 33211,
+        "output": 526,
+        "total": 33737
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 7.859159292012919
+    },
+    {
+      "question_id": "C-01",
+      "category": "configuration",
+      "method": "baseline",
+      "question": "base/local のマージで mapping と配列の扱いはどう違うか。",
+      "expected_points": [
+        "hook_common.deep_merge は両側 dict の場合だけ再帰マージし、配列などは local の値で置き換える"
+      ],
+      "correct": true,
+      "grade_reason": "要点を満たしている。deep_merge が両側とも dict のときだけ再帰的にマージし、配列は local の値で丸ごと置き換えると明記している。モジュール名 hook_common は書かれていないが、要点の中身とは食い違っていない。",
+      "answer": "base と local の両方で値が dict（mapping）のキーは、deep_merge で再帰的にマージされる。local に書いたキーだけが上書きされ、local に無いキーは base の値が残る。配列（list）は dict ではないので再帰マージされず、local の値で丸ごと置き換わる。base の配列に 1 件足したいだけでも、local には全件を書く必要がある。マージは load_package_config で local ファイルがあるときに deep_merge(base, local) として呼ばれる。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 58,
+          "end_line": 66,
+          "claim": "deep_merge は base と override の値がどちらも dict のときだけ再帰的にマージし、それ以外（配列を含む）は override の値で置き換える",
+          "verified": false
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 126,
+          "end_line": 141,
+          "claim": "load_package_config は local ファイルがあれば deep_merge(base, local) でマージし、無ければ base をそのまま返す",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 29,
+          "end_line": 33,
+          "claim": "local に定義したキーで base を上書きする（deep merge）。local に無いキーは base の値を使い続ける",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 292,
+          "end_line": 292,
+          "claim": "local は deep_merge の規則に従い、mapping はキーごとに上書きし、配列は置き換える",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 222,
+          "end_line": 222,
+          "claim": "例: extensions（mapping）はキーごとに重なる。paths・test_patterns・code_extensions などの配列は local に書くと base の配列を置き換えるため、1 つ足すだけでも全件を書く",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 82680,
+        "output": 2234,
+        "total": 84914
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 22.063155291994917
+    },
+    {
+      "question_id": "C-02",
+      "category": "configuration",
+      "method": "baseline",
+      "question": "API プロファイルに model を指定した場合と省略した場合で、どのモデルを使うか。",
+      "expected_points": [
+        "resolve_profile は profile.model を優先し、省略時は api.providers の model を使う"
+      ],
+      "correct": true,
+      "grade_reason": "要点を満たしている。回答では、プロファイルに model を指定すればその値をプロバイダ側より優先し、省略すれば api.providers.&lt;provider&gt;.model を使うと述べている。これは要点と一致する。ProfileError や allowlist などの補足は要点の範囲外で、正誤は確かめていない。",
+      "answer": "API プロファイルに model を指定した場合はその値を使い、プロバイダ側の model より優先されます。省略した場合は、そのプロファイルの provider に対応する api.providers.<provider>.model を使います。プロファイルにもプロバイダにも model が無い場合は ProfileError で不正になります。プロバイダの値で補われるのはキー自体を省略したときだけです。`model: null` と明示すると補われず、不正になります。どちらから得たモデル名にも文字の制限がかかります。model_allowlist が空でなく、モデル名がそこに無い場合は、警告を付けたうえで実行します。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 90,
+          "end_line": 90,
+          "claim": "model は profile.get(\"model\", settings.get(\"model\")) で決まり、プロファイルの値が優先され、キーが無いときだけプロバイダ設定の model を使う。結果は _safe_name で検証される",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 71,
+          "end_line": 74,
+          "claim": "値が文字列でない（None を含む）か、許可された文字だけで書かれていない場合は ProfileError になる",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 114,
+          "end_line": 121,
+          "claim": "model_allowlist が空でなく、モデルがその中に無い場合は警告を付ける",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 297,
+          "end_line": 300,
+          "claim": "api.providers.<provider>.model はプロファイルで model を省略したときのモデル。プロファイルの model はプロバイダの model より優先する。両方に無ければ不正で、model: null を明示しても補われず不正になる",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 280,
+          "end_line": 282,
+          "claim": "設定例のコメントに「model を省略すると api.providers.anthropic.model を使う」とある",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 102638,
+        "output": 1728,
+        "total": 104366
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 17.15826024999842
+    },
+    {
+      "question_id": "C-03",
+      "category": "configuration",
+      "method": "baseline",
+      "question": "探索上限が未指定のとき、往復・総トークン・実行時間の既定値は何か。",
+      "expected_points": [
+        "AgentLimits に max_turns=30、max_total_tokens=2000000、max_duration_sec=900 を定義する"
+      ],
+      "correct": true,
+      "grade_reason": "既定値（max_turns=30、max_total_tokens=2000000、max_duration_sec=900秒）が要点と一致する。AgentLimits という名前は出てこないが、問われているのは既定値なので要点を満たす。",
+      "answer": "API プロファイルの `limits` で指定しないとき、`llm agent` の探索上限の既定値は、往復（max_turns）が 30、総トークン（max_total_tokens）が 2,000,000、実行時間（max_duration_sec）が 900 秒です。総トークンは、成功した往復の入力と出力を足した累計です。どれかの上限に達すると、それぞれ stop_reason が max_turns・token_limit・timeout になり、探索をやめてまとめの回答に移ります。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 41,
+          "end_line": 47,
+          "claim": "AgentLimits の既定値は max_turns=30、max_total_tokens=2_000_000、max_duration_sec=900",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 156,
+          "end_line": 165,
+          "claim": "プロファイルの limits にキーが無いときは AgentLimits() の既定値を使う",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 378,
+          "end_line": 380,
+          "claim": "文書でも既定値は 30 往復、2,000,000 トークン（成功した往復の入力＋出力の累計）、900 秒",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 158,
+          "end_line": 164,
+          "claim": "上限に達すると stop_reason を max_turns / token_limit / timeout にして、まとめに移る",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 186167,
+        "output": 2492,
+        "total": 188659
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 25.289504333995865
+    },
+    {
+      "question_id": "C-04",
+      "category": "configuration",
+      "method": "baseline",
+      "question": "tool: codex で codex.enabled が false のとき実行先と注記はどうなるか。",
+      "expected_points": [
+        "resolve_agent_routing は claude-direct に戻し、codex.enabled is false の理由を notes に追加する"
+      ],
+      "correct": true,
+      "grade_reason": "実行先が claude-direct に戻ることと、codex.enabled is false の理由が notes に追加されることの両方に触れており、要点を満たしている。resolve_agent_routing という関数名は書かれていないが、答えの中身は合っている。",
+      "answer": "実行先は claude-direct に切り替わる。注記として notes に \"configured tool 'codex' -> claude-direct (codex.enabled is false)\" が追加される。resolved_tool が codex ではなく設定値も auto ではないため、codex セクション（model・sandbox・flags）は解決されない。hook が注入する [Resolved Routing] ブロックには '- tool: claude-direct' が出力され、codex.* の行は出ない。注記は '- note: configured tool 'codex' -> claude-direct (codex.enabled is false)' の形で出力される。ルール文書にも、codex.enabled が false なら Codex を呼ばずに claude-direct へ戻すと書かれている。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 456,
+          "end_line": 468,
+          "claim": "resolve_agent_routing は、設定された tool が codex で codex.enabled が無効なとき、resolved_tool を claude-direct にし、notes に \"configured tool 'codex' -> claude-direct (codex.enabled is false)\" を追加する",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 475,
+          "end_line": 479,
+          "claim": "routing の dict は agent・tool（解決後の値）・notes を持つ",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 507,
+          "end_line": 516,
+          "claim": "codex セクションを解決するのは、resolved_tool が codex のときか、auto で codex が有効なときだけ。そのため claude-direct に戻った場合は routing に codex が入らない",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 219,
+          "end_line": 236,
+          "claim": "[Resolved Routing] の値の行では '- tool: <tool>' を出し、codex.* の行は routing に codex があるときだけ出す",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 263,
+          "end_line": 265,
+          "claim": "notes の各要素は '- note: <note>' の形で出す",
+          "verified": true
+        },
+        {
+          "path": ".claude/rules/orchestra-usage.md",
+          "start_line": 21,
+          "end_line": 21,
+          "claim": "Codex は codex.enabled を確認し、false なら claude-direct にフォールバックする",
+          "verified": true
+        },
+        {
+          "path": ".claude/rules/codex-delegation.md",
+          "start_line": 24,
+          "end_line": 26,
+          "claim": "codex.enabled == false のときは Codex を呼び出さず、フォールバック方針に従う",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 174130,
+        "output": 2742,
+        "total": 176872
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 29.208427208999638
+    },
+    {
+      "question_id": "C-05",
+      "category": "configuration",
+      "method": "baseline",
+      "question": "パッケージ設定の読込み時に base と local はどの順で解決されるか。",
+      "expected_points": [
+        "load_package_config は base を探して読み、local を探して読み、local があれば deep_merge(base, local)、なければ base を返す"
+      ],
+      "correct": true,
+      "grade_reason": "回答は要点を満たしている。base を先に探して読み、次に local を探して読み、local があれば deep_merge(base, local)、なければ base を返すという順序が合っている。base が無いときの早期 return などの補足は要点と矛盾しない。",
+      "answer": "load_package_config は先に base を解決し、その後で local を解決します。base は find_package_config が探します。まず {project_dir}/.claude/config/{package}/{filename} を見て、無ければ $AI_ORCHESTRA_DIR/packages/{package}/config/{filename} を使います。どちらも無ければ空 dict を返して終わり、local は読みません。base が見つかった場合は _find_local_config_path が local（{name}.local{ext}）を探します。まずプロジェクトの .claude/config/{package}/ を見て、無ければ base と同じディレクトリのパスを使います。local の中身が空でなければ deep_merge(base, local) で base に local を再帰的に上書きマージし、空なら base をそのまま返します。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 69,
+          "end_line": 86,
+          "claim": "base の探索順は project の .claude/config が先で、次が $AI_ORCHESTRA_DIR/packages/.../config。どちらも無ければ空文字を返す",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 108,
+          "end_line": 123,
+          "claim": "local は {name}.local{ext} という名前で、project の .claude/config を先に探し、無ければ base_path と同じディレクトリを使う",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 126,
+          "end_line": 141,
+          "claim": "base を解決して読み、見つからなければ {} を返す。その後で local を解決して読み、local があれば deep_merge(base, local)、無ければ base を返す",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 58,
+          "end_line": 66,
+          "claim": "deep_merge は override（local）の値で base を再帰的に上書きする",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 68684,
+        "output": 1458,
+        "total": 70142
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 16.61374254099792
+    },
+    {
+      "question_id": "X-02",
+      "category": "cross_file",
+      "method": "baseline",
+      "question": "読んだ行の記録は、道具と回答の根拠確認にどう共有されるか。",
+      "expected_points": [
+        "ReadLedger.record が行範囲を記録し、RepoReadTools.check_citation が ledger に実在と行数を渡し、agent_loop が同じ check_citation を verify_citations に渡す"
+      ],
+      "correct": true,
+      "grade_reason": "要点を 3 つとも満たしている。ReadLedger.record で行範囲を記録すること、RepoReadTools.check_citation が実在確認と行数を ledger へ渡すこと、ループが同じ tools の check_citation を verify_citations に渡すことが書かれている。",
+      "answer": "読んだ行の記録は、1 つの `RepoReadTools` が持つ 1 つの `ReadLedger` に残ります。道具がそこへ書き込み、回答の根拠確認が同じ記録を読み出すので、両者で共有されます。\n\n- **持ち方**: `RepoReadTools` は `ledger=` で外から渡された `ReadLedger` を使い、渡されなければ新しく作って `self.ledger` に持ちます。`ReadLedger` は 1 インスタンスを 1 セッションとして扱います。\n- **書き込み(道具側)**: エージェントループの道具呼び出しは `tools.execute` を通ります。`read_file` は実際に返した行(`start_line` から返した行数分まで)を、ファイルの総行数と一緒に `self.ledger.record` で記録します。`grep` は一致して返した各行を 1 行ずつ記録します。`record` はパスを正規化し、行範囲が正しいかを確かめ、同じファイルの重なる範囲や隣り合う範囲を結合して保存します。上限を超えて返さなかった行は記録しません。\n- **読み出し(根拠確認側)**: ループの最後に `parse_final_answer` で回答から根拠を取り出し、同じ `tools` の `check_citation` を `verify_citations` に渡します。`verify_citations` は各根拠を `path:開始-終了` の形にして `check` を呼びます。`RepoReadTools.check_citation` はパスの安全確認と現在の行数の数え上げを行い(この走査は記録を増やしません)、その結果を添えて `self.ledger.check_citation` に渡します。\n- **判定**: ledger は、根拠の範囲が記録済みの結合範囲の 1 つに丸ごと収まるかを `within_read` として調べます。`verified` は `exists`・`in_bounds`・`within_read` がすべて真のときだけ真になります。\n- **そのほか**: 結果の `files_read` には `tools.ledger.files()` が入ります。道具の説明でも、根拠として確認済みになるのは `read_file` か `grep` が返した行だけだとモデルに伝えています。この確認は実在・行範囲・読んだ範囲だけを見るもので、主張が意味の上で正しいかは保証しません。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 90,
+          "end_line": 94,
+          "claim": "RepoReadTools は ledger 引数で ReadLedger を受け取り、省略時は新しく作って self.ledger に持つ",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 46,
+          "end_line": 50,
+          "claim": "ReadLedger は 1 インスタンスを 1 セッションとして扱い、ファイルごとに総行数と行範囲を持つ",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 171,
+          "end_line": 175,
+          "claim": "ループ内の道具呼び出しは tools.execute を通る",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 365,
+          "end_line": 366,
+          "claim": "read_file は実際に返した行範囲を総行数と一緒に self.ledger.record で記録する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 464,
+          "end_line": 465,
+          "claim": "grep は一致して返した各行を 1 行ずつ ledger に記録する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 55,
+          "end_line": 71,
+          "claim": "record はパスと行範囲を検証し、同じファイルの重なる範囲や隣り合う範囲を結合して保存する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 176,
+          "end_line": 180,
+          "claim": "最終回答を parse_final_answer で解析し、同じ tools の check_citation を verify_citations に渡す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 176,
+          "end_line": 182,
+          "claim": "verify_citations は各根拠を path:開始-終了 の形にして check を呼び、verified を決める",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 130,
+          "end_line": 145,
+          "claim": "RepoReadTools.check_citation はパスの安全確認と現在の行数の数え上げを行い、ledger.check_citation に渡す。失敗時はすべて偽を返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 73,
+          "end_line": 87,
+          "claim": "ledger.check_citation は根拠の範囲が記録済み範囲の 1 つに収まるかを within_read として判定する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 35,
+          "end_line": 43,
+          "claim": "verified は exists・in_bounds・within_read がすべて真のときだけ真になる",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 188,
+          "end_line": 188,
+          "claim": "結果の files_read には tools.ledger.files() が入る",
+          "verified": true
+        },
+        {
+          "path": "README.md",
+          "start_line": 528,
+          "end_line": 532,
+          "claim": "上限を超えた行は記録に含めず、根拠判定のための走査は記録を増やさない",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 481,
+          "end_line": 481,
+          "claim": "道具の説明で、根拠として確認済みになるのは read_file か grep が実際に返した行だけだと伝える",
+          "verified": true
+        },
+        {
+          "path": "docs/adr/ADR-20261127-069.md",
+          "start_line": 41,
+          "end_line": 42,
+          "claim": "ReadLedger が返した行範囲を持ち、parse_final_answer → verify_citations → check_citation で実在・行範囲・読取範囲を確認するが、意味の正しさは保証しない",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 250634,
+        "output": 5149,
+        "total": 255783
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 105.5133050000004
+    },
+    {
+      "question_id": "X-03",
+      "category": "cross_file",
+      "method": "baseline",
+      "question": "tool: api の profile 解決結果はどのように hook の api.* 行へ届くか。",
+      "expected_points": [
+        "resolve_agent_routing が resolve_profile と check_availability を呼び、利用可能なら asdict(profile) から warnings と provider_enabled を除き routing.api に格納し、build_routing_value_lines が描画する"
+      ],
+      "correct": true,
+      "grade_reason": "要点はすべて満たしています。resolve_agent_routing が resolve_profile と check_availability を呼び、利用できる場合は asdict(profile) から warnings と provider_enabled を除いて routing[\"api\"] に入れ、build_routing_value_lines が api.* 行を描画する、と正しく説明しています。",
+      "answer": "tool: api の profile は hook_common.resolve_agent_routing の中で解決され、その結果の routing dict を inject-shared-context.py が `- api.*` 行に描画して additionalContext で返す。流れは次のとおり。(1) inject-shared-context.py の resolve_routing が load_cli_tools_config(project_dir) で設定を読み、対象エージェントが agents にあれば resolve_agent_routing(agent, config) を呼ぶ。(2) resolve_agent_routing は設定上の tool が \"api\" のとき、agents.<name>.api_profile を api_profiles.resolve_profile に渡して ResolvedProfile（profile, provider, provider_enabled, model, web_search, attachments, timeout_sec, max_output_tokens, warnings）を作る。続けて check_availability で provider の有効・無効、API キー、SDK の有無を確かめる。(3) 利用できる場合は asdict(profile) から warnings を取り出して notes へ移し、provider_enabled を捨てて、残る 7 キーを routing[\"api\"] に入れる。API キー（APIAvailability.api_key）は routing に入らない。(4) build_routing_value_lines は routing に \"api\" があれば、profile, provider, model, web_search, attachments, timeout_sec, max_output_tokens の順に `- api.{field}: {値}` を出す（bool は小文字の true/false）。最後に `- api.command: orchex llm ask --profile <profile>` を足す（profile が '-' で始まるときは `--profile=`）。warnings は `- note:` 行として出る。(5) 配送: SubagentStart では build_resolved_routing_section が `[Resolved Routing]` の見出しを付け、共有コンテキストの後ろに結合する。PreToolUse(Agent) では見出しの代わりに Preview の注記を付けた値の行だけを返す。どちらも hookSpecificOutput.additionalContext として stdout に JSON で出力する。失敗時: 利用できない（provider_disabled / key_missing / dependency_missing）場合や ProfileError / CredentialsError の場合は routing[\"api\"] が作られない。tool は claude-direct になり、理由は note に入るため、api.* 行は出ない。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 277,
+          "end_line": 297,
+          "claim": "resolve_routing が load_cli_tools_config で読んだ設定を resolve_agent_routing に渡し、routing を得る",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 481,
+          "end_line": 505,
+          "claim": "configured_tool が api のとき api_profile を resolve_profile と check_availability で解決し、利用できれば warnings を notes へ移して provider_enabled を除き routing[\"api\"] に入れる。失敗時は claude-direct にして理由を note に追加する",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 22,
+          "end_line": 32,
+          "claim": "ResolvedProfile が持つフィールドは profile, provider, provider_enabled, model, web_search, attachments, timeout_sec, max_output_tokens, warnings",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 77,
+          "end_line": 132,
+          "claim": "resolve_profile は config の api.profiles と api.providers から provider、model、features、limits を検証して ResolvedProfile を返す",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 135,
+          "end_line": 143,
+          "claim": "check_availability は provider の無効、キー未設定、SDK 未導入を reason で返し、利用できるときだけ api_key を持つ",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 246,
+          "end_line": 267,
+          "claim": "routing に api があれば 7 フィールドを `- api.{field}` 行に描画し（bool は小文字）、api.command 行と note 行を足す",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 205,
+          "end_line": 216,
+          "claim": "SubagentStart 向けには [Resolved Routing] 見出しの下に値の行を並べる",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 309,
+          "end_line": 319,
+          "claim": "PreToolUse 向けのプレビューは見出しなしで、Preview の注記と値の行だけを返す",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 349,
+          "end_line": 360,
+          "claim": "SubagentStart では共有コンテキストの後ろに routing のテキストを結合する",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 380,
+          "end_line": 395,
+          "claim": "イベントに応じて組み立てた文字列を hookSpecificOutput.additionalContext として JSON で出力する",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 144192,
+        "output": 3622,
+        "total": 147814
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 69.72040179200121
+    },
+    {
+      "question_id": "X-04",
+      "category": "cross_file",
+      "method": "baseline",
+      "question": "context-sharing の composition の instruction は、どの処理を経て rule の本文になるか。",
+      "expected_points": [
+        "composition は instruction: context-sharing を指定し、resolve_instruction が instructions の facet を解決し、build_rule_md が sections に追加して結合する"
+      ],
+      "correct": true,
+      "grade_reason": "要点をすべて満たしています。回答には次の流れが書かれています。composition が instruction: context-sharing を指定し、resolve_instruction が facet 名とみなして resolve_facet(\"instructions\", 名前) で解決します。そのあと build_rule_md が sections に加え、'---' 区切りで結合します。",
+      "answer": "context-sharing.yaml の instruction は値が 'context-sharing' という名前だけで、type は rule、policies は空です。ビルドは FacetBuilder._build_one から始まり、load_composition で検証したあと、type が rule なので build_rule_md に渡されます。build_rule_md は resolve_instruction(composition.get(\"instruction\", \"\")) を呼びます。resolve_instruction は値を strip し、改行を含まず 100 文字以下であれば本文ではなく facet 名とみなして resolve_facet(\"instructions\", 名前) に渡します。resolve_facet はまずプロジェクトローカルの .claude/facets/instructions/context-sharing.md を探し、無ければ orchestra 側の facets/instructions/context-sharing.md を読んで strip した文字列を返します。build_rule_md は policies と output_contracts の各セクションに instruction を加え、'\\n\\n---\\n\\n' でつないで末尾に '\\n' を付けます。context-sharing はどちらも空なので、rule の本文は instruction ファイルの内容（strip 済み）に改行を 1 つ足したものになります。claude ターゲットでは .claude/rules/context-sharing.md に書き出され、そのあと format_markdown_files が prettier で整形します。prettier が使えないときは警告だけ出して原文のまま残します。なお、claude 以外のターゲットでは rule は生成されません。",
+      "citations": [
+        {
+          "path": "facets/compositions/rules/context-sharing.yaml",
+          "start_line": 2,
+          "end_line": 8,
+          "claim": "context-sharing の composition は type: rule、policies: []、instruction: context-sharing と定義されている",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 319,
+          "end_line": 329,
+          "claim": "_build_one は composition を探して load_composition で読み込む。claude 以外のターゲットでは rule を生成しない",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 356,
+          "end_line": 365,
+          "claim": "type が rule のとき build_rule_md で本文を作り、出力先パスに書き込む",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 229,
+          "end_line": 246,
+          "claim": "build_rule_md は policies、output_contracts、resolve_instruction で解決した instruction を順に並べ、'\\n\\n---\\n\\n' でつないで末尾に改行を付ける",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 160,
+          "end_line": 169,
+          "claim": "resolve_instruction は空なら空文字を返す。改行を含むか 100 文字を超える値はそのまま本文として使い、それ以外は resolve_facet('instructions', 名前) で解決する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 136,
+          "end_line": 158,
+          "claim": "resolve_facet はプロジェクトローカルの facets/<kind>/<name>.md、orchestra の facets/<kind>/<name>.md の順に探し、読んだ内容を strip して返す",
+          "verified": true
+        },
+        {
+          "path": "facets/instructions/context-sharing.md",
+          "start_line": 1,
+          "end_line": 3,
+          "claim": "名前で解決される instruction 本体のファイルで、冒頭は '# Context Sharing Rule'",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 256,
+          "end_line": 258,
+          "claim": "rule の claude ターゲットでの出力先は .claude/rules/<name>.md",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 300,
+          "end_line": 305,
+          "claim": "build_one はビルド後に、生成した Markdown へ format_markdown_files を適用する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/md_format.py",
+          "start_line": 46,
+          "end_line": 85,
+          "claim": "format_markdown_files は prettier --write で整形し、prettier が無いときや失敗したときは警告を出して原文のまま残す",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 273856,
+        "output": 4546,
+        "total": 278402
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 78.59780550000141
+    },
+    {
+      "question_id": "X-05",
+      "category": "cross_file",
+      "method": "baseline",
+      "question": "llm ask のレート制限の再試行は、CLI と共通関数でどう分担するか。",
+      "expected_points": [
+        "llm_cli は provider 呼出しと試行回数・初期待ち時間を call_with_rate_limit_retry に渡し、retry.py は rate_limited だけ待って再試行し、回数切れや他の分類は例外を返す"
+      ],
+      "correct": true,
+      "grade_reason": "要点をすべて満たしています。llm_cli が provider 呼出し（lambda）と試行回数・初期待ち時間を call_with_rate_limit_retry に渡すこと、retry.py が rate_limited のときだけ待って再試行すること、回数切れやほかの分類では例外を再送出することが書かれています。",
+      "answer": "再試行の方針（何回・何秒待つか）は CLI が持ち、再試行の動き自体は共通関数が担当します。\n\n- CLI（scripts/lib/llm_cli.py）: 定数 _RATE_LIMIT_ATTEMPTS=3（初回を含む回数）と _RATE_LIMIT_INITIAL_DELAY_SEC=2.0 を持ちます。run_llm_ask は call_provider の呼び出しを lambda で包み、この2つの値を付けて call_with_rate_limit_retry に渡します。backoff は渡さないため、既定の2が使われます。再試行を使い切っても失敗した場合は、共通関数が投げた最後の LLMError を受け取ります。そのメッセージを、キーを伏せたうえで stderr に出し、_ERROR_CODES で終了コードに変換します（rate_limited は10）。\n- 共通関数（scripts/lib/llm/retry.py の call_with_rate_limit_retry）: 渡された値を検証します。operation を呼び、LLMError の category が rate_limited のときだけ、sleep で待ってから呼び直します。待ち時間は毎回 backoff 倍になります。rate_limited 以外のエラー（quota_exhausted・auth_error など）と、回数を使い切ったときは、そのまま再送出します。成功したら戻り値を返します。\n- 結果として、llm ask はまず1回呼び出します。rate_limited のときだけ2秒、4秒と待ち、合計3回まで試します。\n- 二重に再試行しないよう、SDK 自体の自動再試行は無効にしています（OpenAI は max_retries=0、Gemini は retry_options attempts=1）。\n- 同じ共通関数は agent_loop からも使われます。ドキュメントでは「再試行が必要な利用側が max_attempts・initial_delay_sec・backoff を渡す」という使い方になっています。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 39,
+          "end_line": 40,
+          "claim": "CLI が再試行回数3と初回待ち2.0秒を定数として持つ",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 209,
+          "end_line": 213,
+          "claim": "run_llm_ask が call_provider を lambda で包み、回数と初回待ち時間を付けて共通関数に渡す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 223,
+          "end_line": 226,
+          "claim": "再試行で解消しなかった LLMError は CLI がキーを伏せて stderr に出し、カテゴリ別の終了コードに変換する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 31,
+          "end_line": 38,
+          "claim": "rate_limited の終了コードは10",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/retry.py",
+          "start_line": 12,
+          "end_line": 36,
+          "claim": "共通関数は引数を検証し、rate_limited のときだけ待ち時間を backoff 倍に増やしながら再試行する。それ以外のエラーと回数切れでは再送出する（backoff の既定は2.0）",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 313,
+          "end_line": 315,
+          "claim": "llm ask は rate_limited のときだけ2秒、4秒と待って合計3回まで試行し、quota_exhausted と auth_error は再試行せず、SDK 内部の自動再試行は無効にする",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 490,
+          "end_line": 492,
+          "claim": "再試行が必要な利用側が operation・max_attempts（初回を含む）・initial_delay_sec・backoff（既定2）を call_with_rate_limit_retry に渡す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/openai_provider.py",
+          "start_line": 36,
+          "end_line": 36,
+          "claim": "OpenAI クライアントは max_retries=0 で SDK の再試行を無効にしている",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/gemini_provider.py",
+          "start_line": 39,
+          "end_line": 42,
+          "claim": "Gemini クライアントは retry_options attempts=1 で SDK の再試行を無効にしている",
+          "verified": true
+        },
+        {
+          "path": "tests/unit/test_llm_cli.py",
+          "start_line": 575,
+          "end_line": 597,
+          "claim": "テストでは CLI の定数を差し替えており、rate_limited のときだけリクエストが3回送られることを確かめている",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 160755,
+        "output": 4031,
+        "total": 164786
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 36.925776208998286
+    },
+    {
+      "question_id": "L-02",
+      "category": "location",
+      "method": "agy",
+      "question": "読み取り道具の既定の拒否パターンはどこで何を定義するか。",
+      "expected_points": [
+        "repo_read.py の _DEFAULT_DENY が .env*、*.pem、*.key、*credentials*、*secret*、.git を拒否する"
+      ],
+      "correct": true,
+      "grade_reason": "要点を満たしています。定義場所が repo_read.py の _DEFAULT_DENY であることと、6 つのパターン（.env*、*.pem、*.key、*credentials*、*secret*、.git）がすべて正しく挙がっています。",
+      "answer": "読み取り道具（RepoReadTools）の既定の拒否パターンは `scripts/lib/llm/tools/repo_read.py` のモジュール定数 `_DEFAULT_DENY` で定義されています。定義されている 6 つのパターンは `\".env*\"`、`\"*.pem\"`、`\"*.key\"`、`\"*credentials*\"`、`\"*secret*\"`、`\".git\"` です。これらは `RepoReadTools.__init__` で必ず `self._deny` に組み込まれ（プロファイル設定 `api.profiles.<name>.deny` の既定値は空リスト `[]` で、指定時は `extra_deny_patterns` として追加される）、`_denied` でパスを `casefold()` した各パス要素に対して `fnmatch.fnmatchcase` で照合され、該当するパスは `_resolve` で `deny_list` として拒否されます。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 19,
+          "end_line": 19,
+          "claim": "既定の拒否パターンとして `_DEFAULT_DENY = (\".env*\", \"*.pem\", \"*.key\", \"*credentials*\", \"*secret*\", \".git\")` が定義されている。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 95,
+          "end_line": 110,
+          "claim": "`RepoReadTools.__init__` で `list(_DEFAULT_DENY)` を初期値とし、`extra_deny_patterns` を加えて `self._deny` と `self._deny_paths` を構築している。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 241,
+          "end_line": 253,
+          "claim": "`_denied` はパスを `casefold()` した各パス要素に対して `self._deny` のパターンを `fnmatch.fnmatchcase` で照合する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 265,
+          "end_line": 266,
+          "claim": "`_resolve` は解決前後の相対パスを `_denied` で検査し、該当すると `deny_list` で拒否する。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 153,
+          "end_line": 155,
+          "claim": "API プロファイル側の `deny` 設定の既定値は空リスト `[]` である。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 104,
+          "end_line": 108,
+          "claim": "CLI は `RepoReadTools(project_dir, extra_deny_patterns=settings.deny)` でプロファイルの追加拒否パターンを渡している。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 144267,
+        "output": 6793,
+        "total": 151060
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 61.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "L-03",
+      "category": "location",
+      "method": "agy",
+      "question": "quota_exhausted・rate_limited・auth_error の終了コードの対応はどこか。",
+      "expected_points": [
+        "llm_cli.py の _ERROR_CODES に順に9・10・11を定義する"
+      ],
+      "correct": true,
+      "grade_reason": "回答は、llm_cli.py の _ERROR_CODES で quota_exhausted=9、rate_limited=10、auth_error=11 と定義されていると述べており、正解の要点を満たしている。",
+      "answer": "終了コードの対応は `scripts/lib/llm_cli.py` の `_ERROR_CODES`（31-38行）で定義されており、`quota_exhausted` が `9`、`rate_limited` が `10`、`auth_error` が `11` に対応しています。`orchex llm ask`（`run_llm_ask`、223-226行）は `LLMError` 捕捉時に `_ERROR_CODES[exc.category]` を返し、`orchex llm agent`（`_AGENT_ERROR_CODES` 43-49行、`_agent_exit_code` 62-65行、`run_llm_agent` 129-131行）も `_ERROR_CODES` を参照して同じ終了コード 9・10・11 を返します。ドキュメント上では `facets/instructions/api-delegation.md`（生成物は `.claude/rules/api-delegation.md`）、`docs/reference/configuration.md`、`README.md` にも対応表・記載があります。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 31,
+          "end_line": 38,
+          "claim": "_ERROR_CODES で quota_exhausted=9、rate_limited=10、auth_error=11 の終了コード対応を定義している",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 43,
+          "end_line": 49,
+          "claim": "_AGENT_ERROR_CODES が _ERROR_CODES から quota_exhausted・rate_limited・auth_error の終了コードを引き継いでいる",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 62,
+          "end_line": 65,
+          "claim": "_agent_exit_code が result.stop_reason に応じて _AGENT_ERROR_CODES の終了コードを返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 223,
+          "end_line": 226,
+          "claim": "run_llm_ask が LLMError を捕捉して _ERROR_CODES[exc.category] を終了コードとして返す",
+          "verified": true
+        },
+        {
+          "path": "facets/instructions/api-delegation.md",
+          "start_line": 105,
+          "end_line": 107,
+          "claim": "終了コードごとの対応表に 9=quota_exhausted、10=rate_limited、11=auth_error が記載されている",
+          "verified": true
+        },
+        {
+          "path": ".claude/rules/api-delegation.md",
+          "start_line": 105,
+          "end_line": 107,
+          "claim": "生成された api-delegation ルールの終了コード表に 9=quota_exhausted、10=rate_limited、11=auth_error が記載されている",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 334,
+          "end_line": 336,
+          "claim": "llm ask の終了コード表に 9=quota_exhausted、10=rate_limited、11=auth_error が記載されている",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 461,
+          "end_line": 463,
+          "claim": "llm agent の終了コード表に 9=partial / quota_exhausted、10=partial / rate_limited、11=partial / auth_error が記載されている",
+          "verified": true
+        },
+        {
+          "path": "README.md",
+          "start_line": 498,
+          "end_line": 498,
+          "claim": "利用枠・残高不足、一時的なレート制限、認証エラーを終了コード 9・10・11 で区別することが記載されている",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 246831,
+        "output": 9199,
+        "total": 256030
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 89.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "L-04",
+      "category": "location",
+      "method": "agy",
+      "question": "Codex 向けに Markdown rule を生成しない分岐はどこか。",
+      "expected_points": [
+        "facet_builder.py の _build_one は target が claude 以外かつ rule の場合に旧 rule を掃除して None を返す"
+      ],
+      "correct": true,
+      "grade_reason": "要点を満たしています。回答は facet_builder.py の _build_one にある分岐を挙げ、target が claude 以外で type が rule のときに旧 rule を削除して None を返すと正しく説明しています。",
+      "answer": "`scripts/lib/facet_builder.py` の `FacetBuilder._build_one()` にある `if target != \"claude\" and composition.get(\"type\", \"skill\") == \"rule\":` 分岐（326〜329行目）です。`target` が `\"claude\"` 以外（`codex` 等）かつ composition の `type` が `\"rule\"` の場合、Markdown ルールを生成せずに旧 `.codex/rules/<name>.md` を削除（`_cleanup_legacy_codex_rule`）して `None` を返します。また関連処理として、`_build_all()` の `if target != \"claude\":` 分岐（585〜590行目）で旧 `.codex/rules/*.md` の一括掃除を行い、`extract_one()` の `if target != \"claude\" and comp_type == \"rule\":` 分岐（624〜625行目）でも書き戻しをスキップして `None` を返しています。",
+      "citations": [
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 323,
+          "end_line": 329,
+          "claim": "FacetBuilder._build_one() で `target != \"claude\"` かつ `composition.get(\"type\", \"skill\") == \"rule\"` のとき、Markdown ルールを生成せず `_cleanup_legacy_codex_rule()` を実行して `None` を返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 518,
+          "end_line": 530,
+          "claim": "FacetBuilder._cleanup_legacy_codex_rules() で旧 `.codex/rules/*.md` 生成物のみを削除し、Codex の execpolicy 用 `*.rules` 等は削除しない",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 585,
+          "end_line": 590,
+          "claim": "FacetBuilder._build_all() の `if target != \"claude\":` 分岐でルール同期廃止に伴う旧 `.codex/rules/*.md` の掃除として `_cleanup_legacy_codex_rules(project_dir)` を呼び出す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 623,
+          "end_line": 625,
+          "claim": "FacetBuilder.extract_one() でも `target != \"claude\"` かつ `comp_type == \"rule\"` のときは書き戻し対象なしとして `None` を返す",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 251169,
+        "output": 6747,
+        "total": 257916
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 90.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "L-05",
+      "category": "location",
+      "method": "agy",
+      "question": "配布元の Codex sandbox 無効化要否のキーと既定値は何か。",
+      "expected_points": [
+        "packages/agent-routing/config/cli-tools.yaml の codex.requires_sandbox_disable は true"
+      ],
+      "correct": true,
+      "grade_reason": "ファイル packages/agent-routing/config/cli-tools.yaml、キー codex.requires_sandbox_disable、既定値 true がすべて要点と一致する。コード側フォールバックの補足は要点と矛盾しない。",
+      "answer": "配布元（packages/agent-routing/config/cli-tools.yaml）における Codex の sandbox 無効化要否のキーは `codex.requires_sandbox_disable` で、既定値は `true` です（設定省略時のコード側フォールバック既定値も `True`）。",
+      "citations": [
+        {
+          "path": "packages/agent-routing/config/cli-tools.yaml",
+          "start_line": 13,
+          "end_line": 33,
+          "claim": "配布元の設定ファイルで `codex` 配下に `requires_sandbox_disable: true` が定義されており、sandbox 内では実行不可のため呼び出し側で sandbox を無効化して実行する旨が記載されている。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 358,
+          "end_line": 365,
+          "claim": "`_resolve_codex_section` が `codex_config.get(\"requires_sandbox_disable\", True)` で解決しており、キー省略時の既定値も `True` になっている。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 162238,
+        "output": 5633,
+        "total": 167871
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 55.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "F-01",
+      "category": "flow",
+      "method": "agy",
+      "question": "llm agent の出力先の確保から結果と終了コードの書込みまでの順序は何か。",
+      "expected_points": [
+        "run_llm_agent は claim_output_dir、run_agent_loop、write_result の順に進み、finally で write_exit を行う"
+      ],
+      "correct": true,
+      "grade_reason": "claim_output_dir → run_agent_loop → write_result の順に進み、finally で write_exit を行うという要点をすべて満たしている。",
+      "answer": "`orchex llm agent`（`run_llm_agent`）で `--output` を指定した場合、出力先の確保から結果と終了コードの書込みまでは次の順序で行われる。\n\n1. **出力先の確保と初期 `progress.json` の作成 (`claim_output_dir`)**: `path.mkdir(parents=True, exist_ok=True)` でディレクトリを作成し、`any(path.iterdir())` で空であることを確認する（空でなければ `OutputDirInUse` を送出し、CLI は `exit` を書かずに終了コード 13 を返して即終了。`OSError`/`UnicodeError` 時は終了コード 8 で即終了）。続いて `os.open(path / \"progress.json\", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)` で排他的に `progress.json` を作成し（既存なら `OutputDirInUse`）、初期値 `{\"turns\": 0, \"tokens\": ...}` を書き込んで `RunOutput` を返す。\n2. **設定読込・利用可否確認・ツール初期化**: 既定の終了コード `code = 8` を置いて `try ... finally` に入り、設定・プロファイル解決、`check_availability`、`RepoReadTools` 初期化を行う。ここで利用不可や設定・ツール初期化エラーとなった場合はエージェントループおよび `result.json` の書込みを行わず `finally` へ進む。\n3. **エージェントループ実行とターン毎の `progress.json` 更新**: `run_agent_loop` に `on_progress=output.write_progress` を渡して実行する。各ターンの応答後に `turns` と `tokens` を加算して `on_progress` を呼び、同ディレクトリ内の一時ファイル（`NamedTemporaryFile`）へ書いた後 `os.replace` で `progress.json` を原子的に更新する。\n4. **マスク処理と `result.json` の書込み**: ループ終了後、`_redact_agent_output(result.to_dict(), key)` で API キーを `[REDACTED]` に置換し、`output.write_result(public)` により一時ファイル＋`os.replace` で `result.json` を書き込む。\n5. **終了コードの決定**: `_agent_exit_code(result)` で `code` を算出し、エラー系の `stop_reason` であれば標準エラー出力へメッセージを出す。\n6. **終了コードファイル `exit` の書込み (`finally`)**: `finally` ブロックで `output is not None` の場合に必ず `output.write_exit(code)` を実行し、一時ファイル＋`os.replace` で `exit` に `\"<code>\\n\"` を書き込む（途中失敗で `result.json` が未作成の経路でも書かれる。`write_exit` 自体が `OSError`/`UnicodeError` で失敗した場合は `code = 8` にして返す）。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm/run_output.py",
+          "start_line": 13,
+          "end_line": 15,
+          "claim": "出力ファイル名は progress.json、result.json、exit として定義されている。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/run_output.py",
+          "start_line": 26,
+          "end_line": 46,
+          "claim": "RunOutput の write_progress / write_result / write_exit はいずれも _write を経由し、同ディレクトリ内の一時ファイルへ書き込んでから os.replace で対象ファイルを原子的に置き換える。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/run_output.py",
+          "start_line": 49,
+          "end_line": 59,
+          "claim": "claim_output_dir はディレクトリ作成・空チェック後、O_WRONLY | O_CREAT | O_EXCL（モード 0o600）で排他的に progress.json を作成して初期 turns=0, tokens=0 を書き込み RunOutput を返す。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 78,
+          "end_line": 88,
+          "claim": "run_llm_agent は最初に args.output が指定されていれば claim_output_dir を呼び、OutputDirInUse 時は 13、OSError/UnicodeError 時は 8 を返して try...finally に入らず即終了する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 89,
+          "end_line": 123,
+          "claim": "既定終了コード code=8 の下で設定解決・利用可否確認・RepoReadTools 初期化を行い、問題がなければ on_progress=output.write_progress を渡して run_agent_loop を実行する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 143,
+          "end_line": 148,
+          "claim": "run_agent_loop は各ターンの応答取得後に turns と tokens を加算し、on_progress(turns, tokens) を呼び出す。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 124,
+          "end_line": 131,
+          "claim": "ループ終了後に API キーをマスクした結果を output.write_result(public) で result.json へ書き込み、その後 _agent_exit_code(result) で終了コードを決定する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 139,
+          "end_line": 146,
+          "claim": "finally ブロックで output が確保済みなら最後に output.write_exit(code) で exit ファイルを書き込み、書込み失敗時は code を 8 にして返す。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 171342,
+        "output": 8684,
+        "total": 180026
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 93.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "F-02",
+      "category": "flow",
+      "method": "agy",
+      "question": "探索の往復上限に達した後、ループはどうまとめて停止するか。",
+      "expected_points": [
+        "stop_reason を max_turns にして summary を真にし、道具なしのまとめの要求を一回行って break する"
+      ],
+      "correct": true,
+      "grade_reason": "stop_reason を max_turns にして summary を True にすること、道具定義を空にしたまとめ要求を 1 往復行うこと、その後 break することが、すべて答えに含まれている。",
+      "answer": "探索ループ（run_agent_loop）は、応答に tool_calls が含まれた状態で turns >= limits.max_turns（既定値 30）に達すると、次の手順でまとめて停止します（そのターンで tool_calls が空だった場合は上限判定の前に通常終了します）。\n1. stop_reason に \"max_turns\" を設定し、summary フラグを True に切り替えます。\n2. そのターンで要求されたすべての tool_calls は実行せず、各呼び出しに ToolResult(call.call_id, \"上限に達したため道具を実行しません。\", True)（エラー扱い）を生成して ToolResultsMessage として会話履歴 messages に追加します。\n3. 次の反復でまとめ用の追加 1 往復を行います。UserMessage(_SUMMARY_INSTRUCTION)（「探索を終了します。道具は使わず、ここまでで分かったことをまとめてください。」に Markdown 本文と CITATIONS: 形式の指示を続けた文面）を messages に追加し、ToolTurnRequest の道具定義を空のタプル () にして呼び出します。このまとめターンでは max_duration_sec による時間上限チェックもスキップされます。\n4. まとめ応答を受けると turns（通常 max_turns + 1）と tokens を加算して on_progress を呼び、message.text があれば last_answer を更新したうえで、if summary or not message.tool_calls: break によりループを終了します（なおまとめターンで API エラーや response.truncated が発生した場合は stop_reason が該当エラー種別または \"output_truncated\" に上書きされて break します）。\n5. ループ終了後は last_answer を parse_final_answer と verify_citations で構造化・検証し、stop_reason が None でないため status=\"partial\"、stop_reason=\"max_turns\" の AgentResult を返します（CLI 側の _agent_exit_code は partial 終了コード 12 を返します）。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 156,
+          "end_line": 164,
+          "claim": "message.tool_calls が空でなく turns >= limits.max_turns に達すると stop_reason = \"max_turns\" とし、summary = True に切り替える。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 165,
+          "end_line": 175,
+          "claim": "summary が True の場合、message.tool_calls の道具は実行せず、\"上限に達したため道具を実行しません。\"（is_error=True）の ToolResult を ToolResultsMessage として messages に追加する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 28,
+          "end_line": 42,
+          "claim": "_SUMMARY_INSTRUCTION は「探索を終了します。道具は使わず、ここまでで分かったことをまとめてください。」に _ANSWER_INSTRUCTION（Markdown 本文と CITATIONS: 形式の指示）を連結した文面である。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 109,
+          "end_line": 129,
+          "claim": "summary が True の反復では max_duration_sec による予算チェックをスキップし、UserMessage(_SUMMARY_INSTRUCTION) を messages に追加して道具定義を () にした ToolTurnRequest を送信する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 140,
+          "end_line": 157,
+          "claim": "まとめターン応答後に turns・tokens・on_progress・last_answer を更新し、summary が True のため break でループを停止する（API エラーや response.truncated 時は stop_reason を上書きして break する）。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 176,
+          "end_line": 190,
+          "claim": "ループ終了後に parse_final_answer と verify_citations を行い、stop_reason が非 None のため status=\"partial\" の AgentResult を返す。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 41,
+          "end_line": 47,
+          "claim": "AgentLimits の往復上限 max_turns の既定値は 30 である。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 41,
+          "end_line": 65,
+          "claim": "CLI 側（_agent_exit_code）ではエラー理由以外の status != \"complete\" に対して _AGENT_PARTIAL_CODE（12）を返す。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 158552,
+        "output": 10288,
+        "total": 168840
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 75.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "F-03",
+      "category": "flow",
+      "method": "agy",
+      "question": "facet の一括 build で同名の local と配布元 composition がある場合の探索順と優先は何か。",
+      "expected_points": [
+        "local を先に走査して seen_names に記録し、配布元で同じ stem をスキップするので local が優先する"
+      ],
+      "correct": true,
+      "grade_reason": "回答は要点を満たしています。local を先に走査して stem を seen_names に記録し、配布元で同じ stem をスキップするので local が優先される、と明記されています。",
+      "answer": "facet の一括 build（`FacetBuilder.build_all` / `_build_all`）では、以下の探索順と優先規則で処理されます。\n\n1. **探索順**: 先にプロジェクトローカルの `.claude/facets/compositions`（`project_facets_dir / \"compositions\"` が存在する場合）配下を `sorted(local_compositions_dir.rglob(\"*.yaml\"))` で再帰的に探索し、次に配布元の `<orchestra_dir>/facets/compositions` 配下を `sorted(compositions_dir.rglob(\"*.yaml\"))` で再帰的に探索します。\n2. **優先**: 同名判定はファイル名の stem（`composition_path.stem`）で行われ、**ローカル側が優先**されます。ローカル側で処理した stem は `seen_names` に登録され、後続の配布元側の走査時に `stem in seen_names` に該当するため警告なしで `continue` スキップされます。また、各 composition の読み込み時に `_build_one` から呼ばれる `_find_composition` でも、ローカル側を先に `rglob(f\"{name}.yaml\")` で検索して見つかればローカル側を返し、無い場合のみ配布元側を検索します。\n3. **補足（同一側での重複）**: ローカル側内部で同じ stem が複数ある場合、`_build_all` は 2 件目以降を stderr へ警告出力してスキップしますが、1 件目の `_build_one` が呼ぶ `_find_composition` で同一側内の複数一致（`len(candidates) > 1`）を検出してエラー終了（`sys.exit(1)`）します。",
+      "citations": [
+        {
+          "path": "scripts/orchestra-manager.py",
+          "start_line": 1773,
+          "end_line": 1791,
+          "claim": "facet build の --name 省略時は project_dir/.claude/facets（存在時のみ）を project_facets_dir、orchestra_dir を配布元として FacetBuilder を生成し、build_all() を実行する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 541,
+          "end_line": 579,
+          "claim": "_build_all() は先に project_facets_dir/compositions、次に orchestra_dir/facets/compositions をそれぞれ sorted(...rglob('*.yaml')) で探索する。処理済み stem を seen_names に記録し、ローカル側で処理済みの同名 composition が配布元側にある場合は continue でスキップするためローカル側が優先される。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 267,
+          "end_line": 292,
+          "claim": "_find_composition() もローカルの project_facets_dir/compositions を先に rglob(f'{name}.yaml') で検索して見つかれば返し、無ければ orchestra_dir/facets/compositions を検索する。同一側内に複数一致がある場合はエラー終了する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 319,
+          "end_line": 321,
+          "claim": "_build_one() は _find_composition(name) で composition YAML のパスを解決して load_composition() で読み込む。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 324356,
+        "output": 8969,
+        "total": 333325
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 135.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "F-04",
+      "category": "flow",
+      "method": "agy",
+      "question": "最終回答の根拠の抽出から verified の決定まではどう流れるか。",
+      "expected_points": [
+        "parse_final_answer、verify_citations、RepoReadTools.check_citation の順に進み、実在・行範囲と ledger の読取範囲を照合する"
+      ],
+      "correct": true,
+      "grade_reason": "parse_final_answer → verify_citations → RepoReadTools.check_citation の順序が書かれており、ファイルの実在、行範囲（in_bounds）、ledger の読取範囲（within_read）との照合にも触れているため、要点を満たす。",
+      "answer": "最終回答からの根拠抽出と verified の決定は、以下の流れで行われます。\n\n1. ループ終了後の呼び出し（run_agent_loop）\n   - ループ中に response.message.text が空でないたびに last_answer を更新し、ループ終了後に parse_final_answer(last_answer) で (answer, raw_citations) を抽出します。\n   - 続いて verify_citations(raw_citations if raw_citations is not None else [], tools.check_citation if tools is not None else None) を呼び出して各根拠の verified を決定します。\n   - tools が有効かつ raw_citations is None の場合は citations_parse_failed=True となり、AgentResult.unverified_count は None を返します（それ以外は verified is False の件数を返します）。\n\n2. 根拠の抽出（parse_final_answer）— 3段階のフォールバック\n   - 第1段階（_parse_line_citations）: コードフェンス（``` / ~~~）外の最後の単独行 CITATIONS: を区切りとして探し、以降の各非空行を path:開始行-終了行 | 主張（先頭の - / * やバッククォート許容）で正規表現パースします。一致しない行や数値変換に失敗した行も空辞書 {} として残します。\n   - 第2段階（_parse_json_answer）: CITATIONS: が無い場合、外側の ```json ... ``` 等を剥がして _load_answer_json で JSON パースします（初回失敗時は _escape_invalid_backslashes で文字列内の不正バックスラッシュのみ救済して再試行）。辞書かつ answer が str・citations が list の場合のみ採用します。\n   - 第3段階（_salvage_citations）: JSON パースにも失敗した場合、answer は原文 text のままにし、最後の \"citations\": [ 以降（無ければ全文）から正規表現で \"path\" ごとに start_line・end_line・claim を救済抽出します。1件も取れなければ None を返します。\n\n3. 型正規化と検証コールバック呼び出し（verify_citations）\n   - 各要素について、dict でなければ {} とみなし、path (str)、start_line (int)、end_line (int)、claim (str) を厳密な型一致（type(val) is kind、bool は int として不合格）で取り出し、欠落・型不一致は None にします。\n   - 4項目すべてが None でないこと（valid）、check コールバックが存在すること（tools が有効）、かつ check(f\"{path}:{start_line}-{end_line}\").verified が真であることのすべてを満たす場合のみ verified=True、それ以外は False にします。\n\n4. ファイル実在・安全性・総行数の確認（RepoReadTools.check_citation）\n   - parse_citation で path:start-end の形式、パス正規化（空・NUL・絶対パス・.. 拒否）、および 1 <= start <= end を検証します。\n   - _resolve(path) でルート内収容・拒否リスト除外・Git 許可ファイル一覧への包含を確認し、_text_lines(relative)（O_NOFOLLOW の通常ファイル・UTF-8・NUL 拒否）で現在の総行数 total を数えます。検証失敗や例外時は CitationCheck(False, False, False) を返します。\n   - 成功すると self.ledger.check_citation(f\"{relative}:{start}-{end}\", exists=True, total_lines=total) に委譲します。\n\n5. 読取台帳との照合と verified の確定（ReadLedger.check_citation / CitationCheck.verified）\n   - 探索中に read_file（実際に返却した行範囲）と grep（返却した一致行）が ReadLedger.record へ範囲を記録しており、重複・隣接区間（lower <= merged[-1][1] + 1）は正規化パスごとに結合保持されています。\n   - ReadLedger.check_citation は、現在の総行数 total_lines（省略時のみ記録時の総行数）に対し 1 <= start <= end <= count なら in_bounds=True、結合済みの読取区間のいずれか (lower, upper) が lower <= start and end <= upper を満たせば within_read=True とし、CitationCheck(bool(exists), in_bounds, within_read) を返します。\n   - 最終的に CitationCheck.verified（exists and in_bounds and within_read）が True の場合のみ、その根拠の verified が True に確定します。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 60,
+          "end_line": 65,
+          "claim": "AgentResult.unverified_count は citations_parse_failed が True のとき None、そうでなければ verified is False の件数を返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 151,
+          "end_line": 152,
+          "claim": "会話ループ内で非空の message.text が得られるたびに last_answer を更新する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 176,
+          "end_line": 190,
+          "claim": "ループ終了後に parse_final_answer と verify_citations（tools 有効時は tools.check_citation を渡す）を実行し、raw_citations が None かつ tools 有効なら citations_parse_failed=True とする",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 54,
+          "end_line": 62,
+          "claim": "_load_answer_json は json.loads(strict=False) を試し、失敗時は _escape_invalid_backslashes で不正エスケープを救済して再試行する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 65,
+          "end_line": 99,
+          "claim": "_parse_line_citations はコードフェンス外の最後の CITATIONS: 行を区切りとし、以降の非空行を正規表現で根拠化し、不正行は空辞書 {} として残す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 102,
+          "end_line": 114,
+          "claim": "_parse_json_answer は外側のコードフェンスを除去して JSON を読み込み、dict かつ answer が str・citations が list のときのみ採用する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 117,
+          "end_line": 146,
+          "claim": "_salvage_citations は壊れた JSON から最後の \"citations\": [ 以降（無ければ全文）を対象に path・start_line・end_line・claim を正規表現で救済抽出し、0件なら None を返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 149,
+          "end_line": 157,
+          "claim": "parse_final_answer は _parse_line_citations → _parse_json_answer → 原文維持＋_salvage_citations の順に根拠を抽出する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 160,
+          "end_line": 184,
+          "claim": "verify_citations は path/start_line/end_line/claim を厳密な type 一致で抽出し、全項目非 None・check 非 None・check(path:start-end).verified が真のときのみ verified=True にする",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 130,
+          "end_line": 145,
+          "claim": "RepoReadTools.check_citation は parse_citation・_resolve・_text_lines による現在の総行数計測を行い、成功時に ledger.check_citation へ exists=True と total_lines を渡して照合する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 365,
+          "end_line": 366,
+          "claim": "_read_file は実際に返却した行範囲と総行数を self.ledger.record に記録する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 464,
+          "end_line": 465,
+          "claim": "_grep は返却した各一致行を単一行範囲として self.ledger.record に記録する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 10,
+          "end_line": 44,
+          "claim": "_normalize_path と parse_citation でパス正規化と 1 <= start <= end を検証し、CitationCheck.verified は exists and in_bounds and within_read を返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 55,
+          "end_line": 87,
+          "claim": "ReadLedger.record は重複・隣接する読取行範囲を結合保持し、ReadLedger.check_citation は総行数内の範囲判定 in_bounds と結合済み読取区間への包含判定 within_read を行って CitationCheck を返す",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 178784,
+        "output": 16287,
+        "total": 195071
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 113.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "F-05",
+      "category": "flow",
+      "method": "agy",
+      "question": "core の manifest で inject-shared-context.py はどの hook に登録され、PreToolUse の matcher は何か。",
+      "expected_points": [
+        "SubagentStart と PreToolUse に登録され、PreToolUse は Agent|Task に適用される"
+      ],
+      "correct": true,
+      "grade_reason": "SubagentStart と PreToolUse への登録、PreToolUse の matcher が Agent|Task であることを正しく述べており、要点を満たす。",
+      "answer": "packages/core/manifest.json では、inject-shared-context.py は SubagentStart と PreToolUse の2つの hook に登録されています。PreToolUse における matcher は \"Agent|Task\" です。",
+      "citations": [
+        {
+          "path": "packages/core/manifest.json",
+          "start_line": 13,
+          "end_line": 15,
+          "claim": "hooks.SubagentStart に \"inject-shared-context.py\" が登録されている",
+          "verified": true
+        },
+        {
+          "path": "packages/core/manifest.json",
+          "start_line": 21,
+          "end_line": 30,
+          "claim": "hooks.PreToolUse に file: \"inject-shared-context.py\"、matcher: \"Agent|Task\" で登録されている",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 46673,
+        "output": 2996,
+        "total": 49669
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 26.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "C-01",
+      "category": "configuration",
+      "method": "agy",
+      "question": "base/local のマージで mapping と配列の扱いはどう違うか。",
+      "expected_points": [
+        "hook_common.deep_merge は両側 dict の場合だけ再帰マージし、配列などは local の値で置き換える"
+      ],
+      "correct": true,
+      "grade_reason": "hook_common.deep_merge について、両側が dict のときだけ再帰マージし、配列などは local の値で丸ごと置き換える点を正しく述べており、要点を満たす。",
+      "answer": "base 設定と `.local.*` 設定のマージは `packages/core/hooks/hook_common.py` の `load_package_config` から呼ばれる `deep_merge(base, local)` で行われ、mapping（`dict`）と配列（`list`）では次の違いがあります。\n\n- **mapping（`dict`）**: base と local（override）の両方の値が `dict` であるキーについては `deep_merge` を再帰的に適用し、キー単位でマージします。local で定義されたキーだけが上書き・追加され、local に未定義の base のキーはそのまま保持されます（ただし片方が `dict` でない場合は local の値で置き換わります）。\n- **配列（`list`）**: 要素の結合や部分マージは行わず、local 側の配列で base 側の配列を丸ごと置き換えます。そのため、ベース配列に 1 要素だけ追加したい場合でも local 側には全件を書く必要があります。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 58,
+          "end_line": 66,
+          "claim": "deep_merge は base と override の値が両方 dict の場合のみ再帰的にキー単位でマージし、それ以外（list を含む非 dict や型が異なる場合）は override の値で丸ごと置き換える。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 126,
+          "end_line": 141,
+          "claim": "load_package_config は base 設定と .local.{ext} 設定を読み込み、local が存在すれば deep_merge(base, local) でマージして返す。",
+          "verified": true
+        },
+        {
+          "path": "tests/unit/test_hook_common.py",
+          "start_line": 25,
+          "end_line": 37,
+          "claim": "ネストされた dict は再帰的にマージされて base 側の未指定キーが保持され、override が非 dict の場合は base の dict を置き換えることがテストされている。",
+          "verified": true
+        },
+        {
+          "path": "tests/unit/test_hook_common.py",
+          "start_line": 55,
+          "end_line": 60,
+          "claim": "list 値はマージではなく override の list で完全に置き換えられる（[1, 2, 3] と [4, 5] の結果が [4, 5] になる）ことがユニットテストで確認されている。",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 292,
+          "end_line": 292,
+          "claim": "設定リファレンスに、local は既存の deep_merge 規則に従い mapping はキーごとに上書きし、配列は置き換えると明記されている。",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 222,
+          "end_line": 222,
+          "claim": "implementation_routing の説明でも、mapping（extensions）はキーごとに重なる一方、配列（paths・test_patterns・code_extensions）は local に書くとベースの配列を置き換えるため 1 つ足すだけでも全件を書く必要があると記載されている。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 508411,
+        "output": 11096,
+        "total": 519507
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 114.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "C-02",
+      "category": "configuration",
+      "method": "agy",
+      "question": "API プロファイルに model を指定した場合と省略した場合で、どのモデルを使うか。",
+      "expected_points": [
+        "resolve_profile は profile.model を優先し、省略時は api.providers の model を使う"
+      ],
+      "correct": true,
+      "grade_reason": "model 指定時は profile.model を優先し、省略時は api.providers の model を使うと述べており、要点を満たす。",
+      "answer": "API プロファイル (`api.profiles.<name>`) に `model` を指定した場合は、そのプロファイルの `api.profiles.<name>.model` がプロバイダ設定より優先して使われます。一方、`model` キーを省略した場合は、プロファイルで指定されたプロバイダに対応する `api.providers.<provider>.model` が使われます。\n\n実装 (`resolve_profile`) では `profile.get(\"model\", settings.get(\"model\"))` を `_safe_name` で検証してモデルを決めています。そのため以下のルールが適用されます:\n- プロバイダの `model` で補完されるのはプロファイル側で `model` キー自体を省略した場合だけです。`model: null` を明示すると補完されず不正（`ProfileError`）になります。\n- プロファイル・プロバイダのどちらにも有効な `model` がない場合、または文字列でない・許可文字（`[A-Za-z0-9_.:/@+=\\-]+`）以外を含む場合も不正（`ProfileError`）になります。\n- `api.providers.<provider>.model_allowlist` が空でない配列で、解決されたモデルが含まれない場合はエラーにせず警告（「API model は model_allowlist にありません。」）を付けたうえで、その解決済みモデルを使用します。\n- 配布されている既定の `cli-tools.yaml` では `api.providers` のモデルが `anthropic: claude-sonnet-5-5`、`openai: gpt-6.2-sol`、`gemini: gemini-4-neon` に設定されており、`model` を省略している既定プロファイル（`research` / `repo-reader`、いずれも `provider: gemini`）では `gemini-4-neon` が使われます。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 77,
+          "end_line": 90,
+          "claim": "resolve_profile は profile.get(\"model\", settings.get(\"model\")) でモデルを解決しており、プロファイルに model キーがあればそれを優先し、キーが省略された場合のみ api.providers.<provider>.model を使う",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 15,
+          "end_line": 15,
+          "claim": "モデル名の許可文字パターン _SAFE_NAME は [A-Za-z0-9_.:/@+=\\-]+ として定義されている",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 71,
+          "end_line": 74,
+          "claim": "_safe_name は値が文字列でない場合（model: null や両方未設定による None を含む）や _SAFE_NAME に完全一致しない場合に ProfileError を送出する",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 114,
+          "end_line": 121,
+          "claim": "api.providers.<provider>.model_allowlist が非空で解決済み model が含まれない場合はエラーにせず警告を付与する",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 294,
+          "end_line": 300,
+          "claim": "設定リファレンスに、api.profiles.<name>.model はプロバイダの model より優先する上書きであり、キー省略時は api.providers.<provider>.model を使い、両方無い場合や model: null 明示時は補完されず不正になること、model_allowlist 範囲外は警告して実行することが明記されている",
+          "verified": true
+        },
+        {
+          "path": "packages/agent-routing/config/cli-tools.yaml",
+          "start_line": 74,
+          "end_line": 107,
+          "claim": "既定設定では api.providers の model は anthropic が claude-sonnet-5-5、openai が gpt-6.2-sol、gemini が gemini-4-neon であり、既定プロファイル research と repo-reader は provider: gemini で model を省略している",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 91,
+          "end_line": 116,
+          "claim": "orchex llm agent は resolve_agent_settings 経由で解決された profile.model を run_agent_loop に渡して使用する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 186,
+          "end_line": 203,
+          "claim": "orchex llm ask は resolve_profile で解決された profile.model を LLMRequest に渡して使用する",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 339958,
+        "output": 12808,
+        "total": 352766
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 101.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "C-03",
+      "category": "configuration",
+      "method": "agy",
+      "question": "探索上限が未指定のとき、往復・総トークン・実行時間の既定値は何か。",
+      "expected_points": [
+        "AgentLimits に max_turns=30、max_total_tokens=2000000、max_duration_sec=900 を定義する"
+      ],
+      "correct": true,
+      "grade_reason": "AgentLimits の既定値 max_turns=30、max_total_tokens=2,000,000、max_duration_sec=900 をすべて正しく答えている。",
+      "answer": "探索上限（profile の limits）が未指定の場合、AgentLimits の既定値が使われます。往復（max_turns）は 30、総トークン（max_total_tokens）は 2,000,000（2_000_000）、実行時間（max_duration_sec）は 900 秒（float の 900.0 秒）です。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 41,
+          "end_line": 47,
+          "claim": "AgentLimits の既定値として max_turns = 30、max_total_tokens = 2_000_000、max_duration_sec = 900 が定義されている",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 156,
+          "end_line": 177,
+          "claim": "resolve_agent_settings はプロファイルの limits で未指定の項目に AgentLimits() の既定値を適用し、max_duration_sec は float に変換して AgentLimits を生成する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 158,
+          "end_line": 163,
+          "claim": "run_agent_loop は limits.max_turns（往復数）、limits.max_total_tokens（総トークン数）、limits.max_duration_sec（実行時間）で探索上限を判定する",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 94423,
+        "output": 6653,
+        "total": 101076
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 48.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "C-04",
+      "category": "configuration",
+      "method": "agy",
+      "question": "tool: codex で codex.enabled が false のとき実行先と注記はどうなるか。",
+      "expected_points": [
+        "resolve_agent_routing は claude-direct に戻し、codex.enabled is false の理由を notes に追加する"
+      ],
+      "correct": true,
+      "grade_reason": "要点を満たしています。回答には、実行先が claude-direct にフォールバックすることと、notes に「codex.enabled is false」を理由とする注記が追加されることの両方が書かれています。関数名 resolve_agent_routing は出てきませんが、説明している挙動は要点と一致しています。",
+      "answer": "設定された tool が `codex` で `codex.enabled` が `false` の場合、実行先（`tool`）は `claude-direct` にフォールバックし、Codex 用の設定セクション（`codex.*`）は付与されません。注記（`notes`）には `configured tool 'codex' -> claude-direct (codex.enabled is false)` が追加され、SubagentStart の `[Resolved Routing]` や PreToolUse の `[Subagent Context Preview]` では `- tool: claude-direct` と `- note: configured tool 'codex' -> claude-direct (codex.enabled is false)` として出力されます。また、`get_agent_tool` も `claude-direct` を返すため、`agent-router.py` の `[Agent Routing]` 提案でも `(tool: claude-direct)` と表示されます。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 456,
+          "end_line": 479,
+          "claim": "resolve_agent_routing は configured_tool == 'codex' かつ codex_enabled が False のとき resolved_tool を 'claude-direct' にし、notes に \"configured tool 'codex' -> claude-direct (codex.enabled is false)\" を追加する。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 507,
+          "end_line": 516,
+          "claim": "resolved_tool == 'codex' または (configured_tool == 'auto' and codex_enabled) の場合のみ routing['codex'] を構築するため、tool: codex かつ codex.enabled: false では codex セクションが生成されない。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 254,
+          "end_line": 266,
+          "claim": "get_agent_tool は tool == 'codex' かつ is_cli_enabled('codex', config) が False のとき 'claude-direct' を返す。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 219,
+          "end_line": 267,
+          "claim": "build_routing_value_lines は '- tool: {routing[\"tool\"]}' を出力し、'codex' が routing に無い場合は codex.* 行を出さず、routing['notes'] の各要素を '- note: {note}' として出力する。",
+          "verified": true
+        },
+        {
+          "path": "packages/agent-routing/hooks/agent-router.py",
+          "start_line": 55,
+          "end_line": 63,
+          "claim": "_suggestion_messages は get_agent_tool で解決した tool を '[Agent Routing] ... (tool: {tool})' に出力する。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 297486,
+        "output": 10969,
+        "total": 308455
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 87.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "C-05",
+      "category": "configuration",
+      "method": "agy",
+      "question": "パッケージ設定の読込み時に base と local はどの順で解決されるか。",
+      "expected_points": [
+        "load_package_config は base を探して読み、local を探して読み、local があれば deep_merge(base, local)、なければ base を返す"
+      ],
+      "correct": true,
+      "grade_reason": "回答は要点をすべて満たしている。base を探して読み、次に local を探して読み、local があれば deep_merge(base, local)、なければ base を返す、という順序を正しく説明している。探索パスなどの補足は、要点と食い違っていない。",
+      "answer": "パッケージ設定を読み込む `load_package_config(package_name, filename, project_dir)` では、次の順序で base と local を解決・マージします。\n\n1. **base パスの解決（`find_package_config`）**:\n   - 第 1 候補: `{project_dir}/.claude/config/{package_name}/{filename}`\n   - 第 2 候補: `$AI_ORCHESTRA_DIR/packages/{package_name}/config/{filename}`（環境変数 `AI_ORCHESTRA_DIR` が設定されている場合）\n   - いずれにもファイルが無ければ空文字が返り、`load_package_config` は即座に `{}` を返します（base が見つからない場合、local は読み込まれません）。\n\n2. **base の読込み**:\n   - 解決した `base_path` を拡張子に応じて YAML（`.yaml` / `.yml`）または JSON として読み込みます。\n\n3. **local パスの解決（`_find_local_config_path`）**:\n   - `filename` を `{name}{ext}` に分割して `{name}.local{ext}` を生成し、次の順で解決します。\n   - 第 1 候補: `{project_dir}/.claude/config/{package_name}/{name}.local{ext}`（base が `$AI_ORCHESTRA_DIR` 側から解決された場合でも、プロジェクト配下の local が優先されます）\n   - 第 2 候補（フォールバック）: 解決された `base_path` と同じディレクトリ（`os.path.dirname(base_path)`）の `{name}.local{ext}`\n\n4. **local の読込みとマージ（`deep_merge`）**:\n   - 解決した `local_path` を読み込み、非空の dict が得られた場合は `deep_merge(base, local)` で base を local で再帰的に上書きして返します（両方が dict のキーは再帰マージ、それ以外のキーは local の値で置換、local に未定義のキーは base の値を維持）。local が存在しない・空・読込失敗の場合は `base` をそのまま返します。",
+      "citations": [
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 69,
+          "end_line": 86,
+          "claim": "find_package_config は base 設定を (1) {project_dir}/.claude/config/{package_name}/{filename}、(2) $AI_ORCHESTRA_DIR/packages/{package_name}/config/{filename} の順で探索し、無ければ空文字を返す。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 108,
+          "end_line": 123,
+          "claim": "_find_local_config_path は {name}.local{ext} を (1) {project_dir}/.claude/config/{package_name}/{name}.local{ext}、(2) base_path と同じディレクトリ（フォールバック）の順で解決する。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 126,
+          "end_line": 141,
+          "claim": "load_package_config はまず base を解決・読込み（base 不在なら {} を返す）、次に local を解決・読込み、local が非空なら deep_merge(base, local) を返し、空なら base を返す。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 58,
+          "end_line": 66,
+          "claim": "deep_merge は双方の値が dict なら再帰的にマージし、それ以外は override（local）の値で base を上書きする。",
+          "verified": true
+        },
+        {
+          "path": "docs/reference/configuration.md",
+          "start_line": 19,
+          "end_line": 34,
+          "claim": "設定は base を読み込んだうえで local が存在すれば deep merge で上書きし、local に未定義のキーは base の値を継続使用する 2 層構成である。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 300883,
+        "output": 9484,
+        "total": 310367
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 79.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "X-02",
+      "category": "cross_file",
+      "method": "agy",
+      "question": "読んだ行の記録は、道具と回答の根拠確認にどう共有されるか。",
+      "expected_points": [
+        "ReadLedger.record が行範囲を記録し、RepoReadTools.check_citation が ledger に実在と行数を渡し、agent_loop が同じ check_citation を verify_citations に渡す"
+      ],
+      "correct": true,
+      "grade_reason": "回答は要点の 3 つをすべて含んでいる。ReadLedger.record が行範囲を記録すること、RepoReadTools.check_citation が exists=True と再計測した総行数を ledger に渡すこと、run_agent_loop が同じ tools.check_citation を verify_citations に渡すことが書かれている。",
+      "answer": "読んだ行の記録は、1 セッションにつき 1 インスタンスの `ReadLedger` を `RepoReadTools.ledger` が保持し、同一の `RepoReadTools` インスタンスを会話ループ中の道具実行と終了後の根拠検証の両方で使い回すことで共有される。\n\n1. **所有と受け渡し**: `RepoReadTools.__init__` は外部から渡された `ledger: ReadLedger | None`、または省略時に新規作成した `ReadLedger()` を `self.ledger` として保持する。`run_llm_agent` は `settings.repo_read` が有効な場合に `RepoReadTools` インスタンス（`tools`）を作成して `run_agent_loop(..., tools=tools, ...)` に渡す。\n2. **道具実行時の記録（書き込み）**: `run_agent_loop` がツール呼び出しごとに `tools.execute(...)` を実行すると、`RepoReadTools._read_file` は実際に返却した行がある場合のみ `self.ledger.record(relative, start_line, start_line + len(output) - 1, total)` を呼び、`RepoReadTools._grep` は返却した一致行ごとに `self.ledger.record(candidate, number, number, total)` を呼ぶ。`ReadLedger.record` は正規化相対パスごとに総行数と重複・隣接範囲をマージした行範囲タプルを `self._files` に蓄積する（`list_dir` と `glob` は記録しない）。\n3. **回答の根拠確認（読み出し）**: ループ終了後、`run_agent_loop` は `parse_final_answer` で抽出した根拠を `verify_citations` へ渡し、検証コールバックとして同じ `tools` の束縛メソッド `tools.check_citation`（`tools` が `None` なら `None`）を渡す。また `AgentResult.files_read` にも `tools.ledger.files()` を渡す。`verify_citations` は各根拠を `path:start_line-end_line` 形式で `check` に渡し、`RepoReadTools.check_citation` がパス解決（`self._resolve`）と現在の総行数再計測（`self._text_lines`）を行ったうえで `self.ledger.check_citation(f\"{relative}:{start}-{end}\", exists=True, total_lines=total)` に委譲する。`ReadLedger.check_citation` は `self._files` に記録済みのマージ済み行範囲に根拠範囲が含まれるか（`within_read`）と `exists`・`in_bounds` を判定し、3 つとも真のとき `CitationCheck.verified` が `True` になる。",
+      "citations": [
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 46,
+          "end_line": 71,
+          "claim": "ReadLedger は 1 インスタンスを 1 セッションとして self._files に正規化相対パスごとの総行数とマージ済み行範囲タプルを保持し、record で重複・隣接する範囲をマージし、files で記録済みファイル一覧を返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 35,
+          "end_line": 43,
+          "claim": "CitationCheck は exists・in_bounds・within_read を持ち、3 つすべて真のとき verified が True になる",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/read_ledger.py",
+          "start_line": 73,
+          "end_line": 87,
+          "claim": "ReadLedger.check_citation は self._files から記録済み範囲を取得し、呼出側から受けた exists・total_lines（省略時は記録時の総行数）とマージ済み範囲による包含判定から CitationCheck を返す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 84,
+          "end_line": 94,
+          "claim": "RepoReadTools.__init__ は引数の ledger または新規 ReadLedger() を self.ledger として保持する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 365,
+          "end_line": 366,
+          "claim": "RepoReadTools._read_file は実際に返却する行（output）がある場合のみ self.ledger.record で開始行から返却末尾行と総行数を記録する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 464,
+          "end_line": 465,
+          "claim": "RepoReadTools._grep は実際に返却する一致行ごとに self.ledger.record(candidate, number, number, total) で 1 行単位の読取記録を追加する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/tools/repo_read.py",
+          "start_line": 130,
+          "end_line": 145,
+          "claim": "RepoReadTools.check_citation は根拠のパスを _resolve で解決し _text_lines で現在の総行数を数えたうえで、同じインスタンスが持つ self.ledger.check_citation に照合を委譲する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 103,
+          "end_line": 123,
+          "claim": "run_llm_agent は settings.repo_read が有効な場合に RepoReadTools インスタンスを 1 つ生成して run_agent_loop の tools 引数に渡す",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_loop.py",
+          "start_line": 171,
+          "end_line": 189,
+          "claim": "run_agent_loop はツール実行で tools.execute を呼び、ループ終了後は同じ tools の tools.check_citation を verify_citations に渡して根拠を検証し、tools.ledger.files() を AgentResult.files_read に設定する",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/agent_answer.py",
+          "start_line": 160,
+          "end_line": 184,
+          "claim": "verify_citations は各根拠の必須フィールドを検証したうえで渡された check コールバックに path:start_line-end_line を渡し、その verified の結果を citation['verified'] に設定する",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 176538,
+        "output": 11250,
+        "total": 187788
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 90.0,
+      "needs_review": true,
+      "review_reasons": [
+        "評価資料のパス"
+      ]
+    },
+    {
+      "question_id": "X-03",
+      "category": "cross_file",
+      "method": "agy",
+      "question": "tool: api の profile 解決結果はどのように hook の api.* 行へ届くか。",
+      "expected_points": [
+        "resolve_agent_routing が resolve_profile と check_availability を呼び、利用可能なら asdict(profile) から warnings と provider_enabled を除き routing.api に格納し、build_routing_value_lines が描画する"
+      ],
+      "correct": true,
+      "grade_reason": "回答は正解の要点をすべて満たしています。resolve_agent_routing が resolve_profile と check_availability を呼ぶこと、利用可能な場合に asdict(profile) から warnings と provider_enabled を取り除いて routing['api'] に入れること、それを build_routing_value_lines が api.* 行として描画すること、の 3 点が書かれています。",
+      "answer": "SubagentStart / PreToolUse(Agent|Task) のフックである packages/core/hooks/inject-shared-context.py から、hook_common.py と api_profiles.py を経由して次の流れで api.* 行へ届きます。\n\n1. フック起動と設定読み込み: inject-shared-context.py の main() が stdin JSON から対象イベントとエージェント名（SubagentStart は agent_type、PreToolUse は Agent/Task の tool_input.subagent_type、未指定時は general-purpose）および project_dir を決定します。resolve_routing() はプロジェクトに cli-tools.yaml（または .local.yaml）があることを確認し、load_cli_tools_config() で base と cli-tools.local.yaml を deep_merge した config を読み込み、config['agents'] に該当エージェントがあれば resolve_agent_routing(agent, config) を呼びます。\n\n2. プロファイル解決と利用可否チェック: hook_common.py の resolve_agent_routing() は configured_tool == 'api' のとき、エージェント設定の api_profile を api_profiles.resolve_profile() へ渡します。resolve_profile() は config['api']['profiles'][name] と config['api']['providers'][provider] を検証・結合し、profile / provider / provider_enabled / model / web_search / attachments / timeout_sec / max_output_tokens / warnings を持つ ResolvedProfile を返します。続けて check_availability(profile) が (1) provider_enabled、(2) resolve_api_key() による環境変数または ~/.config/orchex/credentials のキー有無、(3) importlib.util.find_spec による SDK 依存有無を検査します。\n\n3. routing['api'] への格納（またはフォールバック）: 利用可能（availability.reason is None）な場合のみ、resolve_agent_routing() は dataclasses.asdict(profile) で辞書化し、warnings を pop して routing['notes'] へ移し、provider_enabled を pop して除外した辞書を routing['api'] に格納します（api_key は入れず、agent 用の tools/deny 等を扱う resolve_agent_settings() も呼びません）。利用不可または ProfileError / CredentialsError 時は routing['tool'] を 'claude-direct' へフォールバックして理由を notes に追加するだけで、routing['api'] は作られません。\n\n4. api.* 行の描画と出力: inject-shared-context.py の build_routing_value_lines(routing) は 'api' in routing のとき、固定順の 7 フィールド（profile, provider, model, web_search, attachments, timeout_sec, max_output_tokens）を整形し（bool は小文字の true/false、他は str()）、'- api.<field>: <value>' 行を生成します。さらに api['profile'] が '-' で始まる場合は '--profile='、それ以外は '--profile ' を使って '- api.command: orchex llm ask <profile_option><profile>' 行を追加し、routing['notes'] を '- note: ...' 行として末尾に付けます。\n\n5. hook 出力への送出: SubagentStart では build_combined_injection() -> build_routing_injection() -> build_resolved_routing_section() により '[Resolved Routing]' ヘッダ付きで共有コンテキストの末尾に結合され、PreToolUse では build_routing_preview() によりプレビュー前置き付き（見出し・共有コンテキストなし）で組み立てられます。最後に main() が hookSpecificOutput.additionalContext として標準出力へ JSON 出力します。",
+      "citations": [
+        {
+          "path": "packages/core/manifest.json",
+          "start_line": 13,
+          "end_line": 30,
+          "claim": "inject-shared-context.py が SubagentStart および PreToolUse（matcher: Agent|Task）の hook として登録されている。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 277,
+          "end_line": 297,
+          "claim": "resolve_routing() がプロジェクト設定の存在確認後、load_cli_tools_config() でマージ済み設定を読み込み、登録済みエージェントに対して resolve_agent_routing(agent, config) を呼ぶ。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 126,
+          "end_line": 141,
+          "claim": "load_package_config() が base 設定と .local 設定を deep_merge して返す。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 182,
+          "end_line": 184,
+          "claim": "load_cli_tools_config() が agent-routing の cli-tools.yaml を local 上書き付きで読み込む。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 22,
+          "end_line": 32,
+          "claim": "ResolvedProfile が profile, provider, provider_enabled, model, web_search, attachments, timeout_sec, max_output_tokens, warnings を保持する。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 77,
+          "end_line": 132,
+          "claim": "resolve_profile() が config['api']['profiles'][name] と config['api']['providers'][provider] を検証・解決し、model_allowlist 外の警告を含む ResolvedProfile を返す。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_profiles.py",
+          "start_line": 135,
+          "end_line": 143,
+          "claim": "check_availability() が provider_enabled、resolve_api_key() によるキー有無、provider_dependency_available() による SDK 有無を順に検査し APIAvailability を返す。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/api_credentials.py",
+          "start_line": 45,
+          "end_line": 52,
+          "claim": "resolve_api_key() が環境変数または ~/.config/orchex/credentials からプロバイダの API キーを解決する。",
+          "verified": false
+        },
+        {
+          "path": "packages/core/hooks/hook_common.py",
+          "start_line": 481,
+          "end_line": 505,
+          "claim": "resolve_agent_routing() は configured_tool == 'api' のとき resolve_profile() と check_availability() を実行し、利用可能なら asdict(profile) から warnings を notes へ移し provider_enabled を除いて routing['api'] に格納する。利用不可や ProfileError / CredentialsError 時は tool を claude-direct にフォールバックし notes のみ追記して routing['api'] は設定しない。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 246,
+          "end_line": 265,
+          "claim": "build_routing_value_lines() が routing['api'] の 7 フィールドを - api.<field>: <value>（bool は小文字）として描画し、さらに - api.command: orchex llm ask --profile ... と routing['notes'] の - note: 行を出力する。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 205,
+          "end_line": 216,
+          "claim": "build_resolved_routing_section() が [Resolved Routing] ヘッダに build_routing_value_lines(routing) を結合する。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 300,
+          "end_line": 319,
+          "claim": "SubagentStart 向けの build_routing_injection() と PreToolUse 向けの build_routing_preview() がそれぞれ resolve_routing() の結果を整形する。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/hooks/inject-shared-context.py",
+          "start_line": 349,
+          "end_line": 395,
+          "claim": "main() がイベントに応じて build_combined_injection() または build_routing_preview() を呼び、hookSpecificOutput.additionalContext として JSON を標準出力へ返す。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 266982,
+        "output": 14949,
+        "total": 281931
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 113.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "X-04",
+      "category": "cross_file",
+      "method": "agy",
+      "question": "context-sharing の composition の instruction は、どの処理を経て rule の本文になるか。",
+      "expected_points": [
+        "composition は instruction: context-sharing を指定し、resolve_instruction が instructions の facet を解決し、build_rule_md が sections に追加して結合する"
+      ],
+      "correct": true,
+      "grade_reason": "要点をすべて満たしています。回答では、composition が instruction: context-sharing を指定すること、resolve_instruction が resolve_facet(\"instructions\", ...) を呼んで instructions の facet を解決すること、build_rule_md がそれを sections に追加して結合することを説明しています。",
+      "answer": "context-sharing の composition（facets/compositions/rules/context-sharing.yaml）に記述された `instruction: context-sharing` は、以下の処理を経て `.claude/rules/context-sharing.md` の本文になります。\n\n1. **ビルド起動**: `scripts/orchestra-manager.py` の `facet build` サブコマンド（または SessionStart 同期時の `scripts/lib/sync_engine.py` の `build_facets()` 経由の同コマンド実行）が `FacetBuilder` を生成し、`build_one()` または `build_all()` から内部の `_build_one()` を呼び出します。\n2. **composition の探索・読み込み・検証**: `_find_composition(\"context-sharing\")` がローカル（`.claude/facets/compositions`）→ orchestra（`facets/compositions`）の順に `rglob(\"context-sharing.yaml\")` で YAML を探し、`load_composition()` が `yaml.safe_load()` で読み込んで `name`・`type`（`rule`）・`policies`（`[]`）・`output_contracts`・`instruction`（`\"context-sharing\"`）などの形式を検証します。\n3. **対象ターゲット・パッケージ判定**: `_build_one()` は `type == \"rule\"` の場合 `target != \"claude\"` ならビルドせず旧 `.codex/rules/<name>.md` を掃除して終了します。また、`context-sharing` は `packages/core/manifest.json` の `rules` に宣言されているため、`manifest_compositions` によるフィルタリングで `core` が `installed_packages` に含まれている場合のみビルドされます（未導入なら既存出力を削除して終了）。\n4. **rule 本文の組み立て（`build_rule_md()`）**: `comp_type == \"rule\"` のため `build_rule_md(composition)` が呼ばれ、`sections` リストへ `policies` → `output_contracts` → `resolve_instruction(composition.get(\"instruction\", \"\"))` の順にセクションを追加します（`context-sharing` は `policies: []` かつ `output_contracts` 未指定のため、結果的に `instruction` のみになります）。\n5. **instruction の解決（`resolve_instruction()` → `resolve_facet()`）**: `resolve_instruction()` はまず `.strip()` し、改行を含むか 100 文字を超える場合はインライン本文としてそのまま返します。`\"context-sharing\"` は改行を含まず 100 文字以下のためファセット参照名と判定され、`resolve_facet(\"instructions\", \"context-sharing\")` を呼び出します。`resolve_facet()` はプロジェクトローカルの `.claude/facets/instructions/context-sharing.md` を優先し、存在しなければ `facets/instructions/context-sharing.md` を UTF-8 で読み込み、前後の空白・改行を `.strip()` した文字列を返します。\n6. **セクション結合と書き出し**: `build_rule_md()` は `sections` を `\"\\n\\n---\\n\\n\".join(sections) + \"\\n\"` で結合して返します（skill 用と異なり YAML frontmatter や `Additional resources` は付与されません）。`_build_one()` は `_build_output_path(\"context-sharing\", \"claude\", project_dir, \"rule\")` で得た `<project_dir>/.claude/rules/context-sharing.md` に UTF-8 で書き出し、生成ファイル一覧 `generated` に登録します。\n7. **Markdown 整形**: `build_one()` または `build_all()`（`finally` 節）が `scripts/lib/md_format.py` の `format_markdown_files(generated, project_dir)` を呼び出し、利用可能な prettier コマンドが見つかれば `--write` で一括整形します（見つからない・失敗した場合は警告を出して書き出した原文のまま残します）。",
+      "citations": [
+        {
+          "path": "facets/compositions/rules/context-sharing.yaml",
+          "start_line": 1,
+          "end_line": 8,
+          "claim": "context-sharing は type: rule、policies: []、instruction: context-sharing として定義されている。",
+          "verified": true
+        },
+        {
+          "path": "facets/instructions/context-sharing.md",
+          "start_line": 1,
+          "end_line": 94,
+          "claim": "orchestra 側の instruction 正本ファイルが facets/instructions/context-sharing.md に置かれている。",
+          "verified": true
+        },
+        {
+          "path": "packages/core/manifest.json",
+          "start_line": 79,
+          "end_line": 86,
+          "claim": "context-sharing は core パッケージの rules として宣言されている。",
+          "verified": true
+        },
+        {
+          "path": "scripts/orchestra-manager.py",
+          "start_line": 1773,
+          "end_line": 1791,
+          "claim": "facet build コマンドが FacetBuilder を生成し、build_one() または build_all() を実行する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/sync_engine.py",
+          "start_line": 869,
+          "end_line": 965,
+          "claim": "SessionStart 同期の build_facets() も差分検出時に scripts/orchestra-manager.py facet build を起動する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 267,
+          "end_line": 298,
+          "claim": "_find_composition() がローカル (.claude/facets/compositions) 優先で orchestra 側 (facets/compositions) を含め rglob で composition YAML を探索する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 30,
+          "end_line": 134,
+          "claim": "load_composition() が yaml.safe_load() で composition を読み込み、name・type・policies・output_contracts・instruction などを検証する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 307,
+          "end_line": 365,
+          "claim": "_build_one() が非 claude ターゲットの rule スキップ、manifest_compositions によるパッケージフィルタリング、comp_type == 'rule' 時の build_rule_md() 呼び出し、出力パスへの UTF-8 書き出しと generated 登録を行う。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 229,
+          "end_line": 246,
+          "claim": "build_rule_md() が policies、output_contracts、resolve_instruction() の結果を順に sections に積み、'\\n\\n---\\n\\n'.join(sections) + '\\n' で rule 本文を生成する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 160,
+          "end_line": 169,
+          "claim": "resolve_instruction() は strip() 後に改行有無または 100 文字超でインライン本文かを判定し、該当しない場合は resolve_facet('instructions', stripped) を呼び出す。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 136,
+          "end_line": 158,
+          "claim": "resolve_facet() はプロジェクトローカル (.claude/facets/<kind>/<name>.md) を優先し、無ければ facets/<kind>/<name>.md を UTF-8 で読み込んで strip() した本文を返す。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 248,
+          "end_line": 259,
+          "claim": "_build_output_path() は comp_type == 'rule' かつ target == 'claude' の出力先を <project_dir>/.claude/rules/<name>.md に決定する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 300,
+          "end_line": 305,
+          "claim": "build_one() は _build_one() の後に format_markdown_files(generated, project_dir) を呼び出す。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/facet_builder.py",
+          "start_line": 532,
+          "end_line": 540,
+          "claim": "build_all() は finally 節で format_markdown_files(generated, project_dir) を呼び出す。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/md_format.py",
+          "start_line": 27,
+          "end_line": 85,
+          "claim": "format_markdown_files() が利用可能な prettier を探して --write で一括整形し、利用不可や失敗時は警告のみ出して原文を残す。",
+          "verified": true
+        },
+        {
+          "path": ".claude/rules/context-sharing.md",
+          "start_line": 1,
+          "end_line": 94,
+          "claim": "生成結果の rule 本文が .claude/rules/context-sharing.md として配置されている。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 457760,
+        "output": 13609,
+        "total": 471369
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 110.0,
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "question_id": "X-05",
+      "category": "cross_file",
+      "method": "agy",
+      "question": "llm ask のレート制限の再試行は、CLI と共通関数でどう分担するか。",
+      "expected_points": [
+        "llm_cli は provider 呼出しと試行回数・初期待ち時間を call_with_rate_limit_retry に渡し、retry.py は rate_limited だけ待って再試行し、回数切れや他の分類は例外を返す"
+      ],
+      "correct": true,
+      "grade_reason": "要点はすべて満たしています。llm_cli は provider 呼び出し、試行回数 3、初期待ち時間 2.0 秒を call_with_rate_limit_retry に渡しています。retry.py は rate_limited のときだけ待って再試行し、回数切れや他の分類では例外を再送出します。",
+      "answer": "llm ask のレート制限再試行は、CLI（scripts/lib/llm_cli.py の run_llm_ask）と共通関数（scripts/lib/llm/retry.py の call_with_rate_limit_retry）で次のように分担している。\n\n1. CLI（scripts/lib/llm_cli.py）の責務:\n- 再試行パラメータの決定: 最大試行回数 `_RATE_LIMIT_ATTEMPTS = 3` と初回待機秒数 `_RATE_LIMIT_INITIAL_DELAY_SEC = 2.0` を定数として持つ。\n- 呼び出しの組み立て: `run_llm_ask` 内で 1 回の API 呼び出し（`lambda: call_provider(profile.provider, request, key)`）と上記パラメータを `call_with_rate_limit_retry` に渡す（`backoff` と `sleep` は共通関数のデフォルト値を使用）。\n- 最終失敗時の処理: 再試行上限に達するか他カテゴリのエラーで `LLMError` が再送出された場合、`except LLMError` で API キーを `[REDACTED]` に置換したエラーメッセージを標準エラーへ出力し、`_ERROR_CODES[exc.category]`（`rate_limited` は終了コード `10`）を返す。\n\n2. 共通関数（scripts/lib/llm/retry.py）の責務:\n- 引数検証とデフォルト提供: `max_attempts`（1 以上の整数、bool 不可）・`initial_delay_sec`（0 以上の有限数）・`backoff`（1 より大きい有限数）を検証し、`backoff = 2.0` と `sleep = time.sleep` のデフォルトを提供する。\n- 再試行ループと判定・待機: `operation()` を実行し、`LLMError` を捕捉したときに `exc.category == \"rate_limited\"` かつ残り試行回数がある場合のみ `sleep(delay)` で待機して `delay *= backoff` の指数バックオフで再試行する。`rate_limited` 以外のカテゴリや試行回数上限に達した場合は例外をそのまま呼び出し元へ再送出する。\n\n（なお、下層の各プロバイダアダプタでは SDK 側の自動再試行を無効化しており、再試行制御をこの仕組みに一本化している。）",
+      "citations": [
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 31,
+          "end_line": 40,
+          "claim": "CLI 側でエラーカテゴリごとの終了コード（rate_limited: 10）と、再試行定数 _RATE_LIMIT_ATTEMPTS = 3・_RATE_LIMIT_INITIAL_DELAY_SEC = 2.0 を定義している。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 209,
+          "end_line": 213,
+          "claim": "run_llm_ask は call_provider 呼び出しのラムダと _RATE_LIMIT_ATTEMPTS・_RATE_LIMIT_INITIAL_DELAY_SEC を call_with_rate_limit_retry に渡して実行する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm_cli.py",
+          "start_line": 223,
+          "end_line": 226,
+          "claim": "再送出された LLMError は run_llm_ask が捕捉し、API キーを [REDACTED] で伏せて stderr に出力したうえで _ERROR_CODES[exc.category] を終了コードとして返す。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/retry.py",
+          "start_line": 12,
+          "end_line": 25,
+          "claim": "共通関数 call_with_rate_limit_retry は backoff=2.0・sleep=time.sleep のデフォルトを持ち、max_attempts・initial_delay_sec・backoff の引数を検証して不正値に ValueError を送出する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/retry.py",
+          "start_line": 26,
+          "end_line": 36,
+          "claim": "call_with_rate_limit_retry は operation() をループ実行し、LLMError のうち category == \"rate_limited\" かつ残り試行回数がある場合のみ sleep(delay) と delay *= backoff で再試行し、それ以外は例外を再送出する。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/anthropic_provider.py",
+          "start_line": 44,
+          "end_line": 47,
+          "claim": "Anthropic プロバイダアダプタは max_retries=0 で SDK 側の自動再試行を無効化している。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/openai_provider.py",
+          "start_line": 34,
+          "end_line": 37,
+          "claim": "OpenAI プロバイダアダプタは max_retries=0 で SDK 側の自動再試行を無効化している。",
+          "verified": true
+        },
+        {
+          "path": "scripts/lib/llm/gemini_provider.py",
+          "start_line": 37,
+          "end_line": 43,
+          "claim": "Gemini プロバイダアダプタは http_options の retry_options.attempts を 1 にして SDK 側の自動再試行を無効化している。",
+          "verified": true
+        }
+      ],
+      "tokens": {
+        "input": 153465,
+        "output": 8293,
+        "total": 161758
+      },
+      "status": "complete",
+      "stop_reason": null,
+      "exit_code": 0,
+      "error": null,
+      "elapsed_sec": 79.0,
+      "needs_review": false,
+      "review_reasons": []
+    }
+  ],
+  "summary": {
+    "overall": {
+      "baseline": {
+        "questions": 20,
+        "correct": 20,
+        "accuracy": 1.0,
+        "citations": 139,
+        "unverified": 6,
+        "unverified_ratio": 0.04316546762589928,
+        "tokens": {
+          "input": 2409734,
+          "output": 52833,
+          "total": 2462567
+        },
+        "elapsed_sec": 702.3475855029828,
+        "needs_review": 0
+      },
+      "agy": {
+        "questions": 20,
+        "correct": 19,
+        "accuracy": 0.95,
+        "citations": 138,
+        "unverified": 1,
+        "unverified_ratio": 0.007246376811594203,
+        "tokens": {
+          "input": 4746493,
+          "output": 188762,
+          "total": 4935255
+        },
+        "elapsed_sec": 1710.0,
+        "needs_review": 1
+      }
+    },
+    "by_category": {
+      "configuration": {
+        "baseline": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1.0,
+          "citations": 25,
+          "unverified": 1,
+          "unverified_ratio": 0.04,
+          "tokens": {
+            "input": 614299,
+            "output": 10654,
+            "total": 624953
+          },
+          "elapsed_sec": 110.33308962598676,
+          "needs_review": 0
+        },
+        "agy": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1.0,
+          "citations": 27,
+          "unverified": 0,
+          "unverified_ratio": 0.0,
+          "tokens": {
+            "input": 1541161,
+            "output": 51010,
+            "total": 1592171
+          },
+          "elapsed_sec": 429.0,
+          "needs_review": 0
+        }
+      },
+      "cross_file": {
+        "baseline": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1.0,
+          "citations": 50,
+          "unverified": 1,
+          "unverified_ratio": 0.02,
+          "tokens": {
+            "input": 916170,
+            "output": 19276,
+            "total": 935446
+          },
+          "elapsed_sec": 312.2141638339963,
+          "needs_review": 0
+        },
+        "agy": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1.0,
+          "citations": 52,
+          "unverified": 1,
+          "unverified_ratio": 0.019230769230769232,
+          "tokens": {
+            "input": 1189727,
+            "output": 53476,
+            "total": 1243203
+          },
+          "elapsed_sec": 444.0,
+          "needs_review": 1
+        }
+      },
+      "flow": {
+        "baseline": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1.0,
+          "citations": 42,
+          "unverified": 3,
+          "unverified_ratio": 0.07142857142857142,
+          "tokens": {
+            "input": 508420,
+            "output": 14092,
+            "total": 522512
+          },
+          "elapsed_sec": 184.14734966801188,
+          "needs_review": 0
+        },
+        "agy": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1.0,
+          "citations": 36,
+          "unverified": 0,
+          "unverified_ratio": 0.0,
+          "tokens": {
+            "input": 879707,
+            "output": 47224,
+            "total": 926931
+          },
+          "elapsed_sec": 442.0,
+          "needs_review": 0
+        }
+      },
+      "location": {
+        "baseline": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1.0,
+          "citations": 22,
+          "unverified": 1,
+          "unverified_ratio": 0.045454545454545456,
+          "tokens": {
+            "input": 370845,
+            "output": 8811,
+            "total": 379656
+          },
+          "elapsed_sec": 95.65298237498791,
+          "needs_review": 0
+        },
+        "agy": {
+          "questions": 5,
+          "correct": 4,
+          "accuracy": 0.8,
+          "citations": 23,
+          "unverified": 0,
+          "unverified_ratio": 0.0,
+          "tokens": {
+            "input": 1135898,
+            "output": 37052,
+            "total": 1172950
+          },
+          "elapsed_sec": 395.0,
+          "needs_review": 0
+        }
+      }
+    },
+    "adoption": {
+      "agy": {
+        "accepted": true,
+        "accuracy_ok": true,
+        "citations_ok": true
+      }
+    }
+  },
+  "metadata": {
+    "agy_model": "gemini-4-neon-high",
+    "agy_version": "1.5.13"
+  }
+}

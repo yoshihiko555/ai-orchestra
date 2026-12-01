@@ -140,8 +140,8 @@ questions:
   - resolve_agent_routing は claude-direct に戻し、codex.enabled is false の理由を notes に追加する
   evidence:
   - path: packages/core/hooks/hook_common.py
-    start_line: 456
-    end_line: 468
+    start_line: 449
+    end_line: 461
     contains: resolved_tool = "claude-direct"
 - id: C-05
   category: configuration
@@ -194,8 +194,8 @@ questions:
     と provider_enabled を除き routing.api に格納し、build_routing_value_lines が描画する
   evidence:
   - path: packages/core/hooks/hook_common.py
-    start_line: 481
-    end_line: 504
+    start_line: 474
+    end_line: 497
     contains: routing["api"] = values
   - path: packages/core/hooks/inject-shared-context.py
     start_line: 246

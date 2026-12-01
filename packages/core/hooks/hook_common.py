@@ -51,7 +51,6 @@ CODEX_BYPASS_FLAGS = ("--dangerously-bypass-approvals-and-sandbox", "--yolo", "-
 _CODEX_FLAGS_SAFE_PATTERN = re.compile(r"[A-Za-z0-9_.,:/@+=\- ]*")
 _CODEX_MODEL_SAFE_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.,:/@+=\-]*")
 _CLI_DISABLED_VALUES = frozenset({"false", "off", "no", "0", "disabled"})
-_CLI_ENABLED_VALUES = frozenset({"true", "on", "yes", "1", "enabled"})
 LEGACY_CLI_TOOLS = ("gemini",)
 
 
@@ -203,9 +202,9 @@ def legacy_routing_notes(agent_name: str, configured_tool: str, config: dict) ->
 def is_cli_enabled(cli_name: str, config: dict, default: bool = True) -> bool:
     """CLI が有効かどうかを返す。
 
-    真偽値・整数・None は ``bool()`` で判定する。文字列は前後の空白を除き、
-    小文字にして有効・無効を表す語と照合する。未知の文字列、その他の型、
-    セクションやキーの省略、mapping 以外のセクションには ``default`` を使う。
+    文字列は前後の空白を除いて小文字にし、無効を表す語と一致すれば False を返す。
+    それ以外の値は ``bool()`` で判定する。セクションやキーの省略、
+    mapping 以外のセクションには ``default`` を使う。
     呼び出し側が ``default`` を指定しなければ True（既存呼び出し元との後方互換）。
 
     元々 agent-routing パッケージが所有していたが、codex-suggestions /
@@ -220,19 +219,13 @@ def is_cli_enabled(cli_name: str, config: dict, default: bool = True) -> bool:
     従来どおり True）。
     """
     section = config.get(cli_name, {})
-    if not isinstance(section, Mapping):
+    if not isinstance(section, Mapping) or "enabled" not in section:
         return default
 
-    enabled = section.get("enabled", default)
-    if enabled is None or isinstance(enabled, int):
-        return bool(enabled)
-    if isinstance(enabled, str):
-        normalized = enabled.strip().lower()
-        if normalized in _CLI_DISABLED_VALUES:
-            return False
-        if normalized in _CLI_ENABLED_VALUES:
-            return True
-    return default
+    enabled = section["enabled"]
+    if isinstance(enabled, str) and enabled.strip().lower() in _CLI_DISABLED_VALUES:
+        return False
+    return bool(enabled)
 
 
 def _agent_config(agent_name: str, config: dict) -> dict:

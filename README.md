@@ -463,7 +463,7 @@ UserPromptSubmit のエージェント提案は、プロジェクトに `.claude
 `/order` は plan ファイルのタスクに、hook と同じ関数で解く CLI（`packages/agent-routing/scripts/resolve_impl_agent.py`）で決めた `担当: <agent>` を書き、`/goal` はその担当に渡す。実装と一緒に書くテストは実装のタスクに含める（ADR-20261129-073）。既定で有効で、止めるには `cli-tools.local.yaml` で `implementation_routing.enabled: false` にする。担当の決め方と緩め方は [implementation_routing セクション](docs/reference/configuration.md#implementation_routing-セクション) を参照。
 CLI はパス・担当・判定理由・テスト判定の 4 列を TSV で出す。担当があり、パスが `test_patterns` に当たる行の 4 列目は `test`、それ以外は `-`。ファイルパスと `--project` には、半角スペースを含む印字可能な文字を使える。
 
-`spec-reviewer` と `/reverse` の `reverse-coordinator` は既定で `repo-reader`（Gemini）に結び付き、実装・設計書やリポジトリの概観に必要な該当箇所を agent で集めます。裏取りと判定は Claude 自身が行います。
+`spec-reviewer` と `/reverse` の `reverse-coordinator` は既定で Antigravity CLI（agy）を使い、実装・設計書やリポジトリの概観に必要な該当箇所を集めます（2026-12-02 の比較評価で採用）。裏取りと判定は Claude 自身が行います。`.local.yaml` で `tool: api` と `api_profile: repo-reader` を選ぶと、API の agent で集めます。
 `spec-reviewer` と `reverse-coordinator` は、キー未設定・プロバイダ無効・SDK未導入の場合は理由付きで `claude-direct` に戻り、Claude だけで調査を完結させます。
 
 `researcher` は既定で `tool: antigravity` とし、Antigravity CLI（`agy -p`）で Web・ドキュメント・リポジトリを調べます（ADR-20261201-074）。`agy` が未導入・使えない・空の回答のとき、または `antigravity.enabled: false`（`cli-tools.local.yaml`）のときは、理由付きで `claude-direct` に戻り、Claude 自身が Read / Grep / Glob / WebSearch / WebFetch で調査します。API で調べたいときは `cli-tools.local.yaml` で `agents.researcher.tool: api`（`api_profile: research`。Web・添付は `orchex llm ask`、リポジトリは `orchex llm agent`）にします。Antigravity の利用は、改変していない `agy` を `agy -p` で呼ぶ形に限ります（規約上の条件と手順は `antigravity-delegation` ルール）。
@@ -500,7 +500,7 @@ Anthropic の `llm ask` は `effort` を `medium` に設定します。モデル
 開発向けには、3社の道具付きメッセージを1往復する共通APIも用意しています。
 `orchex llm agent --profile repo-reader "実装を調べて"` では、プロファイルで許可した
 読み取り道具を使って探索し、根拠の検証結果を含むJSONを返します。設定例は上記の設定リファレンスを参照してください。
-repo-reader は Gemini の読み取り用プロファイルとして既定で配布され、local 設定なしで使えます。spec-reviewer と reverse-coordinator の既定の接続先です。
+repo-reader は Gemini の読み取り用プロファイルとして既定で配布され、local 設定なしで使えます。spec-reviewer と reverse-coordinator が `.local.yaml` で `tool: api` を選んだときの接続先です（既定は agy）。
 `--output ./out` を付けると、空の出力先へ `progress.json`・`result.json`・`exit` を書きます。
 往復・トークン・時間の上限では一度まとめて partial を返し、利用枠不足・認証エラーでは即時停止します。
 research も読み取り道具を許可し、出力上限は16384トークンです。ask のWeb検索・添付の許可とtimeout 120秒は維持します。

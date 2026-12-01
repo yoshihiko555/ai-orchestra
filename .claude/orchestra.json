@@ -81,7 +81,7 @@
       "config/core/task-memory.yaml": "c059d1d84cd186fcf7f20bb9ffcb7475b3355784a3a0c890f1a39312f4ffe9b1"
     },
     "agent-routing": {
-      "config/agent-routing/cli-tools.yaml": "43e2b098935e6f3ff7a392bd1ddac584de0ff6f9ba70a33679ee292d0febbe74",
+      "config/agent-routing/cli-tools.yaml": "a6f55fb384e3e079a9dfa5490870db11e894ca2e5e0e5df69185c32241c4892b",
       "agents/ai-architect.md": "990521cabe7c23fb1dbc494c67bb19b2c1d216e473718b11ff3d1e2f8ba4efcb",
       "agents/ai-dev.md": "74756ff34ba311b1fa57c6ef3f02b9a79e4aa7364951949595c13e63bc9585ef",
       "agents/api-designer.md": "d806163f430a2353b4eb0b357419c4fb5a219fde9858476f12be910f25ec1507",
@@ -102,9 +102,9 @@
       "agents/prompt-engineer.md": "ad9b55d225805b47a50160c9ea4095dc11ff02466c56a1f934b44b135bb27148",
       "agents/rag-engineer.md": "4061b81ea1729bae8144b82ac39bf0301e90d112958bf2e83eb1439854e72368",
       "agents/requirements.md": "4caaa703214dd3ddd0f68f76038a238860df61bf29131e71485794e4c03033db",
-      "agents/researcher.md": "8d6d70ebfd4bb38c29271a40da1968eb7dfca93af250862b88c1c850e8da97a5",
+      "agents/researcher.md": "f4e634aeaa87bdb2d783962add67f9e17adcc86ab10afce7a8802e5d653164f1",
       "agents/security-reviewer.md": "bede742f1349a37fbc003f661ac0a20895c48505f1c8f13af91b10bf070bb77e",
-      "agents/spec-reviewer.md": "83e0f496b703cfda38b68ec8ed55d0c8fe96cb58d7633eaf6d4d0bab8b84f290",
+      "agents/spec-reviewer.md": "a0981754d0428ed465c4842eb01fe58c37b4c446aca43d3de098993bc095d6d4",
       "agents/spec-writer.md": "ea8d53669e523c96c92a711a264e7b9d8a48425ba2395a83bf87809c2d14ddb0",
       "agents/tester.md": "52cb656b87db708af31f51921e54076f1e15cf598966b87190369a8f52eccb3c",
       "agents/testing-reality-checker.md": "52710daa71b002800c423181d472fecfb9c81e5e13eb4cf7b0279b43e661804f",
@@ -141,7 +141,7 @@
       "config/skill-evolution/skill-evolution.yaml": "f265050f94eacd1d25bff0d75e5e051c5ac237c0a04931344c6726f80f8e7e25"
     },
     "reverse": {
-      "agents/reverse-coordinator.md": "aacea1692b7d117d7862611634d5d1e15402f5c73ec32a4535737b1555ed453e"
+      "agents/reverse-coordinator.md": "8f4554100b6586f1e7edf13e0dbd2e82a18538fbdfba8fe17fbdf9754ac26e44"
     },
     "meta-harness": {
       "config/meta-harness/meta-harness.yaml": "c2e47e9dc54cf8d1d7f52e4549a6099bb4c1e65ce859879bcd9c3470955da8ab"

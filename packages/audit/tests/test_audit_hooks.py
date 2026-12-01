@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import stat
 import sys
 import time
 from pathlib import Path
@@ -1655,9 +1656,8 @@ class TestAgyCliCall:
     def test_agy_standard_procedure_prompt_txt_is_recorded(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("TMPDIR", str(tmp_path))
         agy_dir = tmp_path / "agy.Xy12Ab"
-        agy_dir.mkdir()
+        agy_dir.mkdir(mode=0o700)
         (agy_dir / "prompt.txt").write_text("Survey. token=sk-abcdefghijklmnopqrstuvwx\n")
         command = (
             f"agy -p \"$(cat '{agy_dir}/prompt.txt')\" --model gemini-4-neon-high "
@@ -1668,15 +1668,12 @@ class TestAgyCliCall:
         assert captured["payload"]["prompt"].startswith("Survey.")
         assert "sk-abcdefghijklmnopqrstuvwx" not in captured["payload"]["prompt"]
 
-    def test_agy_prompt_txt_outside_agy_dir_or_symlink_is_not_read(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("TMPDIR", str(tmp_path))
+    def test_agy_prompt_txt_outside_agy_dir_or_symlink_is_not_read(self, tmp_path: Path) -> None:
         other = tmp_path / "other.Xy12Ab"
         other.mkdir()
         (other / "prompt.txt").write_text("secret")
         agy_dir = tmp_path / "agy.Zz99Ab"
-        agy_dir.mkdir()
+        agy_dir.mkdir(mode=0o700)
         (agy_dir / "prompt.txt").symlink_to(other / "prompt.txt")
         for path in (other / "prompt.txt", agy_dir / "prompt.txt"):
             command = f"agy -p \"$(cat '{path}')\" < /dev/null"
@@ -1684,7 +1681,7 @@ class TestAgyCliCall:
 
     def test_codex_does_not_read_agy_prompt_txt(self, tmp_path: Path) -> None:
         agy_dir = tmp_path / "agy.Xy12Ab"
-        agy_dir.mkdir()
+        agy_dir.mkdir(mode=0o700)
         (agy_dir / "prompt.txt").write_text("x")
         command = f"codex exec \"$(cat '{agy_dir}/prompt.txt')\" < /dev/null"
         assert audit_cli.extract_codex_prompt(command) is None
@@ -1721,6 +1718,22 @@ class TestAgyCliCall:
         assert captured["payload"]["tool"] == tool
         assert captured["payload"]["prompt"] == "hello"
         assert captured["payload"]["model"] == model
+
+    @pytest.mark.parametrize(
+        ("command", "tool", "prompt"),
+        [
+            ('# don\'t forget\nagy -p "x"', "antigravity", "x"),
+            ('# don\'t\ncodex exec "hi"', "codex", "hi"),
+            ("# ignored; codex exec 'fake'\nagy -p \"x\"", "antigravity", "x"),
+            ('codex exec "hi" # ignored', "codex", "hi"),
+        ],
+    )
+    def test_cli_calls_with_comments_are_recorded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str, tool: str, prompt: str
+    ) -> None:
+        captured = _run_cli_main(tmp_path, monkeypatch, command)
+        assert captured["payload"]["tool"] == tool
+        assert captured["payload"]["prompt"] == prompt
 
     def test_model_is_read_from_flags_and_not_from_prompt(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1781,10 +1794,9 @@ class TestAgyCliCall:
 
 
 @pytest.fixture
-def agy_run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("TMPDIR", str(tmp_path))
+def agy_run_dir(tmp_path: Path) -> Path:
     run_dir = tmp_path / "agy.Xy12Ab"
-    run_dir.mkdir()
+    run_dir.mkdir(mode=0o700)
     (run_dir / "prompt.txt").write_text("Survey.\n", encoding="utf-8")
     return run_dir
 
@@ -1807,7 +1819,7 @@ class TestAgyRedirectedCliCall:
             (1, None, False, ""),
         ],
     )
-    def test_standard_procedure_records_file_result(
+    def test_standard_procedure_records_files_outside_hook_tmpdir(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -1817,12 +1829,16 @@ class TestAgyRedirectedCliCall:
         success: bool,
         response: str,
     ) -> None:
+        hook_tmpdir = tmp_path / "hook-tmp"
+        hook_tmpdir.mkdir()
+        monkeypatch.setenv("TMPDIR", str(hook_tmpdir))
         (agy_run_dir / "exit").write_text(f"{recorded_exit}\n", encoding="utf-8")
         if stdout_file is not None:
             (agy_run_dir / "out.md").write_text(stdout_file, encoding="utf-8")
         payload = _run_cli_main(
             tmp_path, monkeypatch, _agy_redirected_command(agy_run_dir), stdout=""
         )["payload"]
+        assert payload["prompt"] == "Survey.\n"
         assert payload["success"] is success
         assert payload["exit_code"] == recorded_exit
         assert payload["response"] == response
@@ -1891,7 +1907,7 @@ class TestAgyRedirectedCliCall:
         different_part: str,
     ) -> None:
         other_dir = tmp_path / "agy.Ab34Cd"
-        other_dir.mkdir()
+        other_dir.mkdir(mode=0o700)
         for directory in (agy_run_dir, other_dir):
             (directory / "exit").write_text("1\n", encoding="utf-8")
             (directory / "out.md").write_text("file response", encoding="utf-8")
@@ -1939,17 +1955,50 @@ class TestAgyRedirectedCliCall:
         assert len(response) == audit_cli.MAX_PROMPT_CHARS + len("...[truncated]")
         assert response.endswith("...[truncated]")
 
-    def test_prompt_directory_outside_temp_root_or_symlink_is_refused(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    def test_files_under_symlinked_ancestor_are_read(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agy_run_dir: Path
     ) -> None:
-        temp_root = tmp_path / "temp"
-        temp_root.mkdir()
-        monkeypatch.setenv("TMPDIR", str(temp_root))
-        outside = tmp_path / "agy.Ab34Cd"
-        outside.mkdir()
-        (outside / "prompt.txt").write_text("private", encoding="utf-8")
-        alias = temp_root / "agy.Xy12Ab"
-        alias.symlink_to(outside, target_is_directory=True)
-        for directory in (outside, alias):
-            command = _agy_redirected_command(directory)
-            assert _run_cli_main(tmp_path, monkeypatch, command) == {}
+        (agy_run_dir / "exit").write_text("0\n", encoding="utf-8")
+        (agy_run_dir / "out.md").write_text("file response", encoding="utf-8")
+        alias = tmp_path / "alias"
+        alias.symlink_to(agy_run_dir.parent, target_is_directory=True)
+        command = _agy_redirected_command(alias / agy_run_dir.name)
+
+        payload = _run_cli_main(tmp_path, monkeypatch, command, "", 1)["payload"]
+        assert payload["prompt"] == "Survey.\n"
+        assert payload["success"] is True
+        assert payload["exit_code"] == 0
+        assert payload["response"] == "file response"
+
+    def test_symlinked_run_directory_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agy_run_dir: Path
+    ) -> None:
+        alias = tmp_path / "agy.Ab34Cd"
+        alias.symlink_to(agy_run_dir, target_is_directory=True)
+        assert _run_cli_main(tmp_path, monkeypatch, _agy_redirected_command(alias)) == {}
+
+    def test_run_directory_with_mode_0755_is_refused(self, agy_run_dir: Path) -> None:
+        agy_run_dir.chmod(0o755)
+        assert audit_cli._read_agy_file(agy_run_dir / "prompt.txt") is None
+
+    def test_run_path_with_parent_traversal_is_refused(self, agy_run_dir: Path) -> None:
+        path = agy_run_dir / ".." / agy_run_dir.name / "prompt.txt"
+        assert audit_cli._read_agy_file(path) is None
+
+    @pytest.mark.parametrize("foreign_owner_path", [".", "prompt.txt"])
+    def test_path_owned_by_another_user_is_refused(
+        self, agy_run_dir: Path, monkeypatch: pytest.MonkeyPatch, foreign_owner_path: str
+    ) -> None:
+        foreign_inode = (agy_run_dir / foreign_owner_path).stat().st_ino
+        original_fstat = os.fstat
+
+        def fstat_with_foreign_owner(fd: int) -> os.stat_result:
+            info = original_fstat(fd)
+            if info.st_ino != foreign_inode:
+                return info
+            fields = list(info)
+            fields[stat.ST_UID] = os.geteuid() + 1
+            return os.stat_result(fields)
+
+        monkeypatch.setattr(audit_cli.os, "fstat", fstat_with_foreign_owner)
+        assert audit_cli._read_agy_file(agy_run_dir / "prompt.txt") is None

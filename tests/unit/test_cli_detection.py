@@ -158,6 +158,27 @@ def test_agy_not_detected(command: str) -> None:
     assert not AGY_EXEC_RE.search(command), f"Should NOT detect agy -p: {command}"
 
 
+@pytest.mark.parametrize(
+    ("command", "detects_codex", "detects_agy"),
+    [
+        ('# don\'t forget\nagy -p "x"', False, True),
+        ('# don\'t\ncodex exec "hi"', True, False),
+        ("echo 'a # b'; agy -p \"x\"", False, True),
+        ('x=a#b; agy -p "y"', False, True),
+        ('# ignored; agy -p "x"', False, False),
+        ('echo ignored; # don\'t; codex exec "hi"', False, False),
+        ('# example: cat <<EOF\nagy -p "x"', False, True),
+        ('echo \\# ignored; agy -p "x"', False, True),
+    ],
+)
+def test_shell_comments_are_ignored_only_at_word_start(
+    command: str, detects_codex: bool, detects_agy: bool
+) -> None:
+    detection = audit_cli._detection_command(command)
+    assert bool(CODEX_EXEC_RE.search(detection)) is detects_codex
+    assert bool(AGY_EXEC_RE.search(detection)) is detects_agy
+
+
 def test_codex_takes_priority_over_agy() -> None:
     """codex exec のプロンプトに agy -p が含まれていても、検知は codex。"""
     command = 'codex exec --full-auto "compare with agy -p approach"'

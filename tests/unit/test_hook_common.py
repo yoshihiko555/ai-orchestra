@@ -332,7 +332,7 @@ class TestLoadCliToolsConfig:
         (" Off ", True, False),
         ("no", True, False),
         ("0", True, False),
-        ("disabled", True, False),
+        ("DISABLED", True, False),
         ("true", False, True),
         ("on", False, True),
         ("yes", False, True),
@@ -349,10 +349,13 @@ def test_cli_enabled_uses_explicit_values(enabled: object, default: bool, expect
 
 
 @pytest.mark.parametrize("default", [True, False])
-@pytest.mark.parametrize("enabled", ["maybe", "", [1], {}, 0.0])
-def test_cli_enabled_uses_default_for_unsupported_values(enabled: object, default: bool) -> None:
+@pytest.mark.parametrize(
+    ("enabled", "expected"),
+    [("maybe", True), ("", False), ([1], True), ([], False), ({}, False), (0.0, False)],
+)
+def test_cli_enabled_uses_truthiness(enabled: object, expected: bool, default: bool) -> None:
     config = {"codex": {"enabled": enabled}}
-    assert hook_common.is_cli_enabled("codex", config, default=default) is default
+    assert hook_common.is_cli_enabled("codex", config, default=default) is expected
 
 
 @pytest.mark.parametrize("default", [True, False])

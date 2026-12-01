@@ -13,7 +13,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **`researcher` の既定を `tool: api` から `tool: antigravity` に戻した**: Web・ドキュメント・リポジトリの調査を、API の従量課金ではなくサブスクの `agy` で行う。`spec-reviewer` と `reverse-coordinator` は `tool: api`（`repo-reader`）のまま。旧 `gemini` の設定は引き続き読み替えず、`claude-direct` として扱う。
+- **`researcher` の既定を `tool: api` から `tool: antigravity` に戻した**: Web・ドキュメント・リポジトリの調査を、API の従量課金ではなくサブスクの `agy` で行う。旧 `gemini` の設定は引き続き読み替えず、`claude-direct` として扱う。
+
+- **`spec-reviewer` と `reverse-coordinator` の既定を `tool: api`（`repo-reader`）から `tool: antigravity` にした（ADR-20261202-075）**: リポジトリ探索の比較評価（20 問）で `agy` が採用条件を満たした。該当箇所の収集を `agy` で行い、判定と要約は Claude が行う。API で探索するなら `.local.yaml` で `tool: api` と `api_profile: repo-reader` を選ぶ。
+
+### Fixed
+
+- **`codex.model` / `antigravity.model` が `-` で始まると、その CLI を使わないようにした**: オプションとして読まれる値を拒否する。`scripts/set-model.py` も同じ値を書き込まない。
+- **`enabled: "false"` などの文字列を無効として読むようにした**: `codex` / `antigravity` の節の `enabled` が対象。これまでは文字列 `"false"` が有効と読まれていた。
+- **`scripts/set-model.py` が行末のコメントを消さないようにした**: コメント付きの `model_allowlist` の項目も、同じモデルを重複して足さない。
+- **監査が取りこぼしていた `agy` / `codex` の呼び出しを記録するようにした**: 改行でつないだ呼び出し、パス付きの実行ファイル、`--model=x`、`--prompt=…`、単位付きの `timeout` に対応した。出力をファイルに受ける `agy` の標準手順の呼び出しも、成否と回答を記録する。
+- **`antigravity.model_allowlist` が文字列の配列でないときに注意を出すようにした**: これまでは黙って無視していた。
 
 ## [0.3.10] - 2026-11-30
 

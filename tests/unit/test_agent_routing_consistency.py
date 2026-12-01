@@ -251,17 +251,24 @@ def _fenced_code_lines(body: str) -> Iterator[str]:
 class TestAgentAgyProcedures:
     """EV-67: 配布される agy 手順に必要な記述がそろっている。"""
 
-    _AGY_AGENT_FILES = sorted(
-        path.name for path in _AGENTS_DIR.glob("*.md") if "agy -p" in _read_agent_body(path)
+    _AGY_AGENT_PATHS = sorted(
+        [path for path in _AGENTS_DIR.glob("*.md") if "agy -p" in _read_agent_body(path)]
+        + [_REVERSE_AGENTS_DIR / "reverse-coordinator.md"],
+        key=lambda path: path.name,
     )
 
     def test_agy_agent_files_are_found(self) -> None:
-        assert self._AGY_AGENT_FILES
-        assert {"researcher.md", "general-purpose.md"} <= set(self._AGY_AGENT_FILES)
+        names = {path.name for path in self._AGY_AGENT_PATHS}
+        assert {
+            "researcher.md",
+            "general-purpose.md",
+            "spec-reviewer.md",
+            "reverse-coordinator.md",
+        } <= names
 
-    @pytest.mark.parametrize("agent_file", _AGY_AGENT_FILES)
-    def test_agy_procedure_includes_required_details(self, agent_file: str) -> None:
-        body = _read_agent_body(_AGENTS_DIR / agent_file)
+    @pytest.mark.parametrize("agent_path", _AGY_AGENT_PATHS, ids=lambda path: path.name)
+    def test_agy_procedure_includes_required_details(self, agent_path: Path) -> None:
+        body = _read_agent_body(agent_path)
         for required in (
             "< /dev/null",
             "agy.XXXXXX",
@@ -269,14 +276,14 @@ class TestAgentAgyProcedures:
             "--print-timeout",
             "antigravity-delegation",
         ):
-            assert required in body, f"{agent_file} の agy 手順に {required} がありません"
+            assert required in body, f"{agent_path.name} の agy 手順に {required} がありません"
 
-    @pytest.mark.parametrize("agent_file", _AGY_AGENT_FILES)
-    def test_code_examples_never_skip_permissions(self, agent_file: str) -> None:
-        body = _read_agent_body(_AGENTS_DIR / agent_file)
+    @pytest.mark.parametrize("agent_path", _AGY_AGENT_PATHS, ids=lambda path: path.name)
+    def test_code_examples_never_skip_permissions(self, agent_path: Path) -> None:
+        body = _read_agent_body(agent_path)
         for line in _fenced_code_lines(body):
             assert "--dangerously-skip-permissions" not in line, (
-                f"{agent_file} のコード例で --dangerously-skip-permissions が使われています"
+                f"{agent_path.name} のコード例で --dangerously-skip-permissions が使われています"
             )
 
 

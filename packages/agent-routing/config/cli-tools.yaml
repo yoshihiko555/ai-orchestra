@@ -260,13 +260,12 @@ agents:
     tool: auto
     model: null
 
-  # --- API を使う系（該当箇所の収集・探索は API、判定は Claude）---
+  # --- 探索系（該当箇所の収集は Antigravity CLI、判定は Claude。API で探索するなら .local.yaml で tool: api と api_profile: repo-reader）---
+  # 2026-12-02 の本評価（docs/evaluation/repo-understanding/report-2026-12-02.md）で agy が採用条件を満たした
   spec-reviewer:
-    tool: api
-    api_profile: repo-reader
+    tool: antigravity
   reverse-coordinator:
-    tool: api
-    api_profile: repo-reader
+    tool: antigravity
 
   # --- リサーチ系（Antigravity CLI。API で調べるなら .local.yaml で tool: api と api_profile: research）---
   researcher:
