@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 from tests.conftest import REPO_ROOT, run_orchex, run_session_start
 
 AGENT_ROUTER = REPO_ROOT / "packages" / "agent-routing" / "hooks" / "agent-router.py"
@@ -47,11 +49,39 @@ class TestAgentRouting:
         output = _run_router("Pythonでバックエンド実装して", e2e_project)
         assert "Agent Routing" in output or "backend-python-dev" in output
 
-    def test_english_prompt_routing(self, e2e_project: Path) -> None:
-        """#63: 英語プロンプトでエージェント提案"""
+    def test_english_research_prompt_suggests_antigravity_researcher(
+        self, e2e_project: Path
+    ) -> None:
         _setup_with_routing(e2e_project)
         output = _run_router("research the latest React documentation", e2e_project)
-        assert "Agent Routing" in output or "researcher" in output
+        context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+        routing, call = context.splitlines()
+        assert routing.startswith("[Agent Routing]")
+        assert "`researcher` (tool: antigravity)" in routing
+        assert call == 'Task(subagent_type="researcher", prompt="...")'
+
+    def test_local_antigravity_disable_suggests_direct_researcher(self, e2e_project: Path) -> None:
+        _setup_with_routing(e2e_project)
+        config_dir = e2e_project / ".claude/config/agent-routing"
+        (config_dir / "cli-tools.local.yaml").write_text(
+            "antigravity:\n  enabled: false\n", encoding="utf-8"
+        )
+
+        output = _run_router("research the latest React documentation", e2e_project)
+        context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+        routing, call = context.splitlines()
+        assert routing.startswith("[Agent Routing]")
+        assert "`researcher` (tool: claude-direct)" in routing
+        assert call == 'Task(subagent_type="researcher", prompt="...")'
+
+    def test_installed_repository_agents_keep_repo_reader(self, e2e_project: Path) -> None:
+        _setup_with_routing(e2e_project)
+        config_path = e2e_project / ".claude/config/agent-routing/cli-tools.yaml"
+        config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+
+        for name in ("spec-reviewer", "reverse-coordinator"):
+            assert config["agents"][name]["tool"] == "api"
+            assert config["agents"][name]["api_profile"] == "repo-reader"
 
     def test_tool_codex_routing(self, e2e_project: Path) -> None:
         """#65: tool: codex のエージェントをサブエージェントとして提案する。"""

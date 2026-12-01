@@ -222,17 +222,22 @@ def test_missing_google_namespace_is_unavailable_instead_of_import_error(monkeyp
         ("-research", "orchex llm ask --profile=-research"),
     ],
 )
-def test_hook_delivers_local_profile_values_without_secrets(
+def test_hook_delivers_local_api_override_for_researcher_without_secrets(
     tmp_path, api_config, monkeypatch, event, profile_name, expected_command
 ) -> None:
     _available(monkeypatch)
     api_config["api"]["profiles"][profile_name] = api_config["api"]["profiles"].pop("research")
-    api_config["agents"]["researcher"]["api_profile"] = profile_name
+    api_config["agents"]["researcher"] = {"tool": "antigravity"}
     config_dir = tmp_path / ".claude/config/agent-routing"
     config_dir.mkdir(parents=True)
     (config_dir / "cli-tools.yaml").write_text(yaml.safe_dump(api_config), encoding="utf-8")
     (config_dir / "cli-tools.local.yaml").write_text(
-        yaml.safe_dump({"api": {"profiles": {profile_name: {"model": "local-model"}}}}),
+        yaml.safe_dump(
+            {
+                "agents": {"researcher": {"tool": "api", "api_profile": profile_name}},
+                "api": {"profiles": {profile_name: {"model": "local-model"}}},
+            }
+        ),
         encoding="utf-8",
     )
     payload = {"cwd": str(tmp_path)}
@@ -255,6 +260,7 @@ def test_hook_delivers_local_profile_values_without_secrets(
     context = result["additionalContext"]
     fields = dict(line[2:].split(": ", 1) for line in context.splitlines() if line.startswith("- "))
     assert fields["tool"] == "api"
+    assert not any(field.startswith("antigravity.") for field in fields)
     assert fields["api.profile"] == profile_name
     assert fields["api.provider"] == "gemini"
     assert fields["api.model"] == "local-model"
@@ -333,13 +339,14 @@ def test_shipped_research_profile_supports_agent_and_keeps_ask_features(shipped_
     ask_profile = _profiles().resolve_profile(shipped_config, "research")
 
     assert settings.repo_read is True
+    assert ask_profile.provider == "gemini"
     assert settings.profile.max_output_tokens == 16384
     assert ask_profile.web_search is True
     assert ask_profile.attachments is True
     assert ask_profile.timeout_sec == 120
 
 
-@pytest.mark.parametrize("agent", ["spec-reviewer", "reverse-coordinator", "researcher"])
+@pytest.mark.parametrize("agent", ["spec-reviewer", "reverse-coordinator"])
 @pytest.mark.parametrize("condition", ["key_missing", "provider_disabled", "dependency_missing"])
 def test_shipped_api_agents_fall_back_with_reason(
     shipped_config, monkeypatch, agent, condition
@@ -370,26 +377,18 @@ def test_shipped_api_agents_fall_back_with_reason(
     assert "dummy-routing" not in json.dumps(routing)
 
 
-def test_default_profiles_route_research_and_repository_agents_to_gemini(
-    shipped_config, monkeypatch
-) -> None:
+def test_shipped_api_routes_keep_repo_reader_and_use_gemini(shipped_config, monkeypatch) -> None:
     _available(monkeypatch)
 
-    researcher = hook_common.resolve_agent_routing("researcher", shipped_config)
-
-    assert researcher["tool"] == "api"
-    assert researcher["api"]["profile"] == "research"
-    assert researcher["api"]["provider"] == "gemini"
-    assert researcher["api"]["web_search"] is True
-    assert researcher["api"]["attachments"] is True
-    for agent in ("spec-reviewer", "reverse-coordinator"):
-        routing = hook_common.resolve_agent_routing(agent, shipped_config)
-        assert routing["tool"] == "api"
-        assert routing["api"]["profile"] == "repo-reader"
-    for agent in shipped_config["agents"]:
-        routing = hook_common.resolve_agent_routing(agent, shipped_config)
-        if routing["tool"] == "api":
-            assert routing["api"]["provider"] == "gemini"
+    api_agents = {
+        agent: (routing["api"]["profile"], routing["api"]["provider"])
+        for agent in shipped_config["agents"]
+        if (routing := hook_common.resolve_agent_routing(agent, shipped_config))["tool"] == "api"
+    }
+    assert "researcher" not in api_agents
+    assert api_agents["spec-reviewer"] == ("repo-reader", "gemini")
+    assert api_agents["reverse-coordinator"] == ("repo-reader", "gemini")
+    assert all(provider == "gemini" for _, provider in api_agents.values())
 
 
 def test_shipped_repo_reader_resolves_without_local_overrides() -> None:

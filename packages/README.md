@@ -53,8 +53,9 @@ AI Orchestra のパッケージ一覧と詳細。`packages/*/agents` と `packag
 
 - hooks: `agent-router.py`（UserPromptSubmit で自動提案）、`impl-routing-guard.py`（PreToolUse で、メインのコード編集が人の入力 1 回あたりの上限を超えると拒否し、担当の実装エージェントを示す。ADR-20261129-072）
 - agents: 28 エージェント定義（planner, architect, code-reviewer, general-purpose 等）
-- rules (facet build): `orchestra-usage`, `agent-routing-policy`
-- config: `cli-tools.yaml`（モデル名・サンドボックス・フラグの一元管理）
+- skills (facet build): `antigravity-system`
+- rules (facet build): `orchestra-usage`, `agent-routing-policy`, `api-delegation`, `antigravity-delegation`
+- config: `cli-tools.yaml`（モデル名・サンドボックス・フラグの一元管理。`codex:` / `antigravity:` / `api:` 節）
 
 ---
 
@@ -170,7 +171,7 @@ meta-harness と loop-harness が共有する Docker CLI、hardened security pro
   - `audit-session-end.py` — SessionEnd 時にセッションサマリー記録
   - `audit-prompt.py` — UserPromptSubmit で期待ルート予測 + prompt イベント
   - `audit-route.py` — PostToolUse でルーティング監査 + quality_gate 検出
-  - `audit-cli.py` — PostToolUse:Bash で Codex CLI 呼び出しを記録
+  - `audit-cli.py` — PostToolUse:Bash で Codex / Antigravity CLI（`agy -p`）呼び出しを記録
   - `audit-subagent-start.py` / `audit-subagent-end.py` — サブエージェントのライフサイクル記録
 - ライブラリ: `event_logger.py`（統一スキーマ v1 + セッションローテーション）
 - scripts:

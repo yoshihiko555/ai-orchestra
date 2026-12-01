@@ -30,14 +30,11 @@ def _assert_migration_warning(notes: list[str], legacy_key: str) -> None:
     assert all(len(note.splitlines()) == 1 for note in warnings)
 
 
-@pytest.mark.parametrize("legacy_tool", ["antigravity", "gemini"])
 @pytest.mark.parametrize("enabled", [None, True, False], ids=["no-section", "enabled", "disabled"])
-def test_legacy_tool_resolves_direct_with_migration_warning(
-    legacy_tool: str, enabled: bool | None
-) -> None:
-    config = {"agents": {"researcher": {"tool": legacy_tool}}}
+def test_legacy_gemini_tool_resolves_direct_with_migration_warning(enabled: bool | None) -> None:
+    config = {"agents": {"researcher": {"tool": "gemini"}}}
     if enabled is not None:
-        config[legacy_tool] = {"enabled": enabled}
+        config["gemini"] = {"enabled": enabled}
 
     routing = hook_common.resolve_agent_routing("researcher", config)
 
@@ -45,10 +42,23 @@ def test_legacy_tool_resolves_direct_with_migration_warning(
     assert set(routing) == {"agent", "tool", "notes"}
     assert hook_common.get_agent_tool("researcher", config) == "claude-direct"
     _assert_migration_warning(routing["notes"], "agents.researcher.tool")
-    assert any(legacy_tool in note for note in routing["notes"])
+    assert any("gemini is treated as claude-direct" in note for note in routing["notes"])
+    assert not any("Antigravity CLI was removed" in note for note in routing["notes"])
 
 
-@pytest.mark.parametrize("legacy_key", ["antigravity", "gemini"])
+def test_antigravity_tool_and_section_do_not_trigger_legacy_fallback_or_warning() -> None:
+    config = {
+        "antigravity": {"enabled": True, "model": "gemini-4-neon-high"},
+        "agents": {"researcher": {"tool": "antigravity"}},
+    }
+
+    routing = hook_common.resolve_agent_routing("researcher", config)
+
+    assert hook_common.LEGACY_CLI_TOOLS == ("gemini",)
+    assert routing["tool"] == hook_common.get_agent_tool("researcher", config) == "antigravity"
+    assert routing["notes"] == []
+
+
 @pytest.mark.parametrize(
     "legacy_section",
     [
@@ -58,13 +68,13 @@ def test_legacy_tool_resolves_direct_with_migration_warning(
     ],
     ids=["mapping", "null", "scalar"],
 )
-def test_legacy_section_is_ignored_and_warned_without_changing_codex(
-    legacy_key: str, legacy_section: object
+def test_legacy_gemini_section_is_ignored_and_warned_without_changing_codex(
+    legacy_section: object,
 ) -> None:
     config = {
         "codex": {"model": "retained-model", "flags": ""},
         "agents": {"reviewer": {"tool": "codex", "sandbox": "read-only"}},
-        legacy_key: legacy_section,
+        "gemini": legacy_section,
     }
 
     routing = hook_common.resolve_agent_routing("reviewer", config)
@@ -73,7 +83,7 @@ def test_legacy_section_is_ignored_and_warned_without_changing_codex(
     assert set(routing) == {"agent", "tool", "notes", "codex"}
     assert routing["codex"]["model"] == "retained-model"
     assert routing["codex"]["sandbox"] == "read-only"
-    _assert_migration_warning(routing["notes"], legacy_key)
+    _assert_migration_warning(routing["notes"], "gemini:")
     assert not any("unused-" in note or "forged-line" in note for note in routing["notes"])
 
 
@@ -96,18 +106,17 @@ def _run_hook(payload: dict, monkeypatch: pytest.MonkeyPatch) -> dict:
     return json.loads(output.getvalue())["hookSpecificOutput"]
 
 
-@pytest.mark.parametrize("legacy_tool", ["antigravity", "gemini"])
 @pytest.mark.parametrize("event", ["SubagentStart", "Agent", "Task"])
-def test_hook_local_legacy_settings_deliver_direct_routing_and_warning(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, legacy_tool: str, event: str
+def test_hook_local_gemini_settings_deliver_direct_routing_and_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
 ) -> None:
     _write_project_config(
         tmp_path,
         monkeypatch,
         {"agents": {"researcher": {"tool": "claude-direct"}}},
         {
-            legacy_tool: {"enabled": True, "model": "discarded-model", "flags": "--old-flag"},
-            "agents": {"researcher": {"tool": legacy_tool}},
+            "gemini": {"enabled": True, "model": "discarded-model", "flags": "--old-flag"},
+            "agents": {"researcher": {"tool": "gemini"}},
         },
     )
     payload: dict = {"cwd": str(tmp_path)}
@@ -131,7 +140,7 @@ def test_hook_local_legacy_settings_deliver_direct_routing_and_warning(
     assert set(fields) == {"agent", "tool", "note"}
     notes = [line.removeprefix("- note: ") for line in value_lines if line.startswith("- note:")]
     _assert_migration_warning(notes, "agents.researcher.tool")
-    _assert_migration_warning(notes, legacy_tool)
+    _assert_migration_warning(notes, "gemini:")
     assert "discarded-model" not in context
     assert "--old-flag" not in context
     if event == "SubagentStart":
@@ -142,15 +151,19 @@ def test_hook_local_legacy_settings_deliver_direct_routing_and_warning(
         assert context.startswith("[Subagent Context Preview]")
 
 
+@pytest.mark.parametrize("antigravity_enabled", [True, False])
 @pytest.mark.parametrize("codex_enabled", [True, False])
-def test_hook_auto_delivers_only_available_codex_options(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, codex_enabled: bool
+def test_hook_auto_delivers_only_enabled_cli_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, codex_enabled: bool, antigravity_enabled: bool
 ) -> None:
     _write_project_config(
         tmp_path,
         monkeypatch,
         {"agents": {"general-purpose": {"tool": "auto"}}},
-        {"codex": {"enabled": codex_enabled, "model": "chosen-model", "flags": ""}},
+        {
+            "codex": {"enabled": codex_enabled, "model": "chosen-model", "flags": ""},
+            "antigravity": {"enabled": antigravity_enabled},
+        },
     )
 
     output = _run_hook(
@@ -179,4 +192,39 @@ def test_hook_auto_delivers_only_available_codex_options(
         assert fields["codex.sandbox.analysis"] == "read-only"
         assert fields["codex.sandbox.implementation"] == "workspace-write"
     assert fields["tool"] == "auto"
+    if antigravity_enabled:
+        expected_fields.update({"antigravity.model", "antigravity.flags"})
+        assert fields["antigravity.model"] == "(CLI default)"
+        assert fields["antigravity.flags"] == "(none)"
     assert set(fields) == expected_fields
+
+
+def test_local_gemini_values_do_not_override_codex_or_antigravity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_project_config(
+        tmp_path,
+        monkeypatch,
+        {
+            "agents": {"general-purpose": {"tool": "auto"}},
+            "codex": {"model": "base-codex", "flags": "--skip-git-repo-check"},
+            "antigravity": {"model": "base-antigravity", "flags": "--print-timeout 120s"},
+        },
+        {
+            "codex": {"model": "local-codex"},
+            "antigravity": {"model": "local-antigravity"},
+            "gemini": {"model": "legacy-model", "flags": "--legacy-flag"},
+        },
+    )
+
+    config = hook_common.load_cli_tools_config(str(tmp_path))
+    routing = hook_common.resolve_agent_routing("general-purpose", config)
+
+    assert routing["codex"]["model"] == "local-codex"
+    assert routing["codex"]["flags"] == "--skip-git-repo-check"
+    assert routing["antigravity"]["model"] == "local-antigravity"
+    assert routing["antigravity"]["flags"] == "--print-timeout 120s"
+    assert len(routing["notes"]) == 1
+    _assert_migration_warning(routing["notes"], "gemini:")
+    assert "legacy-model" not in str(routing)
+    assert "--legacy-flag" not in str(routing)

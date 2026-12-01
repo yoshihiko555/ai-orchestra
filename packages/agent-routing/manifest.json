@@ -15,7 +15,7 @@
     "hooks/jev_router.py",
     "hooks/route_config.py"
   ],
-  "skills": [],
+  "skills": ["antigravity-system"],
   "agents": [
     "agents/adversarial-reviewer.md",
     "agents/ai-architect.md",
@@ -47,7 +47,7 @@
     "agents/testing-reality-checker.md",
     "agents/ux-reviewer.md"
   ],
-  "rules": ["orchestra-usage", "agent-routing-policy", "api-delegation"],
+  "rules": ["orchestra-usage", "agent-routing-policy", "api-delegation", "antigravity-delegation"],
   "scripts": [
     {
       "path": "scripts/resolve_impl_agent.py",

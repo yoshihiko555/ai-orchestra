@@ -20,7 +20,7 @@ codd:
 
 ## 1. プロジェクト概要
 
-AI Orchestra は Claude Code + Codex CLI の協調実行を管理する Python 製オーケストレーション基盤。
+AI Orchestra は Claude Code + Codex CLI + Antigravity CLI の協調実行を管理する Python 製オーケストレーション基盤。
 `orchex` CLI でパッケージ・テンプレート・スクリプトを配布・同期し、複数プロジェクトへの横展開を可能にする。
 
 - **PyPI パッケージ名**: `orchex`
@@ -224,8 +224,9 @@ git-workflow (v0.1.0)         ← 依存なし（独立）
 ```
 agents.{name}.tool の値:
   codex         → Codex CLI 使用
+  antigravity   → Antigravity CLI（agy）使用（利用不可・無効なら claude-direct。旧値 gemini は読み替えず claude-direct）
   claude-direct → Claude Code で直接処理
-  auto          → ヒューリスティクス（設計→Codex、調査→Claude、単純→Claude）
+  auto          → ヒューリスティクス（設計→Codex、調査→Antigravity、単純→Claude）
 ```
 
 **実装の担当の解決**（ADR-20261129-072 / 073）:
@@ -376,7 +377,7 @@ templates/project/AGENTS.md     (生成物・直接編集禁止)
 
 | ファイル                 | パッケージ    | 内容                                                                                                                     |
 | ------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `cli-tools.yaml`         | agent-routing | Codex モデル名、sandbox 設定、エージェントごとの tool 割り当て                                                |
+| `cli-tools.yaml`         | agent-routing | Codex/Antigravity モデル名、sandbox 設定、エージェントごとの tool 割り当て                                                |
 | `task-memory.yaml`       | core          | タスクマーカー定義・表示上限（plan ファイルは `.claude/plans/` 固定）                                                    |
 | `audit-flags.json`       | audit         | 機能フラグ（route_audit, kpi_scorecard）                                                                                 |
 | `quality-gates.json`     | quality-gates | 機能フラグ（quality_gate, context_optimization, evaluation_set_check）・状態ディレクトリ（Issue #153 で audit から分離） |
@@ -393,13 +394,17 @@ codex:
     implementation: workspace-write
   flags: ""
 
+antigravity:
+  enabled: true
+  model: gemini-4-neon-high
+
 subagent:
   default_model: sonnet
 
 agents:
   architect: { tool: claude-direct }
   frontend-dev: { tool: codex, sandbox: workspace-write }
-  researcher: { tool: claude-direct }
+  researcher: { tool: antigravity }
   general-purpose: { tool: auto }
   # ... 21 more agents
 ```
@@ -464,7 +469,7 @@ agents:
 | 設定管理   | base + local override の読み込み優先順位、YAML/JSON パース |
 | 一貫性     | manifest ↔ 実ファイル、config ↔ 生成物の整合性検証         |
 | Hook       | コンテキスト注入・キャプチャ・クリーンアップ               |
-| CLI 検出   | `codex exec` の正規表現マッチング               |
+| CLI 検出   | `codex exec` / `agy -p` の正規表現マッチング               |
 | Facet      | composition 解決、policy 注入、エラーハンドリング          |
 | 同期       | agents/config の差分同期、agent model パッチ               |
 | タスク状態 | plan ファイルのパース、マーカー更新                        |

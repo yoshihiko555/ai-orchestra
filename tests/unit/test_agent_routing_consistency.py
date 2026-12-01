@@ -110,7 +110,7 @@ class TestAgentTriggersCompleteness:
 # get_agent_tool: 実 config に対する動作
 # ---------------------------------------------------------------------------
 
-_VALID_TOOLS = {"codex", "claude-direct", "auto", "api"}
+_VALID_TOOLS = {"codex", "antigravity", "claude-direct", "auto", "api"}
 
 
 @pytest.fixture(autouse=True)
@@ -173,11 +173,11 @@ _FALLBACK_TOOL_RE = re.compile(r"^-\s*Tool:\s*(.+)", re.MULTILINE)
 
 
 _TOOLS_LINE_RE = re.compile(r"^tools:\s*(.+)$", re.MULTILINE)
-_CLI_TOOLS = {"codex", "auto", "api"}
+_CLI_TOOLS = {"codex", "antigravity", "auto", "api"}
 
 
 class TestCliRoutedAgentsHaveBash:
-    """EV-33: Codex は Bash から呼ぶため、CLI にルーティングするエージェントは Bash を持つ。"""
+    """EV-33: CLI にルーティングするエージェントは Bash を使える。"""
 
     @pytest.mark.parametrize("agent_name", sorted(_AGENTS_IN_CONFIG))
     def test_cli_routed_agent_can_run_bash(self, agent_name: str) -> None:
@@ -223,7 +223,7 @@ class TestResolvedRoutingFollowsHookInjection:
 class TestAgentMdFallbackConsistency:
     """エージェント .md のフォールバックデフォルト Tool が cli-tools.yaml と矛盾しないか。"""
 
-    @pytest.mark.parametrize("agent_name", sorted(_AGENTS_IN_CONFIG))
+    @pytest.mark.parametrize("agent_name", sorted(_AGENTS_IN_CONFIG - {"researcher"}))
     def test_fallback_tool_matches_config(self, agent_name: str) -> None:
         md_path = _agent_md_path(agent_name)
         if not md_path.is_file():
@@ -250,14 +250,26 @@ class TestAgentMdFallbackConsistency:
 class TestResearcherInstructionContract:
     """researcher に配布される実行先と利用可能な道具を検証する。"""
 
-    def test_shipped_researcher_without_key_falls_back_to_direct(self) -> None:
+    def test_shipped_researcher_defaults_to_antigravity_without_api_key(self) -> None:
         config = yaml.safe_load(
             (REPO_ROOT / "packages/agent-routing/config/cli-tools.yaml").read_text(encoding="utf-8")
         )
 
-        assert config["agents"]["researcher"]["tool"] == "api"
-        assert config["agents"]["researcher"]["api_profile"] == "research"
-        assert hook_common.resolve_agent_routing("researcher", config)["tool"] == "claude-direct"
+        routing = hook_common.resolve_agent_routing("researcher", config)
+        assert config["agents"]["researcher"]["tool"] == "antigravity"
+        assert config["antigravity"]["enabled"] is True
+        assert routing["tool"] == "antigravity"
+        assert routing["antigravity"]["model"] == "gemini-4-neon-high"
+        assert routing["antigravity"]["flags"] == ""
+        assert not routing["antigravity"]["allowlist_warning"]
+
+    def test_researcher_definition_defaults_to_antigravity_when_no_config_is_available(
+        self,
+    ) -> None:
+        content = (_AGENTS_DIR / "researcher.md").read_text(encoding="utf-8")
+        match = _FALLBACK_TOOL_RE.search(content)
+
+        assert match and match.group(1).strip().lower() == "antigravity"
 
     def test_researcher_can_search_repository_and_web(self) -> None:
         content = (_AGENTS_DIR / "researcher.md").read_text(encoding="utf-8")
@@ -348,10 +360,11 @@ class TestBuildAliasesDisabled:
         assert "task:debugger" in aliases.get("claude-direct", [])
 
     def test_both_disabled_auto_has_no_bash(self) -> None:
-        config = _make_config(codex={"enabled": False})
+        config = _make_config(codex={"enabled": False}, antigravity={"enabled": False})
         aliases = route_config.build_aliases(config)
         auto_aliases = aliases.get("auto", [])
         assert "bash:codex" not in auto_aliases
+        assert "bash:agy" not in auto_aliases
 
     def test_enabled_auto_has_codex_bash(self) -> None:
         config = _make_config()

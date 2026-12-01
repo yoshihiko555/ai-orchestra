@@ -92,6 +92,26 @@ class TestGenerateHtml:
         assert "7 events" in result
 
 
+class TestAgyInDashboardHtml:
+    """EV-43: dashboard-html は agy を CLI 別に表示する。"""
+
+    def test_agy_row_and_chart(self) -> None:
+        result = generate_html(
+            [
+                {"type": "cli_call", "sid": "s1", "data": {"tool": "codex", "success": True}},
+                {"type": "cli_call", "sid": "s1", "data": {"tool": "antigravity", "success": True}},
+            ]
+        )
+        assert "Antigravity" in result
+        assert '"antigravity"' in result
+
+    def test_no_agy_calls_does_not_raise(self) -> None:
+        result = generate_html(
+            [{"type": "cli_call", "sid": "s1", "data": {"tool": "codex", "success": True}}]
+        )
+        assert "Codex" in result
+
+
 class TestJsDumps:
     """_js_dumps の XSS エスケープテスト。"""
 

@@ -50,7 +50,7 @@ CODEX_BYPASS_FLAGS = ("--dangerously-bypass-approvals-and-sandbox", "--yolo", "-
 # 「Bash サンドボックス制約」条件 2）。
 _CODEX_FLAGS_SAFE_PATTERN = re.compile(r"[A-Za-z0-9_.,:/@+=\- ]*")
 _CODEX_MODEL_SAFE_PATTERN = re.compile(r"[A-Za-z0-9_.,:/@+=\-]+")
-LEGACY_CLI_TOOLS = ("antigravity", "gemini")
+LEGACY_CLI_TOOLS = ("gemini",)
 
 
 def deep_merge(base: dict, override: dict) -> dict:
@@ -193,7 +193,7 @@ def legacy_routing_notes(agent_name: str, configured_tool: str, config: dict) ->
     if configured_tool in LEGACY_CLI_TOOLS:
         keys.append(f"agents.{agent_name}.tool ({configured_tool})")
     return [
-        f"Antigravity CLI was removed; remove {key} from cli-tools.local.yaml; use claude-direct."
+        f"gemini is treated as claude-direct. Remove {key} from cli-tools.local.yaml."
         for key in keys
     ]
 
@@ -243,7 +243,7 @@ def get_agent_tool(agent_name: str, config: dict) -> str:
     tool = configured_agent_tool(agent_name, config)
     tool = normalize_agent_tool(tool)
 
-    if tool == "api":
+    if tool in ("api", "antigravity"):
         return resolve_agent_routing(agent_name, config)["tool"]
 
     # CLI 無効時のフォールバック
@@ -393,18 +393,57 @@ def _resolve_codex_section(
     return codex_routing, notes
 
 
+def resolve_antigravity_section(config: dict) -> tuple[dict | None, list[str]]:
+    """Antigravity の model と flags を検証し、不正な場合は除外理由を返す。"""
+    antigravity_config = config.get("antigravity", {})
+    if not isinstance(antigravity_config, dict):
+        antigravity_config = {}
+
+    model = antigravity_config.get("model", "")
+    flags = antigravity_config.get("flags", "")
+    notes = [
+        f"antigravity.{field} must be a single-line string -> antigravity disabled"
+        for field, value in (("model", model), ("flags", flags))
+        if not isinstance(value, str) or (value and value.splitlines() != [value])
+    ]
+    if isinstance(model, str) and model and not _CODEX_MODEL_SAFE_PATTERN.fullmatch(model):
+        notes.append("antigravity.model contains unsafe characters -> antigravity disabled")
+    if isinstance(flags, str) and not _CODEX_FLAGS_SAFE_PATTERN.fullmatch(flags):
+        notes.append("antigravity.flags contains unsafe characters -> antigravity disabled")
+    if isinstance(flags, str) and "--dangerously-skip-permissions" in flags.lower().replace(
+        "_", "-"
+    ):
+        notes.append(
+            "antigravity.flags contains --dangerously-skip-permissions -> antigravity disabled"
+        )
+    if notes:
+        return None, notes
+
+    allowlist = antigravity_config.get("model_allowlist")
+    allowlist_warning = ""
+    if model and isinstance(allowlist, list) and allowlist and model not in allowlist:
+        allowlist_warning = f"model {model!r} not in allowlist"
+    return {"model": model, "flags": flags, "allowlist_warning": allowlist_warning}, notes
+
+
 def resolve_agent_routing(agent_name: str, config: dict) -> dict:
     """サブエージェント 1 件の実効ルーティングを解決する。"""
     safe_config = config if isinstance(config, dict) else {}
     agent_config = _agent_config(agent_name, safe_config)
     configured_tool = configured_agent_tool(agent_name, safe_config)
     codex_enabled = is_cli_enabled("codex", safe_config)
+    antigravity_enabled = is_cli_enabled("antigravity", safe_config)
     resolved_tool = normalize_agent_tool(configured_tool)
     notes = legacy_routing_notes(agent_name, configured_tool, safe_config)
 
     if configured_tool == "codex" and not codex_enabled:
         resolved_tool = "claude-direct"
         notes.append("configured tool 'codex' -> claude-direct (codex.enabled is false)")
+    elif configured_tool == "antigravity" and not antigravity_enabled:
+        resolved_tool = "claude-direct"
+        notes.append(
+            "configured tool 'antigravity' -> claude-direct (antigravity.enabled is false)"
+        )
 
     routing: dict = {
         "agent": agent_name,
@@ -448,6 +487,14 @@ def resolve_agent_routing(agent_name: str, config: dict) -> dict:
                 routing["tool"] = "claude-direct"
         else:
             routing["codex"] = codex_section
+
+    if resolved_tool == "antigravity" or (configured_tool == "auto" and antigravity_enabled):
+        antigravity_section, antigravity_notes = resolve_antigravity_section(safe_config)
+        notes.extend(antigravity_notes)
+        if antigravity_section is not None:
+            routing["antigravity"] = antigravity_section
+        elif resolved_tool == "antigravity":
+            routing["tool"] = "claude-direct"
 
     return routing
 

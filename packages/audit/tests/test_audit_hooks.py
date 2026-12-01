@@ -1582,3 +1582,140 @@ class TestSubagentEndAgentType:
         events = _run_main(audit_subagent_end, data, monkeypatch)
 
         assert events[0][1]["agent_type"] == "tester"
+
+
+# ---------------------------------------------------------------------------
+# agy（EV-05 / ADR-20261201-074）
+# ---------------------------------------------------------------------------
+
+
+def _run_cli_main(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str, stdout: str = "ok"
+) -> dict:
+    """`audit_cli.main()` を実行し、emit された cli_call を返す（無ければ空 dict）。"""
+    (tmp_path / ".claude").mkdir(exist_ok=True)
+    data = {
+        "session_id": "s1",
+        "cwd": str(tmp_path),
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "tool_response": {"stdout": stdout, "exit_code": 0, "duration_ms": 10},
+    }
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(data)))
+    captured: dict = {}
+
+    def fake_emit_event(event_type: str, payload: dict, **kwargs: object) -> dict:
+        captured["type"] = event_type
+        captured["payload"] = payload
+        return payload
+
+    monkeypatch.setattr(audit_cli, "emit_event", fake_emit_event)
+    audit_cli.main()
+    return captured
+
+
+class TestAgyCliCall:
+    """EV-05: `agy -p` を cli_call として記録し、それ以外は記録しない。"""
+
+    def test_agy_records_cli_call_with_model_and_masking(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        command = (
+            'agy -p "Research. api_key=sk-abcdefghijklmnopqrstuvwx" '
+            "--model gemini-4-neon-high --print-timeout 900s < /dev/null 2>/dev/null"
+        )
+        captured = _run_cli_main(tmp_path, monkeypatch, command)
+        assert captured["type"] == "cli_call"
+        payload = captured["payload"]
+        assert payload["tool"] == "antigravity"
+        assert payload["model"] == "gemini-4-neon-high"
+        assert "sk-abcdefghijklmnopqrstuvwx" not in payload["prompt"]
+        assert "[REDACTED]" in payload["prompt"]
+
+    def test_agy_prompt_file_form_is_read_and_masked(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        prompt_file = tmp_path / "codex-prompt.abc123"
+        prompt_file.write_text("Compare. token=sk-abcdefghijklmnopqrstuvwx\n")
+        command = (
+            f"agy -p \"$(cat '{prompt_file}')\" --model gemini-4-neon-high "
+            "--output-format json < /dev/null 2>/dev/null"
+        )
+        captured = _run_cli_main(tmp_path, monkeypatch, command)
+        assert captured["payload"]["tool"] == "antigravity"
+        assert captured["payload"]["prompt"].startswith("Compare.")
+        assert "sk-abcdefghijklmnopqrstuvwx" not in captured["payload"]["prompt"]
+        assert "$(cat" not in captured["payload"]["prompt"]
+
+    def test_agy_standard_procedure_prompt_txt_is_recorded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        agy_dir = tmp_path / "agy.Xy12Ab"
+        agy_dir.mkdir()
+        (agy_dir / "prompt.txt").write_text("Survey. token=sk-abcdefghijklmnopqrstuvwx\n")
+        command = (
+            f"agy -p \"$(cat '{agy_dir}/prompt.txt')\" --model gemini-4-neon-high "
+            "--print-timeout 900s < /dev/null"
+        )
+        captured = _run_cli_main(tmp_path, monkeypatch, command)
+        assert captured["type"] == "cli_call"
+        assert captured["payload"]["prompt"].startswith("Survey.")
+        assert "sk-abcdefghijklmnopqrstuvwx" not in captured["payload"]["prompt"]
+
+    def test_agy_prompt_txt_outside_agy_dir_or_symlink_is_not_read(self, tmp_path: Path) -> None:
+        other = tmp_path / "other.Xy12Ab"
+        other.mkdir()
+        (other / "prompt.txt").write_text("secret")
+        agy_dir = tmp_path / "agy.Zz99"
+        agy_dir.mkdir()
+        (agy_dir / "prompt.txt").symlink_to(other / "prompt.txt")
+        for path in (other / "prompt.txt", agy_dir / "prompt.txt"):
+            command = f"agy -p \"$(cat '{path}')\" < /dev/null"
+            assert audit_cli.extract_agy_prompt(command) is None
+
+    def test_codex_does_not_read_agy_prompt_txt(self, tmp_path: Path) -> None:
+        agy_dir = tmp_path / "agy.Xy12Ab"
+        agy_dir.mkdir()
+        (agy_dir / "prompt.txt").write_text("x")
+        command = f"codex exec \"$(cat '{agy_dir}/prompt.txt')\" < /dev/null"
+        assert audit_cli.extract_codex_prompt(command) is None
+
+    @pytest.mark.parametrize("flag", ["--print", "--prompt"])
+    def test_long_prompt_flags_are_recorded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flag: str
+    ) -> None:
+        captured = _run_cli_main(tmp_path, monkeypatch, f'agy {flag} "hello" < /dev/null')
+        assert captured["payload"]["tool"] == "antigravity"
+        assert captured["payload"]["prompt"] == "hello"
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "agy models",
+            "agy --version",
+            'agy --prompt-interactive "interactive"',
+            'gemini -p "legacy" 2>/dev/null',
+            "gemini -m gemini-2.5-pro -p 'legacy'",
+        ],
+    )
+    def test_non_target_commands_are_not_recorded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+    ) -> None:
+        assert _run_cli_main(tmp_path, monkeypatch, command) == {}
+
+    def test_codex_with_agy_in_prompt_is_codex(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        command = 'codex exec --full-auto "compare with agy -p approach" < /dev/null 2>/dev/null'
+        captured = _run_cli_main(tmp_path, monkeypatch, command)
+        assert captured["payload"]["tool"] == "codex"
+
+    def test_extract_agy_prompt_variants(self) -> None:
+        assert audit_cli.extract_agy_prompt("agy -p 'Compare libs' 2>/dev/null") == "Compare libs"
+        assert audit_cli.extract_agy_prompt("agy models") is None
+
+    def test_route_detects_agy_not_gemini(self) -> None:
+        data = {"tool_name": "Bash", "tool_input": {"command": 'agy -p "compare with codex"'}}
+        assert audit_route.detect_route(data)[0] == "bash:agy"
+        data = {"tool_name": "Bash", "tool_input": {"command": 'gemini -p "x"'}}
+        assert audit_route.detect_route(data)[0] is None

@@ -88,7 +88,7 @@ Hook は Claude Code のライフサイクルイベントに応じて自動実�
 | `audit-session-end.py`         | SessionEnd         | —              | セッション集計 + `session_end` 記録                    |
 | `audit-prompt.py`              | UserPromptSubmit   | —              | 期待ルートを予測し `prompt` を記録                     |
 | `audit-route.py`               | PostToolUse        | 全 PostToolUse | 実ルート照合 + `route_decision` 記録                   |
-| `audit-cli.py`                 | PostToolUse        | Bash           | Codex CLI 呼び出しを `cli_call` として記録 |
+| `audit-cli.py`                 | PostToolUse        | Bash           | Codex / Antigravity CLI（`agy -p`）呼び出しを `cli_call` として記録 |
 | `audit-subagent-start.py`      | SubagentStart      | —              | サブエージェント開始を記録                             |
 | `audit-subagent-end.py`        | SubagentStop       | —              | サブエージェント終了を記録                             |
 | `audit-instructions-loaded.py` | InstructionsLoaded | —              | 読み込まれた指示書を記録                               |
@@ -340,4 +340,12 @@ orchex enable codex-suggestions --project .
 # .claude/config/agent-routing/cli-tools.local.yaml
 codex:
   enabled: false # check-codex-before-write.py の [Codex Suggestion] が抑制される
+```
+
+Antigravity CLI（agy）は提案 hook を持たない。`researcher` の `tool: antigravity` は、SubagentStart の `inject-shared-context.py` が注入する `[Resolved Routing]`（`antigravity.model` / `antigravity.flags`）に従い、サブエージェントが `agy -p "..." --model gemini-4-neon-high < /dev/null` の形で実行する。`antigravity.enabled: false` なら `tool` が `claude-direct` に解決される。
+
+```yaml
+# .claude/config/agent-routing/cli-tools.local.yaml
+antigravity:
+  enabled: false # researcher は claude-direct で処理する
 ```

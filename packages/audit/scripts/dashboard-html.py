@@ -190,11 +190,14 @@ def _build_cli_section(cli: dict) -> str:
 
     rows = [
         ["Codex", str(cli.get("codex", 0))],
+        ["Antigravity", str(cli.get("antigravity", 0))],
         ["Success", str(cli.get("success", 0))],
         ["Success Rate", f"{_pct(cli.get('success_rate', 0.0))}%"],
     ]
     rows.extend(
-        [str(tool), str(count)] for tool, count in cli.get("by_tool", {}).items() if tool != "codex"
+        [str(tool), str(count)]
+        for tool, count in cli.get("by_tool", {}).items()
+        if tool not in ("codex", "antigravity")
     )
     errors = cli.get("errors_by_type", {})
     if errors:

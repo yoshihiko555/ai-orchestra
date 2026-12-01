@@ -79,6 +79,42 @@ codex:
 | `flags`                    | string | `""`              | Codex CLI に常時付与するフラグ（sandbox を上書きするフラグを含むと Codex は使われない） |
 | `requires_sandbox_disable` | bool   | `true`            | sandbox 外での実行が必要か                                                              |
 
+### antigravity セクション
+
+Antigravity CLI（agy）の全体設定。改変していない `agy` を `agy -p` で呼ぶ形に限って使う（ADR-20261201-074）。旧 `gemini:` キー（`.local.yaml` 残存分）は読み替えず、使われない（警告のうえ `claude-direct` として扱う）。
+
+```yaml
+antigravity:
+  # Antigravity CLI の有効/無効。false にすると tool: antigravity のエージェントは claude-direct に戻る
+  enabled: true
+
+  # agy -p "..." --model <この値> で使用されるモデル slug。空文字で CLI デフォルトを使用
+  # 接尾辞付きの名前（-high 等）を使い、--effort とは併用しない（agy が exit 1 で止まる）
+  model: gemini-4-neon-high
+
+  # model の妥当性チェック用 allowlist（未掲載モデルは [WARN] を付ける。agy 1.5 は無効なモデル名を exit 1 で止める）
+  model_allowlist:
+    - gemini-4-neon-xhigh
+    - gemini-4-neon-high
+    # ...（`agy models` の出力。cli-tools.yaml 参照）
+
+  # agy コマンドに常に付与するフラグ（--dangerously-skip-permissions を含むと agy は使われない）
+  flags: ""
+
+  # sandbox 内で実行する（通信先の許可が必要: antigravity-delegation 参照）
+  requires_sandbox_disable: false
+```
+
+| キー                       | 型     | デフォルト           | 説明                                                                     |
+| -------------------------- | ------ | -------------------- | ------------------------------------------------------------------------ |
+| `enabled`                  | bool   | `true`               | `false` で Antigravity 呼び出しを全停止（`agy` を使わないプロジェクト向け） |
+| `model`                    | string | `gemini-4-neon-high` | agy で使用するモデル slug                                                |
+| `model_allowlist`          | list   | `agy models` の ID   | slug 妥当性チェック用（無効な slug は agy が exit 1 で止める）           |
+| `flags`                    | string | `""`                 | agy に常時付与するフラグ                                                 |
+| `requires_sandbox_disable` | bool   | `false`              | sandbox 外での実行が必要か                                               |
+
+`agy` が未導入・使えない・空の回答のときも、エージェントは `claude-direct` に戻る。モデルは `scripts/set-model.py antigravity <model>`（`task model:antigravity`）で切り替えられる。
+
 ### subagent セクション
 
 Claude Code サブエージェントの設定。
@@ -101,7 +137,7 @@ subagent:
 
 ```yaml
 language:
-  cli_query: english # Codex への質問言語
+  cli_query: english # Codex/Antigravity への質問言語
   user_output: japanese # ユーザーへの出力言語
 ```
 
@@ -138,7 +174,7 @@ review:
 ```yaml
 agents:
   { agent_name }:
-    tool: codex | claude-direct | auto | api
+    tool: codex | antigravity | claude-direct | auto | api
     api_profile: research # tool: api のときに使用するプロファイル
     sandbox: workspace-write # codex 使用時のサンドボックスモード（任意）
     model: null # エージェント固有のモデル上書き（任意）
@@ -147,6 +183,7 @@ agents:
 | `tool` 値       | 動作                                                     |
 | --------------- | -------------------------------------------------------- |
 | `codex`         | Codex CLI を使用                                         |
+| `antigravity`   | Antigravity CLI（agy）を使用。利用不可なら claude-direct  |
 | `claude-direct` | 外部 CLI を呼ばず Claude で処理                          |
 | `auto`          | タスク種別に応じて自動選択                               |
 | `api`           | api_profile の API を使用。利用不可なら claude-direct     |
@@ -158,7 +195,8 @@ agents:
 | `claude-direct` | architect, api-designer, code-reviewer, finding-verifier, security-reviewer, performance-reviewer, adversarial-reviewer, ux-reviewer, architecture-reviewer, auth-designer, data-modeler, docs-writer, planner, prompt-engineer, requirements, specialized-mcp-builder, support-executive-summary-generator, testing-reality-checker, engineering-privacy-engineer, engineering-identity-access-engineer, engineering-payments-billing-engineer, engineering-database-reliability-engineer, engineering-minimal-change-engineer |
 | `codex`         | ai-dev, backend-go-dev, backend-python-dev, backend-ts-dev, debugger, frontend-dev, rag-engineer, spec-writer, tester                                                                                                                                                                                                                                               |
 | `auto`          | ai-architect, general-purpose                                                                                                                                                                                                                                                                                                                       |
-| `api`           | spec-reviewer、reverse-coordinator（api_profile: repo-reader。該当箇所の収集にagentを使用）、researcher（api_profile: research。Webはask、リポジトリはagent） |
+| `antigravity`   | researcher |
+| `api`           | spec-reviewer、reverse-coordinator（api_profile: repo-reader。該当箇所の収集にagentを使用） |
 
 ### implementation_routing セクション
 
@@ -236,7 +274,7 @@ implementation_routing:
 API 機能は `orchex[llm]` で導入する。キーは環境変数または `orchex auth set <provider>` で登録し、YAML には保存しない。
 `api.providers` は anthropic / openai / gemini ごとの設定、`api.profiles` は用途に依存しない呼び出し設定を持つ。
 既定のプロファイルは research（gemini、Web検索・添付・リポジトリの読み取り道具を許可、出力上限16384、timeout 120秒）と repo-reader（gemini、リポジトリの読み取り道具を許可、出力上限16384）。
-spec-reviewerとreverse-coordinatorはrepo-reader、researcherはresearchに結び付く。APIは該当箇所や資料を集め、裏取りと判定はClaude自身が行う。キー未設定・プロバイダ無効・SDK未導入の場合は理由付きでclaude-directに戻る。各社の既定モデルは配布する `cli-tools.yaml` を参照する。
+spec-reviewerとreverse-coordinatorはrepo-readerに結び付く。researcherは既定では `tool: antigravity` で、`.local.yaml` で `tool: api`（`api_profile: research`）にするとresearchに結び付く。APIは該当箇所や資料を集め、裏取りと判定はClaude自身が行う。キー未設定・プロバイダ無効・SDK未導入の場合は理由付きでclaude-directに戻る。各社の既定モデルは配布する `cli-tools.yaml` を参照する。
 
 ```yaml
 # .claude/config/agent-routing/cli-tools.local.yaml
@@ -319,7 +357,7 @@ API を呼ぶ全サブエージェントは [api-delegation rule](../../facets/i
 
 `orchex llm agent --profile repo-reader [--project DIR] [--output DIR] "質問"` で、
 API側のモデルがリポジトリを探索する。呼び出すサブエージェントの用途には依存しない。
-researcherはresearchのまま、Web・添付の調査にはask、リポジトリの調査にはagentを選ぶ。
+researcherを `tool: api`（`api_profile: research`）にした場合は、Web・添付の調査にはask、リポジトリの調査にはagentを選ぶ。
 
 repo-reader は既定で配布されるため、local 設定を追加せずに実行できる。出力上限は16384トークンで、
 ほかの上限は既定の30往復・2,000,000トークン・900秒、要求ごとの120秒を使う。
@@ -674,6 +712,8 @@ markers:
 ```yaml
 # .claude/config/agent-routing/cli-tools.local.yaml
 codex:
+  enabled: false
+antigravity:
   enabled: false
 ```
 

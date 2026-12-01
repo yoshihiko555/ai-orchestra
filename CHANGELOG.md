@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Antigravity CLI（`agy`）連携の復活（ADR-20261201-074）**: `cli-tools.yaml` の `antigravity:` 節（`enabled` / `model` / `model_allowlist` / `flags`）と `tool: antigravity` を再び使える。改変していない `agy` を `agy -p` で呼ぶ形に限り、`antigravity-delegation` ルールと `/antigravity-system` スキルが手順と規約上の禁止事項を示す。`agy` が未導入・使えない・空の回答のときは `claude-direct` に戻る。`agy` を使わないプロジェクトは `cli-tools.local.yaml` の `antigravity.enabled: false` で止める。API で調べたいときは `agents.researcher.tool: api` にする。
+- **`agy` の呼び出しを監査ログに記録し、モデルを切り替えられるようにした**: `cli_call` に `agy -p` を含める。`scripts/set-model.py antigravity <model>`（`task model:antigravity`）で `antigravity.model` と関連文書を更新する。
+
+### Changed
+
+- **`researcher` の既定を `tool: api` から `tool: antigravity` に戻した**: Web・ドキュメント・リポジトリの調査を、API の従量課金ではなくサブスクの `agy` で行う。`spec-reviewer` と `reverse-coordinator` は `tool: api`（`repo-reader`）のまま。旧 `gemini` の設定は引き続き読み替えず、`claude-direct` として扱う。
+
 ## [0.3.10] - 2026-11-30
 
 ### Changed

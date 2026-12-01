@@ -27,6 +27,18 @@ def test_configured_agent_tool_defaults_to_direct(config: object) -> None:
     assert hook_common.configured_agent_tool("researcher", config) == "claude-direct"
 
 
+def test_antigravity_without_cli_section_defaults_to_enabled() -> None:
+    config = {"agents": {"researcher": {"tool": "antigravity"}}}
+
+    routing = hook_common.resolve_agent_routing("researcher", config)
+
+    assert hook_common.get_agent_tool("researcher", config) == "antigravity"
+    assert routing["tool"] == "antigravity"
+    assert routing["antigravity"]["model"] == ""
+    assert routing["antigravity"]["flags"] == ""
+    assert routing["notes"] == []
+
+
 def test_read_hook_input_valid_json(monkeypatch) -> None:
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"tool_name":"Edit"}'))
     assert hook_common.read_hook_input() == {"tool_name": "Edit"}

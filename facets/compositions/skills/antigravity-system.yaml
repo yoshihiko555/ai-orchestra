@@ -1,0 +1,23 @@
+# antigravity-system スキルのファセット構成定義
+name: antigravity-system
+description: Claude Code ↔ Antigravity CLI collaboration (research, config-driven)
+
+frontmatter:
+  name: antigravity-system
+  description: |
+    Use Antigravity CLI (`agy -p`, headless, unmodified) for research and large codebase comprehension,
+    with config-driven routing. Resolve behavior from the hook-injected `[Resolved Routing]`
+    or `.claude/config/agent-routing/cli-tools.yaml` (`antigravity.enabled`, `agents.<name>.tool`, model/flags).
+    Antigravity excels at: Google Search grounding and repository-wide understanding.
+    Explicit triggers: "research", "investigate", "agy", "antigravity", "understand codebase".
+  metadata:
+    short-description: Claude Code ↔ Antigravity CLI collaboration (research)
+
+policies:
+  - cli-language
+
+instruction: antigravity-system
+
+knowledge:
+  - lib-research-task
+  - use-cases

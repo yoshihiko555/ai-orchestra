@@ -235,6 +235,14 @@ def build_routing_value_lines(routing: dict) -> list[str]:
         requires_sandbox_disable = "true" if codex["requires_sandbox_disable"] else "false"
         lines.append(f"- codex.requires_sandbox_disable: {requires_sandbox_disable}")
 
+    if "antigravity" in routing:
+        antigravity = routing["antigravity"]
+        lines.append(f"- antigravity.model: {antigravity['model'] or '(CLI default)'}")
+        lines.append(f"- antigravity.flags: {antigravity['flags'] or '(none)'}")
+        allowlist_warning = antigravity.get("allowlist_warning")
+        if allowlist_warning:
+            lines.append(f"- WARN: {allowlist_warning}")
+
     if "api" in routing:
         api = routing["api"]
         for field in (
