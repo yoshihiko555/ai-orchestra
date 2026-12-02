@@ -11,7 +11,7 @@ import stat
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from typing import Any, Literal
 
@@ -49,7 +49,8 @@ CODEX_BYPASS_FLAGS = ("--dangerously-bypass-approvals-and-sandbox", "--yolo", "-
 # 文字を一切許可しない（.claude/rules/codex-delegation.md の
 # 「Bash サンドボックス制約」条件 2）。
 _CODEX_FLAGS_SAFE_PATTERN = re.compile(r"[A-Za-z0-9_.,:/@+=\- ]*")
-_CODEX_MODEL_SAFE_PATTERN = re.compile(r"[A-Za-z0-9_.,:/@+=\-]+")
+_CODEX_MODEL_SAFE_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.,:/@+=\-]*")
+_CLI_DISABLED_VALUES = frozenset({"false", "off", "no", "0", "disabled"})
 LEGACY_CLI_TOOLS = ("gemini",)
 
 
@@ -201,8 +202,9 @@ def legacy_routing_notes(agent_name: str, configured_tool: str, config: dict) ->
 def is_cli_enabled(cli_name: str, config: dict, default: bool = True) -> bool:
     """CLI が有効かどうかを返す。
 
-    セクション自体が未定義（またはセクションが dict でない壊れた config）の
-    場合、および ``enabled`` キーが省略されている場合は ``default`` を返す。
+    文字列は前後の空白を除いて小文字にし、無効を表す語と一致すれば False を返す。
+    それ以外の値は ``bool()`` で判定する。セクションやキーの省略、
+    mapping 以外のセクションには ``default`` を使う。
     呼び出し側が ``default`` を指定しなければ True（既存呼び出し元との後方互換）。
 
     元々 agent-routing パッケージが所有していたが、codex-suggestions /
@@ -217,9 +219,13 @@ def is_cli_enabled(cli_name: str, config: dict, default: bool = True) -> bool:
     従来どおり True）。
     """
     section = config.get(cli_name, {})
-    if not isinstance(section, dict):
+    if not isinstance(section, Mapping) or "enabled" not in section:
         return default
-    return bool(section.get("enabled", default))
+
+    enabled = section["enabled"]
+    if isinstance(enabled, str) and enabled.strip().lower() in _CLI_DISABLED_VALUES:
+        return False
+    return bool(enabled)
 
 
 def _agent_config(agent_name: str, config: dict) -> dict:
@@ -335,7 +341,10 @@ def _resolve_codex_section(
     if isinstance(flags, str) and not _CODEX_FLAGS_SAFE_PATTERN.fullmatch(flags):
         notes.append("codex.flags contains characters outside the allowed set -> codex disabled")
         is_valid = False
-    if not isinstance(model, str) or not _CODEX_MODEL_SAFE_PATTERN.fullmatch(model):
+    if isinstance(model, str) and not _CODEX_MODEL_SAFE_PATTERN.fullmatch(model[:1]):
+        notes.append("codex.model must start with a letter or digit -> codex disabled")
+        is_valid = False
+    elif not isinstance(model, str) or not _CODEX_MODEL_SAFE_PATTERN.fullmatch(model):
         notes.append("codex.model contains characters outside the allowed set -> codex disabled")
         is_valid = False
 
@@ -394,7 +403,7 @@ def _resolve_codex_section(
 
 
 def resolve_antigravity_section(config: dict) -> tuple[dict | None, list[str]]:
-    """Antigravity の model と flags を検証し、不正な場合は除外理由を返す。"""
+    """Antigravity を検証し、除外理由や allowlist の型の注意を返す。"""
     antigravity_config = config.get("antigravity", {})
     if not isinstance(antigravity_config, dict):
         antigravity_config = {}
@@ -406,8 +415,13 @@ def resolve_antigravity_section(config: dict) -> tuple[dict | None, list[str]]:
         for field, value in (("model", model), ("flags", flags))
         if not isinstance(value, str) or (value and value.splitlines() != [value])
     ]
-    if isinstance(model, str) and model and not _CODEX_MODEL_SAFE_PATTERN.fullmatch(model):
-        notes.append("antigravity.model contains unsafe characters -> antigravity disabled")
+    if isinstance(model, str) and model:
+        if not _CODEX_MODEL_SAFE_PATTERN.fullmatch(model[:1]):
+            notes.append(
+                "antigravity.model must start with a letter or digit -> antigravity disabled"
+            )
+        elif not _CODEX_MODEL_SAFE_PATTERN.fullmatch(model):
+            notes.append("antigravity.model contains unsafe characters -> antigravity disabled")
     if isinstance(flags, str) and not _CODEX_FLAGS_SAFE_PATTERN.fullmatch(flags):
         notes.append("antigravity.flags contains unsafe characters -> antigravity disabled")
     if isinstance(flags, str) and "--dangerously-skip-permissions" in flags.lower().replace(
@@ -416,12 +430,18 @@ def resolve_antigravity_section(config: dict) -> tuple[dict | None, list[str]]:
         notes.append(
             "antigravity.flags contains --dangerously-skip-permissions -> antigravity disabled"
         )
-    if notes:
+    is_valid = not notes
+    allowlist = antigravity_config.get("model_allowlist")
+    if allowlist is None:
+        allowlist = []
+    if not isinstance(allowlist, list) or not all(isinstance(entry, str) for entry in allowlist):
+        notes.append("antigravity.model_allowlist must be a list of strings")
+        allowlist = []
+    if not is_valid:
         return None, notes
 
-    allowlist = antigravity_config.get("model_allowlist")
     allowlist_warning = ""
-    if model and isinstance(allowlist, list) and allowlist and model not in allowlist:
+    if model and allowlist and model not in allowlist:
         allowlist_warning = f"model {model!r} not in allowlist"
     return {"model": model, "flags": flags, "allowlist_warning": allowlist_warning}, notes
 

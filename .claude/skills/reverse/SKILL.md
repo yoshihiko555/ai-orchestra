@@ -7,11 +7,13 @@ description: "Reverse-engineer an existing codebase through 5 phases:
 
   Defaults to repository-wide scope; accepts `/reverse <path>` to narrow.
 
-  Phase 1 uses the hook-resolved API profile (default: repo-reader) to collect repository
-  locations;
+  Phase 1 uses the hook-resolved routing (default: Antigravity CLI agy; API profile
+  repo-reader when
 
-  Claude verifies them with Read and writes conclusions. If API is unavailable or
-  fails,
+  selected in .local.yaml) to collect repository locations; Claude verifies them with
+  Read and writes
+
+  conclusions. If agy or the API is unavailable or fails,
 
   Claude analyzes directly with Read, Grep, and Glob. Phases 2-3 remain direct analysis.
 
@@ -321,12 +323,14 @@ Phase 1 の重い処理（統計収集・エントリポイント抽出・該当
 
 > Note: Phase 1 は `reverse-coordinator` サブエージェントに委譲する。Phase 2〜3 は `general-purpose` を直接起動する。Phase 4 はオーケストレーターが成果物を集約し、Phase 5 は `code-reviewer` と `security-reviewer` を並列で起動する。
 
-coordinatorはhookが注入したroutingに従う。`tool: api`なら概観の該当箇所収集に
-`orchex llm agent --profile repo-reader` を使い、Claude自身がReadで裏取りして判定・要約を書く。
+coordinatorはhookが注入したroutingに従う。既定の`tool: antigravity`なら概観の該当箇所収集に
+agy（`antigravity-delegation` rule の手順）を使い、Claude自身がReadで裏取りして判定・要約を書く。
+agyの回答が空・exit 0 以外・時間切れなら失敗として扱う。`.local.yaml`で`tool: api`を選んだときは
+`orchex llm agent --profile repo-reader` を使い、同じくClaude自身がReadで裏取りする。
 `repo-reader`は既定値であり、`api.profile`の上書きがあれば解決済みプロファイルを使う。
 `verified: false`、`citations_parse_failed`、`partial`（`output_truncated`を含む）は未確認として裏取りする。
 呼び方・出力先・待ち方・終了コードとpartialの報告は `api-delegation` rule に従う。
-APIが使えない場合、実行失敗の場合、または `claude-direct` に解決した場合は、
+agy・APIが使えない場合、実行失敗の場合、または `claude-direct` に解決した場合は、
 従来どおりClaude自身のRead / Grep / Globだけで進める。
 
 1. `reverse-coordinator` を起動して Phase 1 を内部完結させる。プロンプト中の `output_dir` の
@@ -342,12 +346,14 @@ output_dir: <Phase 0 で確定した output_dir。例: .claude/docs/reverse/2026
 Run the full Phase 1 pipeline internally and return ONLY a concise Japanese
 summary plus artifact paths:
 1. collect-stats.py / find-entrypoints.py -> stats.json / entrypoints.json
-2. Follow hook-injected routing for repository overview: when tool is api, use
-   orchex llm agent with the resolved api.profile (default: repo-reader) only to
-   collect relevant locations, then verify with Read and write conclusions yourself.
-   Follow api-delegation for invocation, waiting, partial results and exit codes.
+2. Follow hook-injected routing for repository overview: when tool is antigravity
+   (default), use agy -p per the antigravity-delegation rule only to collect
+   relevant locations; when tool is api, use orchex llm agent with the resolved
+   api.profile (repo-reader) the same way. Verify with Read and write conclusions
+   yourself. Follow api-delegation for invocation, waiting, partial results and exit codes.
    Treat verified: false, citations_parse_failed and partial (including
-   output_truncated) as requiring Read verification. If API is unavailable or fails,
+   output_truncated) as requiring Read verification. Treat an empty agy answer or a
+   non-zero exit as a failure. If agy or the API is unavailable or fails,
    or tool resolves to claude-direct, analyze with Read/Grep/Glob only.
    Save the verified overview to <output_dir>/scan-overview.md.
 3. synthesize <output_dir>/scope.md

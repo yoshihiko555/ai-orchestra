@@ -14,8 +14,10 @@ from pathlib import Path
 import yaml
 
 from tests.conftest import REPO_ROOT, run_orchex, run_session_start
+from tests.module_loader import load_module
 
 AGENT_ROUTER = REPO_ROOT / "packages" / "agent-routing" / "hooks" / "agent-router.py"
+hook_common = load_module("e2e_routing_hook_common", "packages/core/hooks/hook_common.py")
 
 
 def _run_router(message: str, project: Path) -> str:
@@ -74,14 +76,34 @@ class TestAgentRouting:
         assert "`researcher` (tool: claude-direct)" in routing
         assert call == 'Task(subagent_type="researcher", prompt="...")'
 
-    def test_installed_repository_agents_keep_repo_reader(self, e2e_project: Path) -> None:
+    def test_installed_repository_agents_use_repo_reader_when_selected_in_local(
+        self, e2e_project: Path
+    ) -> None:
         _setup_with_routing(e2e_project)
-        config_path = e2e_project / ".claude/config/agent-routing/cli-tools.yaml"
-        config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+        config_dir = e2e_project / ".claude/config/agent-routing"
+        config = yaml.safe_load((config_dir / "cli-tools.yaml").read_text(encoding="utf-8"))
+        agents = ("spec-reviewer", "reverse-coordinator")
+        for agent in agents:
+            assert config["agents"][agent]["tool"] == "antigravity"
+            assert "api_profile" not in config["agents"][agent]
 
-        for name in ("spec-reviewer", "reverse-coordinator"):
-            assert config["agents"][name]["tool"] == "api"
-            assert config["agents"][name]["api_profile"] == "repo-reader"
+        (config_dir / "cli-tools.local.yaml").write_text(
+            yaml.safe_dump(
+                {
+                    "agents": {
+                        agent: {"tool": "api", "api_profile": "repo-reader"} for agent in agents
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        config = hook_common.load_cli_tools_config(str(e2e_project))
+        for agent in agents:
+            assert config["agents"][agent]["tool"] == "api"
+            assert config["agents"][agent]["api_profile"] == "repo-reader"
+        assert config["api"]["profiles"]["repo-reader"]["provider"] == "gemini"
+        assert config["api"]["profiles"]["repo-reader"]["tools"]["repo_read"] is True
 
     def test_tool_codex_routing(self, e2e_project: Path) -> None:
         """#65: tool: codex のエージェントをサブエージェントとして提案する。"""

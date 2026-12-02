@@ -299,16 +299,34 @@ def test_resolved_routing_renders_provider_default_max_output_tokens(
     assert int(fields["api.max_output_tokens"]) == expected_max_output_tokens
 
 
-@pytest.mark.parametrize("agent", ["spec-reviewer", "reverse-coordinator"])
-def test_shipped_agents_resolve_to_repo_reader_on_subagent_start(
-    tmp_path, shipped_config, monkeypatch, capsys, agent
-) -> None:
-    _available(monkeypatch)
+@pytest.fixture
+def shipped_config_dir(tmp_path: Path, shipped_config: dict) -> Path:
     config_dir = tmp_path / ".claude/config/agent-routing"
     config_dir.mkdir(parents=True)
     (config_dir / "cli-tools.yaml").write_text(yaml.safe_dump(shipped_config), encoding="utf-8")
+    return config_dir
+
+
+@pytest.fixture
+def repo_reader_override(shipped_config_dir: Path) -> None:
+    (shipped_config_dir / "cli-tools.local.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "agents": {
+                    agent: {"tool": "api", "api_profile": "repo-reader"}
+                    for agent in ("spec-reviewer", "reverse-coordinator")
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def _subagent_start_routing_fields(
+    project: Path, capsys: pytest.CaptureFixture[str], agent: str
+) -> dict[str, str]:
     payload = {
-        "cwd": str(tmp_path),
+        "cwd": str(project),
         "hook_event_name": "SubagentStart",
         "agent_type": agent,
     }
@@ -327,11 +345,46 @@ def test_shipped_agents_resolve_to_repo_reader_on_subagent_start(
         line[2:].split(": ", 1) for line in routing_text.splitlines() if line.startswith("- ")
     )
     assert fields["agent"] == agent
+    assert all("dummy-routing" not in value for value in fields.values())
+    assert "dummy-routing" not in output.out + output.err
+    return fields
+
+
+@pytest.mark.usefixtures("shipped_config_dir")
+@pytest.mark.parametrize("agent", ["spec-reviewer", "reverse-coordinator"])
+def test_shipped_repository_agents_resolve_to_antigravity_on_subagent_start(
+    tmp_path: Path,
+    shipped_config: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    agent: str,
+) -> None:
+    _available(monkeypatch)
+
+    assert route_config.get_agent_tool(agent, shipped_config) == "antigravity"
+    fields = _subagent_start_routing_fields(tmp_path, capsys, agent)
+
+    assert fields["tool"] == "antigravity"
+    assert fields["antigravity.model"] == "gemini-4-neon-high"
+    assert fields["antigravity.flags"] == "(none)"
+    assert not any(field.startswith("api.") for field in fields)
+
+
+@pytest.mark.usefixtures("repo_reader_override")
+@pytest.mark.parametrize("agent", ["spec-reviewer", "reverse-coordinator"])
+def test_repository_agents_resolve_to_repo_reader_on_subagent_start_when_selected_in_local(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], agent: str
+) -> None:
+    _available(monkeypatch)
+
+    fields = _subagent_start_routing_fields(tmp_path, capsys, agent)
+
     assert fields["tool"] == "api"
     assert fields["api.profile"] == "repo-reader"
     assert fields["api.provider"] == "gemini"
-    assert all("dummy-routing" not in value for value in fields.values())
-    assert "dummy-routing" not in output.out + output.err
+    assert float(fields["api.timeout_sec"]) == 120
+    assert int(fields["api.max_output_tokens"]) == 16384
+    assert not any(field.startswith("antigravity.") for field in fields)
 
 
 def test_shipped_research_profile_supports_agent_and_keeps_ask_features(shipped_config) -> None:
@@ -346,22 +399,25 @@ def test_shipped_research_profile_supports_agent_and_keeps_ask_features(shipped_
     assert ask_profile.timeout_sec == 120
 
 
+@pytest.mark.usefixtures("repo_reader_override")
 @pytest.mark.parametrize("agent", ["spec-reviewer", "reverse-coordinator"])
 @pytest.mark.parametrize("condition", ["key_missing", "provider_disabled", "dependency_missing"])
-def test_shipped_api_agents_fall_back_with_reason(
-    shipped_config, monkeypatch, agent, condition
+def test_repository_agents_fall_back_with_reason_when_local_repo_reader_is_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agent: str, condition: str
 ) -> None:
     _available(monkeypatch)
+    config = route_config.load_config({"cwd": str(tmp_path)})
     if condition == "key_missing":
         monkeypatch.delenv("GEMINI_API_KEY")
     elif condition == "provider_disabled":
-        shipped_config["api"]["providers"]["gemini"]["enabled"] = False
+        config["api"]["providers"]["gemini"]["enabled"] = False
     else:
         monkeypatch.setattr(_profiles(), "provider_dependency_available", lambda provider: False)
 
-    routing = route_config.resolve_agent_routing(agent, shipped_config)
+    routing = route_config.resolve_agent_routing(agent, config)
 
     assert routing["tool"] == "claude-direct"
+    assert route_config.get_agent_tool(agent, config) == "claude-direct"
     assert "api" not in routing
     reasons = {
         "key_missing": r"キー.*未設定",
@@ -377,13 +433,17 @@ def test_shipped_api_agents_fall_back_with_reason(
     assert "dummy-routing" not in json.dumps(routing)
 
 
-def test_shipped_api_routes_keep_repo_reader_and_use_gemini(shipped_config, monkeypatch) -> None:
+@pytest.mark.usefixtures("repo_reader_override")
+def test_repository_agents_route_to_gemini_when_repo_reader_is_selected_in_local(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _available(monkeypatch)
+    config = route_config.load_config({"cwd": str(tmp_path)})
 
     api_agents = {
         agent: (routing["api"]["profile"], routing["api"]["provider"])
-        for agent in shipped_config["agents"]
-        if (routing := hook_common.resolve_agent_routing(agent, shipped_config))["tool"] == "api"
+        for agent in config["agents"]
+        if (routing := hook_common.resolve_agent_routing(agent, config))["tool"] == "api"
     }
     assert "researcher" not in api_agents
     assert api_agents["spec-reviewer"] == ("repo-reader", "gemini")

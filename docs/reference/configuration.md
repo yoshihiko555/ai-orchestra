@@ -100,9 +100,6 @@ antigravity:
 
   # agy コマンドに常に付与するフラグ（--dangerously-skip-permissions を含むと agy は使われない）
   flags: ""
-
-  # sandbox 内で実行する（通信先の許可が必要: antigravity-delegation 参照）
-  requires_sandbox_disable: false
 ```
 
 | キー                       | 型     | デフォルト           | 説明                                                                     |
@@ -111,8 +108,8 @@ antigravity:
 | `model`                    | string | `gemini-4-neon-high` | agy で使用するモデル slug                                                |
 | `model_allowlist`          | list   | `agy models` の ID   | slug 妥当性チェック用（無効な slug は agy が exit 1 で止める）           |
 | `flags`                    | string | `""`                 | agy に常時付与するフラグ                                                 |
-| `requires_sandbox_disable` | bool   | `false`              | sandbox 外での実行が必要か                                               |
 
+agy は Claude Code の sandbox の中で実行する（`requires_sandbox_disable` は持たない。通信先の許可は antigravity-delegation rule を参照）。
 `agy` が未導入・使えない・空の回答のときも、エージェントは `claude-direct` に戻る。モデルは `scripts/set-model.py antigravity <model>`（`task model:antigravity`）で切り替えられる。
 
 ### subagent セクション
@@ -195,8 +192,8 @@ agents:
 | `claude-direct` | architect, api-designer, code-reviewer, finding-verifier, security-reviewer, performance-reviewer, adversarial-reviewer, ux-reviewer, architecture-reviewer, auth-designer, data-modeler, docs-writer, planner, prompt-engineer, requirements, specialized-mcp-builder, support-executive-summary-generator, testing-reality-checker, engineering-privacy-engineer, engineering-identity-access-engineer, engineering-payments-billing-engineer, engineering-database-reliability-engineer, engineering-minimal-change-engineer |
 | `codex`         | ai-dev, backend-go-dev, backend-python-dev, backend-ts-dev, debugger, frontend-dev, rag-engineer, spec-writer, tester                                                                                                                                                                                                                                               |
 | `auto`          | ai-architect, general-purpose                                                                                                                                                                                                                                                                                                                       |
-| `antigravity`   | researcher |
-| `api`           | spec-reviewer、reverse-coordinator（api_profile: repo-reader。該当箇所の収集にagentを使用） |
+| `antigravity`   | researcher, spec-reviewer, reverse-coordinator（spec-reviewer・reverse-coordinator は該当箇所の収集に agy を使い、判定は Claude） |
+| `api`           | 既定では無し（`.local.yaml` で researcher は `api_profile: research`、spec-reviewer・reverse-coordinator は `api_profile: repo-reader` を選べる） |
 
 ### implementation_routing セクション
 
@@ -274,7 +271,7 @@ implementation_routing:
 API 機能は `orchex[llm]` で導入する。キーは環境変数または `orchex auth set <provider>` で登録し、YAML には保存しない。
 `api.providers` は anthropic / openai / gemini ごとの設定、`api.profiles` は用途に依存しない呼び出し設定を持つ。
 既定のプロファイルは research（gemini、Web検索・添付・リポジトリの読み取り道具を許可、出力上限16384、timeout 120秒）と repo-reader（gemini、リポジトリの読み取り道具を許可、出力上限16384）。
-spec-reviewerとreverse-coordinatorはrepo-readerに結び付く。researcherは既定では `tool: antigravity` で、`.local.yaml` で `tool: api`（`api_profile: research`）にするとresearchに結び付く。APIは該当箇所や資料を集め、裏取りと判定はClaude自身が行う。キー未設定・プロバイダ無効・SDK未導入の場合は理由付きでclaude-directに戻る。各社の既定モデルは配布する `cli-tools.yaml` を参照する。
+spec-reviewerとreverse-coordinatorは既定では `tool: antigravity` で（2026-12-02 の比較評価で採用）、`.local.yaml` で `tool: api`（`api_profile: repo-reader`）にするとrepo-readerに結び付く。researcherは既定では `tool: antigravity` で、`.local.yaml` で `tool: api`（`api_profile: research`）にするとresearchに結び付く。APIは該当箇所や資料を集め、裏取りと判定はClaude自身が行う。キー未設定・プロバイダ無効・SDK未導入の場合は理由付きでclaude-directに戻る。各社の既定モデルは配布する `cli-tools.yaml` を参照する。
 
 ```yaml
 # .claude/config/agent-routing/cli-tools.local.yaml

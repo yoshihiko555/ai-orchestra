@@ -110,8 +110,8 @@ questions:
   - hook_common.deep_merge は両側 dict の場合だけ再帰マージし、配列などは local の値で置き換える
   evidence:
   - path: packages/core/hooks/hook_common.py
-    start_line: 55
-    end_line: 63
+    start_line: 58
+    end_line: 66
     contains: result[key] = value
 - id: C-02
   category: configuration
@@ -140,8 +140,8 @@ questions:
   - resolve_agent_routing は claude-direct に戻し、codex.enabled is false の理由を notes に追加する
   evidence:
   - path: packages/core/hooks/hook_common.py
-    start_line: 428
-    end_line: 441
+    start_line: 449
+    end_line: 461
     contains: resolved_tool = "claude-direct"
 - id: C-05
   category: configuration
@@ -150,8 +150,8 @@ questions:
   - load_package_config は base を探して読み、local を探して読み、local があれば deep_merge(base, local)、なければ base を返す
   evidence:
   - path: packages/core/hooks/hook_common.py
-    start_line: 123
-    end_line: 138
+    start_line: 126
+    end_line: 141
     contains: return deep_merge(base, local)
 - id: X-01
   category: cross_file
@@ -194,8 +194,8 @@ questions:
     と provider_enabled を除き routing.api に格納し、build_routing_value_lines が描画する
   evidence:
   - path: packages/core/hooks/hook_common.py
-    start_line: 454
-    end_line: 477
+    start_line: 474
+    end_line: 497
     contains: routing["api"] = values
   - path: packages/core/hooks/inject-shared-context.py
     start_line: 246

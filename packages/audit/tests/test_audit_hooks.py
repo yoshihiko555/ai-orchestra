@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import stat
 import sys
 import time
 from pathlib import Path
@@ -1590,7 +1591,11 @@ class TestSubagentEndAgentType:
 
 
 def _run_cli_main(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str, stdout: str = "ok"
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+    stdout: str = "ok",
+    exit_code: int | None = 0,
 ) -> dict:
     """`audit_cli.main()` を実行し、emit された cli_call を返す（無ければ空 dict）。"""
     (tmp_path / ".claude").mkdir(exist_ok=True)
@@ -1599,7 +1604,7 @@ def _run_cli_main(
         "cwd": str(tmp_path),
         "tool_name": "Bash",
         "tool_input": {"command": command},
-        "tool_response": {"stdout": stdout, "exit_code": 0, "duration_ms": 10},
+        "tool_response": {"stdout": stdout, "exit_code": exit_code, "duration_ms": 10},
     }
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(data)))
     captured: dict = {}
@@ -1607,6 +1612,7 @@ def _run_cli_main(
     def fake_emit_event(event_type: str, payload: dict, **kwargs: object) -> dict:
         captured["type"] = event_type
         captured["payload"] = payload
+        captured["count"] = captured.get("count", 0) + 1
         return payload
 
     monkeypatch.setattr(audit_cli, "emit_event", fake_emit_event)
@@ -1651,7 +1657,7 @@ class TestAgyCliCall:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         agy_dir = tmp_path / "agy.Xy12Ab"
-        agy_dir.mkdir()
+        agy_dir.mkdir(mode=0o700)
         (agy_dir / "prompt.txt").write_text("Survey. token=sk-abcdefghijklmnopqrstuvwx\n")
         command = (
             f"agy -p \"$(cat '{agy_dir}/prompt.txt')\" --model gemini-4-neon-high "
@@ -1666,8 +1672,8 @@ class TestAgyCliCall:
         other = tmp_path / "other.Xy12Ab"
         other.mkdir()
         (other / "prompt.txt").write_text("secret")
-        agy_dir = tmp_path / "agy.Zz99"
-        agy_dir.mkdir()
+        agy_dir = tmp_path / "agy.Zz99Ab"
+        agy_dir.mkdir(mode=0o700)
         (agy_dir / "prompt.txt").symlink_to(other / "prompt.txt")
         for path in (other / "prompt.txt", agy_dir / "prompt.txt"):
             command = f"agy -p \"$(cat '{path}')\" < /dev/null"
@@ -1675,7 +1681,7 @@ class TestAgyCliCall:
 
     def test_codex_does_not_read_agy_prompt_txt(self, tmp_path: Path) -> None:
         agy_dir = tmp_path / "agy.Xy12Ab"
-        agy_dir.mkdir()
+        agy_dir.mkdir(mode=0o700)
         (agy_dir / "prompt.txt").write_text("x")
         command = f"codex exec \"$(cat '{agy_dir}/prompt.txt')\" < /dev/null"
         assert audit_cli.extract_codex_prompt(command) is None
@@ -1689,11 +1695,65 @@ class TestAgyCliCall:
         assert captured["payload"]["prompt"] == "hello"
 
     @pytest.mark.parametrize(
+        ("command", "tool", "model"),
+        [
+            ('true\n/usr/local/bin/agy --prompt="hello" --model=neon', "antigravity", "neon"),
+            ("timeout 1.5h ./agy --prompt=hello --model=neon", "antigravity", "neon"),
+            ("timeout 30m ./agy --print=hello --model=neon", "antigravity", "neon"),
+            ('true\n./codex exec --model=codex-model "hello"', "codex", "codex-model"),
+            ('timeout 90s /bin/codex exec -m codex-model "hello"', "codex", "codex-model"),
+            ('timeout 2d ./codex exec -m codex-model --full-auto "hello"', "codex", "codex-model"),
+        ],
+    )
+    def test_cli_forms_record_prompt_and_model(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        command: str,
+        tool: str,
+        model: str,
+    ) -> None:
+        captured = _run_cli_main(tmp_path, monkeypatch, command)
+        assert captured["type"] == "cli_call"
+        assert captured["payload"]["tool"] == tool
+        assert captured["payload"]["prompt"] == "hello"
+        assert captured["payload"]["model"] == model
+
+    @pytest.mark.parametrize(
+        ("command", "tool", "prompt"),
+        [
+            ('# don\'t forget\nagy -p "x"', "antigravity", "x"),
+            ('# don\'t\ncodex exec "hi"', "codex", "hi"),
+            ("# ignored; codex exec 'fake'\nagy -p \"x\"", "antigravity", "x"),
+            ('codex exec "hi" # ignored', "codex", "hi"),
+        ],
+    )
+    def test_cli_calls_with_comments_are_recorded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str, tool: str, prompt: str
+    ) -> None:
+        captured = _run_cli_main(tmp_path, monkeypatch, command)
+        assert captured["payload"]["tool"] == tool
+        assert captured["payload"]["prompt"] == prompt
+
+    def test_model_is_read_from_flags_and_not_from_prompt(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        command = 'agy --prompt="literal --model=fake" --model=neon'
+        captured = _run_cli_main(tmp_path, monkeypatch, command)
+        assert captured["payload"]["model"] == "neon"
+        assert captured["payload"]["prompt"] == "literal --model=fake"
+
+    @pytest.mark.parametrize(
         "command",
         [
             "agy models",
             "agy --version",
             'agy --prompt-interactive "interactive"',
+            "agy --prompt-interactive=interactive",
+            'echo "example;\n/usr/local/bin/agy --prompt=hello"',
+            "cat <<'DOC'\n./agy --prompt=hello\nDOC",
+            'printf "%s" "/usr/local/bin/agy" --prompt=hello',
+            "timeout 30x /usr/local/bin/agy --print=hello",
             'gemini -p "legacy" 2>/dev/null',
             "gemini -m gemini-2.5-pro -p 'legacy'",
         ],
@@ -1710,6 +1770,18 @@ class TestAgyCliCall:
         captured = _run_cli_main(tmp_path, monkeypatch, command)
         assert captured["payload"]["tool"] == "codex"
 
+    @pytest.mark.parametrize("codex_first", [False, True])
+    def test_bash_records_one_event_and_prioritizes_codex(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, codex_first: bool
+    ) -> None:
+        agy = "./agy --prompt=agy"
+        codex = './codex exec -m codex-model --full-auto "codex"'
+        commands = (codex, agy) if codex_first else (agy, codex)
+        captured = _run_cli_main(tmp_path, monkeypatch, "\n".join(commands))
+        assert captured["count"] == 1
+        assert captured["payload"]["tool"] == "codex"
+        assert captured["payload"]["prompt"] == "codex"
+
     def test_extract_agy_prompt_variants(self) -> None:
         assert audit_cli.extract_agy_prompt("agy -p 'Compare libs' 2>/dev/null") == "Compare libs"
         assert audit_cli.extract_agy_prompt("agy models") is None
@@ -1719,3 +1791,214 @@ class TestAgyCliCall:
         assert audit_route.detect_route(data)[0] == "bash:agy"
         data = {"tool_name": "Bash", "tool_input": {"command": 'gemini -p "x"'}}
         assert audit_route.detect_route(data)[0] is None
+
+
+@pytest.fixture
+def agy_run_dir(tmp_path: Path) -> Path:
+    run_dir = tmp_path / "agy.Xy12Ab"
+    run_dir.mkdir(mode=0o700)
+    (run_dir / "prompt.txt").write_text("Survey.\n", encoding="utf-8")
+    return run_dir
+
+
+def _agy_redirected_command(run_dir: Path) -> str:
+    return (
+        f"agy -p \"$(cat '{run_dir}/prompt.txt')\" --model neon --print-timeout 30m \\\n"
+        f"  < /dev/null > '{run_dir}/out.md' 2> '{run_dir}/err.log'; echo $? > '{run_dir}/exit'"
+    )
+
+
+class TestAgyRedirectedCliCall:
+    @pytest.mark.parametrize(
+        ("recorded_exit", "stdout_file", "success", "response"),
+        [
+            (0, "Survey results.\n", True, "Survey results.\n"),
+            (1, "Partial results.\n", False, "Partial results.\n"),
+            (0, "", False, ""),
+            (0, None, False, ""),
+            (1, None, False, ""),
+        ],
+    )
+    def test_standard_procedure_records_files_outside_hook_tmpdir(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        agy_run_dir: Path,
+        recorded_exit: int,
+        stdout_file: str | None,
+        success: bool,
+        response: str,
+    ) -> None:
+        hook_tmpdir = tmp_path / "hook-tmp"
+        hook_tmpdir.mkdir()
+        monkeypatch.setenv("TMPDIR", str(hook_tmpdir))
+        (agy_run_dir / "exit").write_text(f"{recorded_exit}\n", encoding="utf-8")
+        if stdout_file is not None:
+            (agy_run_dir / "out.md").write_text(stdout_file, encoding="utf-8")
+        payload = _run_cli_main(
+            tmp_path, monkeypatch, _agy_redirected_command(agy_run_dir), stdout=""
+        )["payload"]
+        assert payload["prompt"] == "Survey.\n"
+        assert payload["success"] is success
+        assert payload["exit_code"] == recorded_exit
+        assert payload["response"] == response
+        assert payload["error_type"] == ("unknown" if recorded_exit else None)
+
+    @pytest.mark.parametrize(
+        ("exit_file", "bash_stdout", "bash_exit", "success"),
+        [
+            (None, "moved to the background", 0, True),
+            (None, "", 0, False),
+            ("", "bash output", 1, False),
+            ("invalid\n", "bash output", None, False),
+        ],
+    )
+    def test_missing_or_unreadable_exit_uses_bash_result(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        agy_run_dir: Path,
+        exit_file: str | None,
+        bash_stdout: str,
+        bash_exit: int | None,
+        success: bool,
+    ) -> None:
+        if exit_file is not None:
+            (agy_run_dir / "exit").write_text(exit_file, encoding="utf-8")
+        (agy_run_dir / "out.md").write_text("Unconfirmed output", encoding="utf-8")
+        payload = _run_cli_main(
+            tmp_path, monkeypatch, _agy_redirected_command(agy_run_dir), bash_stdout, bash_exit
+        )["payload"]
+        assert payload["success"] is success
+        assert payload["exit_code"] == bash_exit
+        assert payload["response"] == bash_stdout
+
+    @pytest.mark.parametrize("linked_file", ["exit", "out.md"])
+    def test_symlinked_result_file_is_refused(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        agy_run_dir: Path,
+        linked_file: str,
+    ) -> None:
+        for name, content in [("exit", "0\n"), ("out.md", "file response")]:
+            path = agy_run_dir / name
+            if name == linked_file:
+                target = tmp_path / name
+                target.write_text(content, encoding="utf-8")
+                path.symlink_to(target)
+            else:
+                path.write_text(content, encoding="utf-8")
+        payload = _run_cli_main(
+            tmp_path, monkeypatch, _agy_redirected_command(agy_run_dir), "bash output", 1
+        )["payload"]
+        assert payload["success"] is False
+        assert payload["exit_code"] == (1 if linked_file == "exit" else 0)
+        assert payload["response"] == ("bash output" if linked_file == "exit" else "")
+
+    @pytest.mark.parametrize(
+        "different_part", ["stdout", "exit", "no stdout", "stderr only", "no echo"]
+    )
+    def test_other_redirections_use_bash_result(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        agy_run_dir: Path,
+        different_part: str,
+    ) -> None:
+        other_dir = tmp_path / "agy.Ab34Cd"
+        other_dir.mkdir(mode=0o700)
+        for directory in (agy_run_dir, other_dir):
+            (directory / "exit").write_text("1\n", encoding="utf-8")
+            (directory / "out.md").write_text("file response", encoding="utf-8")
+        command = _agy_redirected_command(agy_run_dir)
+        if different_part == "stdout":
+            command = command.replace(f"{agy_run_dir}/out.md", f"{other_dir}/out.md")
+        elif different_part == "exit":
+            command = command.replace(f"{agy_run_dir}/exit", f"{other_dir}/exit")
+        elif different_part == "no stdout":
+            command = command.replace(f" > '{agy_run_dir}/out.md'", "")
+        elif different_part == "stderr only":
+            command = command.replace(f" > '{agy_run_dir}/out.md'", f" 2> '{agy_run_dir}/out.md'")
+        else:
+            command = command.replace("echo $?", "echo 1")
+        payload = _run_cli_main(tmp_path, monkeypatch, command)["payload"]
+        assert payload["success"] is True
+        assert payload["exit_code"] == 0
+        assert payload["response"] == "ok"
+
+    def test_oversized_stdout_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agy_run_dir: Path
+    ) -> None:
+        (agy_run_dir / "exit").write_text("0\n", encoding="utf-8")
+        (agy_run_dir / "out.md").write_bytes(b"A" * (audit_cli.CODEX_PROMPT_FILE_MAX_BYTES + 1))
+        payload = _run_cli_main(tmp_path, monkeypatch, _agy_redirected_command(agy_run_dir))[
+            "payload"
+        ]
+        assert payload["success"] is False
+        assert payload["response"] == ""
+
+    def test_stdout_secrets_are_masked_before_truncation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agy_run_dir: Path
+    ) -> None:
+        secret = "ghp_" + "a" * 36
+        prefix = "A" * (audit_cli.MAX_PROMPT_CHARS - 31) + " "
+        (agy_run_dir / "exit").write_text("0\n", encoding="utf-8")
+        (agy_run_dir / "out.md").write_text(f"{prefix}{secret} " + "B" * 100, encoding="utf-8")
+        payload = _run_cli_main(tmp_path, monkeypatch, _agy_redirected_command(agy_run_dir))[
+            "payload"
+        ]
+        response = payload["response"]
+        assert payload["success"] is True
+        assert response.startswith(f"{prefix}[REDACTED]")
+        assert "ghp_" not in response
+        assert len(response) == audit_cli.MAX_PROMPT_CHARS + len("...[truncated]")
+        assert response.endswith("...[truncated]")
+
+    def test_files_under_symlinked_ancestor_are_read(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agy_run_dir: Path
+    ) -> None:
+        (agy_run_dir / "exit").write_text("0\n", encoding="utf-8")
+        (agy_run_dir / "out.md").write_text("file response", encoding="utf-8")
+        alias = tmp_path / "alias"
+        alias.symlink_to(agy_run_dir.parent, target_is_directory=True)
+        command = _agy_redirected_command(alias / agy_run_dir.name)
+
+        payload = _run_cli_main(tmp_path, monkeypatch, command, "", 1)["payload"]
+        assert payload["prompt"] == "Survey.\n"
+        assert payload["success"] is True
+        assert payload["exit_code"] == 0
+        assert payload["response"] == "file response"
+
+    def test_symlinked_run_directory_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agy_run_dir: Path
+    ) -> None:
+        alias = tmp_path / "agy.Ab34Cd"
+        alias.symlink_to(agy_run_dir, target_is_directory=True)
+        assert _run_cli_main(tmp_path, monkeypatch, _agy_redirected_command(alias)) == {}
+
+    def test_run_directory_with_mode_0755_is_refused(self, agy_run_dir: Path) -> None:
+        agy_run_dir.chmod(0o755)
+        assert audit_cli._read_agy_file(agy_run_dir / "prompt.txt") is None
+
+    def test_run_path_with_parent_traversal_is_refused(self, agy_run_dir: Path) -> None:
+        path = agy_run_dir / ".." / agy_run_dir.name / "prompt.txt"
+        assert audit_cli._read_agy_file(path) is None
+
+    @pytest.mark.parametrize("foreign_owner_path", [".", "prompt.txt"])
+    def test_path_owned_by_another_user_is_refused(
+        self, agy_run_dir: Path, monkeypatch: pytest.MonkeyPatch, foreign_owner_path: str
+    ) -> None:
+        foreign_inode = (agy_run_dir / foreign_owner_path).stat().st_ino
+        original_fstat = os.fstat
+
+        def fstat_with_foreign_owner(fd: int) -> os.stat_result:
+            info = original_fstat(fd)
+            if info.st_ino != foreign_inode:
+                return info
+            fields = list(info)
+            fields[stat.ST_UID] = os.geteuid() + 1
+            return os.stat_result(fields)
+
+        monkeypatch.setattr(audit_cli.os, "fstat", fstat_with_foreign_owner)
+        assert audit_cli._read_agy_file(agy_run_dir / "prompt.txt") is None

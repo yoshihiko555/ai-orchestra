@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.module_loader import load_module
+from tests.module_loader import REPO_ROOT, load_module
 
 hook_common = load_module("hook_common", "packages/core/hooks/hook_common.py")
 
@@ -37,6 +37,81 @@ def test_antigravity_without_cli_section_defaults_to_enabled() -> None:
     assert routing["antigravity"]["model"] == ""
     assert routing["antigravity"]["flags"] == ""
     assert routing["notes"] == []
+
+
+@pytest.mark.parametrize("cli", ["codex", "antigravity"])
+@pytest.mark.parametrize("use_auto", [False, True], ids=["explicit", "auto"])
+@pytest.mark.parametrize("model", ["-custom-model", "_custom-model", "é-model"])
+def test_model_without_ascii_alphanumeric_start_excludes_cli(
+    cli: str, use_auto: bool, model: str
+) -> None:
+    config = {
+        "agents": {"researcher": {"tool": "auto" if use_auto else cli}},
+        cli: {"model": model},
+    }
+
+    routing = hook_common.resolve_agent_routing("researcher", config)
+
+    assert routing["tool"] == ("auto" if use_auto else "claude-direct")
+    assert cli not in routing
+    assert routing["notes"] == [f"{cli}.model must start with a letter or digit -> {cli} disabled"]
+    if use_auto:
+        other_cli = "antigravity" if cli == "codex" else "codex"
+        assert other_cli in routing
+
+
+@pytest.mark.parametrize(
+    ("cli", "model", "expected_model"),
+    [
+        ("codex", "", hook_common.DEFAULT_CODEX_MODEL),
+        ("antigravity", "", ""),
+        ("codex", "1-model", "1-model"),
+        ("antigravity", "1-model", "1-model"),
+    ],
+)
+def test_model_with_default_or_digit_start_keeps_cli(
+    cli: str, model: str, expected_model: str
+) -> None:
+    config = {"agents": {"researcher": {"tool": cli}}, cli: {"model": model}}
+
+    routing = hook_common.resolve_agent_routing("researcher", config)
+
+    assert routing["tool"] == cli
+    assert routing[cli]["model"] == expected_model
+    assert routing["notes"] == []
+
+
+def test_invalid_antigravity_allowlist_is_injected_as_routing_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    config_dir = tmp_path / ".claude" / "config" / "agent-routing"
+    config_dir.mkdir(parents=True)
+    (config_dir / "cli-tools.yaml").write_text(
+        "agents:\n  researcher:\n    tool: antigravity\n"
+        "antigravity:\n  model: gemini-4-neon-high\n  model_allowlist: [gemini-4-neon-high]\n",
+        encoding="utf-8",
+    )
+    (config_dir / "cli-tools.local.yaml").write_text(
+        "antigravity:\n  model_allowlist: [1]\n", encoding="utf-8"
+    )
+    hook = REPO_ROOT / "packages" / "core" / "hooks" / "inject-shared-context.py"
+
+    output = subprocess.run(
+        [sys.executable, str(hook)],
+        input=json.dumps({"hook_event_name": "SubagentStart", "agent_type": "researcher"}),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=5,
+    )
+
+    context = json.loads(output.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert context.startswith("[Resolved Routing]\n")
+    assert "- tool: antigravity" in context.splitlines()
+    assert "- antigravity.model: gemini-4-neon-high" in context.splitlines()
+    assert "- note: antigravity.model_allowlist must be a list of strings" in context.splitlines()
+    assert "- WARN:" not in context
 
 
 def test_read_hook_input_valid_json(monkeypatch) -> None:
