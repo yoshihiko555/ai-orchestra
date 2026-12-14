@@ -40,6 +40,11 @@ _SUMMARY_INSTRUCTION = (
     "探索を終了します。道具は使わず、ここまでで分かったことをまとめてください。"
     + _ANSWER_INSTRUCTION
 )
+# 往復の上限だけを示す。累計トークンと時間はモデルが自分で数えられないので示さない。
+_TURN_LIMIT_INSTRUCTION = (
+    "応答の往復は最大 {turns} 回です。"
+    "上限に達すると道具は使えなくなり、そこまでに分かったことのまとめを求めます。"
+)
 
 
 class _DurationLimitReached(Exception):
@@ -91,7 +96,14 @@ def run_agent_loop(
     sleep: Callable[[float], None] = time.sleep,
 ) -> AgentResult:
     messages = [
-        SystemMessage(_ANSWER_INSTRUCTION + (_CITATION_INSTRUCTION if tools is not None else "")),
+        SystemMessage(
+            _ANSWER_INSTRUCTION
+            + (
+                _CITATION_INSTRUCTION + _TURN_LIMIT_INSTRUCTION.format(turns=limits.max_turns)
+                if tools is not None
+                else ""
+            )
+        ),
         UserMessage(question),
     ]
     definitions = (

@@ -11,6 +11,9 @@ from .sdk_logging import redact_sdk_logs
 from .types import LLMError, LLMRequest, LLMResponse
 
 _OUTPUT_EFFORT = "medium"
+# pause_turn（サーバー側の検索ループの反復上限）から再開する回数の上限。
+# 測っていない新しい値。web search 1 回あたりの pause_turn の回数を測って決める。
+_MAX_PAUSE_RESUMES = 3
 
 
 def _client_factory() -> Callable[..., Any]:
@@ -45,18 +48,35 @@ def call(
             redact_sdk_logs(),
             factory(api_key=api_key, timeout=request.timeout_sec, max_retries=0) as client,
         ):
-            response = client.messages.create(
-                model=request.model,
-                messages=[{"role": "user", "content": content}],
-                max_tokens=request.max_output_tokens,
-                output_config={"effort": _OUTPUT_EFFORT},
-                **options,
-            )
+            messages: list[dict] = [{"role": "user", "content": content}]
+            texts: list[str] = []
+            for _ in range(_MAX_PAUSE_RESUMES + 1):
+                # thinking・長い出力・web search で一回の要求が timeout_sec（既定 120 秒）を
+                # 超えても、受信が続いていれば切れないよう、ストリームで受けて最後のメッセージだけを使う。
+                with client.messages.stream(
+                    model=request.model,
+                    messages=messages,
+                    max_tokens=request.max_output_tokens,
+                    output_config={"effort": _OUTPUT_EFFORT},
+                    **options,
+                ) as stream:
+                    response = stream.get_final_message()
+                texts.extend(block.text for block in response.content if block.type == "text")
+                if response.stop_reason != "pause_turn":
+                    break
+                # 検索のループが反復上限で止まった。応答をそのまま assistant として
+                # 足して再送すると、サーバーが続きから再開する（user の発話は足さない）。
+                messages = [*messages, {"role": "assistant", "content": response.content}]
+            else:
+                raise LLMError(
+                    "api_error",
+                    "API error: 検索が再開の上限回数を超えて続き、回答が完成しませんでした。",
+                )
             if response.stop_reason == "refusal":
                 raise LLMError(
                     "api_error", "API error: モデルが安全上の理由で回答を返しませんでした。"
                 )
-            text = "".join(block.text for block in response.content if block.type == "text")
+            text = "".join(texts)
             if response.stop_reason == "max_tokens" and not text:
                 # thinking も max_tokens に数えられるため、本文が始まる前に上限へ達することがある。
                 raise LLMError(
