@@ -174,6 +174,74 @@ def test_truncated_tool_turn_stops_without_execution_retry_or_summary(repo):
     sleep.assert_not_called()
 
 
+@pytest.mark.parametrize("summary", [False, True])
+def test_empty_response_keeps_previous_answer_only_on_summary(repo, summary):
+    (repo / "a.py").write_text("public\n", encoding="utf-8")
+    tools = RepoReadTools(repo)
+    tools.execute = Mock(wraps=tools.execute)
+    turn = Mock(
+        side_effect=[
+            _response("探索中の回答\nCITATIONS:\na.py:1-1 | 読み取りの根拠", calls=(_read(),)),
+            _response(),
+        ]
+    )
+
+    result = _run(turn, limits=_limits(max_turns=1 if summary else 3), tools=tools)
+
+    assert result.status == "partial"
+    assert result.turns == turn.call_count == 2
+    assert result.tokens == tool_types.TokenUsage(4, 2)
+    if summary:
+        assert turn.call_args.args[0].tools == ()
+        assert result.stop_reason == "max_turns"
+        assert result.answer == "探索中の回答"
+        assert len(result.citations) == 1
+        assert result.citations_parse_failed is False
+        assert result.files_read == ()
+        tools.execute.assert_not_called()
+    else:
+        assert turn.call_args.args[0].tools
+        assert result.stop_reason == "empty_response"
+        assert result.answer == ""
+        assert result.citations == []
+        assert result.citations_parse_failed is True
+        assert result.files_read == ("a.py",)
+        tools.execute.assert_called_once_with("read_file", {"path": "a.py"})
+
+
+@pytest.mark.parametrize("summary", [False, True])
+def test_content_filter_stops_and_discards_answer(repo, summary):
+    (repo / "a.py").write_text("public\n", encoding="utf-8")
+    tools = RepoReadTools(repo)
+    tools.execute = Mock(wraps=tools.execute)
+    turn = Mock(
+        side_effect=[
+            _response("探索中の回答\nCITATIONS:\na.py:1-1 | 読み取りの根拠", calls=(_read(),)),
+            replace(
+                _response("フィルタされた回答\nCITATIONS:", calls=(_read("blocked"),)),
+                content_filtered=True,
+            ),
+        ]
+    )
+
+    result = _run(turn, limits=_limits(max_turns=1 if summary else 3), tools=tools)
+
+    assert (result.status, result.stop_reason) == ("partial", "content_filter")
+    assert result.answer == ""
+    assert result.citations == []
+    assert result.citations_parse_failed is True
+    assert result.turns == turn.call_count == 2
+    assert result.tokens == tool_types.TokenUsage(4, 2)
+    if summary:
+        assert turn.call_args.args[0].tools == ()
+        assert result.files_read == ()
+        tools.execute.assert_not_called()
+    else:
+        assert turn.call_args.args[0].tools
+        assert result.files_read == ("a.py",)
+        tools.execute.assert_called_once_with("read_file", {"path": "a.py"})
+
+
 def test_token_limit_counts_accumulated_input_and_output_before_summary(repo):
     (repo / "a.py").write_text("public\n", encoding="utf-8")
     turn = Mock(

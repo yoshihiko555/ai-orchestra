@@ -115,22 +115,45 @@ def test_anthropic_uses_stream_and_extracts_text_among_server_tool_blocks(
 
 
 @pytest.mark.parametrize(
-    ("stop_reason", "content", "expected"),
+    ("stop_reason", "expected"),
     [
-        ("refusal", [], "回答を返しませんでした"),
-        ("max_tokens", [SimpleNamespace(type="thinking", thinking="")], "max_output_tokens"),
+        ("end_turn", "API error: モデルが本文を返しませんでした。"),
+        ("stop_sequence", "API error: モデルが本文を返しませんでした。"),
+        ("refusal", "API error: モデルが安全上の理由で回答を返しませんでした。"),
+        (
+            "max_tokens",
+            "API error: 出力上限に達し、本文が返りませんでした。"
+            "max_output_tokens を増やしてください。",
+        ),
     ],
 )
-def test_anthropic_reports_refusal_and_empty_truncation_instead_of_empty_text(
-    llm_request: LLMRequest, stop_reason: str, content: list[SimpleNamespace], expected: str
+def test_anthropic_reports_fixed_error_when_response_has_no_text(
+    llm_request: LLMRequest, stop_reason: str, expected: str
 ) -> None:
+    content = [SimpleNamespace(type="thinking", thinking="非公開の応答本文")]
     client = _anthropic_client(SimpleNamespace(content=content, stop_reason=stop_reason))
 
     with pytest.raises(LLMError) as caught:
         anthropic_provider.call(llm_request, "dummy-key", client_factory=Mock(return_value=client))
 
     assert caught.value.category == "api_error"
-    assert expected in str(caught.value)
+    assert str(caught.value) == expected
+
+
+@pytest.mark.parametrize("text", ["回答の一部", " \n"])
+def test_anthropic_returns_nonempty_text_at_output_limit(
+    llm_request: LLMRequest, text: str
+) -> None:
+    final = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text=text)], stop_reason="max_tokens"
+    )
+    client = _anthropic_client(final)
+
+    response = anthropic_provider.call(
+        llm_request, "dummy-key", client_factory=Mock(return_value=client)
+    )
+
+    assert response.text == text
 
 
 def test_anthropic_resumes_a_paused_turn_and_joins_text(

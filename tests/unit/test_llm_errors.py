@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 
 import pytest
+from lib.llm.errors import classify_anthropic
 from lib.llm.types import LLMError
 
 from tests.unit.llm_sdk_support import quota_details
@@ -110,6 +111,46 @@ def test_error_classification_uses_codes_without_stringifying_exception_or_detai
         assert message not in str(result)
         messages.append(str(result))
     assert messages[0] == messages[1]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "enforced_spend_limit_reached",
+        "contract_spend_limit_reached",
+        "linked_organization_spend_limit_reached",
+    ],
+)
+@pytest.mark.parametrize("wrapped", [True, False])
+def test_anthropic_classifies_quota_code_from_body(code, wrapped):
+    message = "非公開の応答本文"
+    error = {"details": {"error_code": code}, "message": message}
+    exc = UnprintableSDKError(message)
+    exc.status_code = 429
+    exc.body = UnprintableDetails({"error": error} if wrapped else error)
+
+    result = classify_anthropic(exc)
+
+    assert result.category == "quota_exhausted"
+    assert message not in str(result)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"error": {"details": {}, "message": "enforced_spend_limit_reached"}},
+        "enforced_spend_limit_reached",
+        {"error": "enforced_spend_limit_reached"},
+        {"error": {"details": "enforced_spend_limit_reached"}},
+        {"error": {"details": {"error_code": ["enforced_spend_limit_reached"]}}},
+    ],
+)
+def test_anthropic_keeps_429_rate_limited_without_string_quota_code(body):
+    exc = UnprintableSDKError("enforced_spend_limit_reached")
+    exc.status_code = 429
+    exc.body = body
+
+    assert classify_anthropic(exc).category == "rate_limited"
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "openai", "gemini"])

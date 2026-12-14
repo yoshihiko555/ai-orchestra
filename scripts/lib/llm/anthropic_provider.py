@@ -77,13 +77,15 @@ def call(
                     "api_error", "API error: モデルが安全上の理由で回答を返しませんでした。"
                 )
             text = "".join(texts)
-            if response.stop_reason == "max_tokens" and not text:
-                # thinking も max_tokens に数えられるため、本文が始まる前に上限へ達することがある。
-                raise LLMError(
-                    "api_error",
-                    "API error: 出力上限に達し、本文が返りませんでした。"
-                    "max_output_tokens を増やしてください。",
-                )
+            if text == "":
+                if response.stop_reason == "max_tokens":
+                    # thinking も max_tokens に数えられるため、本文の前に上限へ達することがある。
+                    raise LLMError(
+                        "api_error",
+                        "API error: 出力上限に達し、本文が返りませんでした。"
+                        "max_output_tokens を増やしてください。",
+                    )
+                raise LLMError("api_error", "API error: モデルが本文を返しませんでした。")
             return LLMResponse(text)
     except LLMError:
         raise

@@ -181,6 +181,20 @@ def _stream_response(sdk, chunks):
     return sdk.http.Response(200, content=chunks, headers={"content-type": "text/event-stream"})
 
 
+def test_anthropic_sdk_empty_text_block_returns_api_error(sdk_environment, sdk_client_factory):
+    def handle(http_request):
+        return _stream_response(sdk_environment, anthropic_answer_sse(""))
+
+    request = LLMRequest("test-model", "質問", (), False, 3, 123)
+    with pytest.raises(LLMError) as caught:
+        anthropic_provider.call(
+            request, "dummy-key", client_factory=sdk_client_factory("anthropic", handle)
+        )
+
+    assert caught.value.category == "api_error"
+    assert str(caught.value) == "API error: モデルが本文を返しませんでした。"
+
+
 def _anthropic_failures(monkeypatch):
     seen = []
     original = anthropic_provider.classify_anthropic

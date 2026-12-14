@@ -114,15 +114,24 @@ def test_untracked_file_is_readable(repo: Path) -> None:
     assert result.text.splitlines() == ["1\thello"]
 
 
-def test_gitignored_file_and_directory_are_rejected(repo: Path, capsys, caplog) -> None:
+def test_gitignored_and_missing_paths_are_rejected(repo: Path, capsys, caplog) -> None:
     _write(repo, ".gitignore", "build/\n")
     _write(repo, "build/out.txt", "PRIVATE-ALPHA private-omega\n")
     tools = RepoReadTools(repo)
 
-    results = [tools.read_file("build/out.txt"), tools.list_dir("build")]
+    results = [
+        tools.read_file("build/out.txt"),
+        tools.list_dir("build"),
+        tools.read_file("missing.txt"),
+    ]
 
     for result in results:
         _assert_rejected(result)
+        assert result.text == (
+            "not_allowed: このパスは読み取りの対象にありません（存在しないか、許可されていません）。"
+            "パスの誤りなら list_dir か glob で正しいパスを確かめてください。"
+            "許可されていないファイルを別の道具や別の書き方で読もうとしないでください。"
+        )
         _assert_no_private_content(result.text)
     captured = capsys.readouterr()
     _assert_no_private_content(captured.out + captured.err + caplog.text)
@@ -175,7 +184,10 @@ def test_additional_deny_pattern_is_applied(repo: Path) -> None:
     result = RepoReadTools(repo, extra_deny_patterns=("*.sqlite",)).read_file("db.sqlite")
 
     _assert_rejected(result)
-    assert result.text == "deny_list: 読み取りを拒否しました。条件を変えて再試行してください。"
+    assert result.text == (
+        "deny_list: このパスは読み取りを許可していません。"
+        "別の道具や別の書き方で同じ内容を読もうとしないでください。"
+    )
     _assert_no_private_content(result.text)
 
 
@@ -384,8 +396,9 @@ def test_dotdot_outside_root_is_rejected_by_read_and_grep(repo: Path) -> None:
 
     for result in results:
         _assert_rejected(result)
-        assert (
-            result.text == "outside_root: 読み取りを拒否しました。条件を変えて再試行してください。"
+        assert result.text == (
+            "outside_root: リポジトリのルートの外は読み取りを許可していません。"
+            "別の道具や別の書き方で同じ内容を読もうとしないでください。"
         )
         _assert_no_private_content(result.text)
 
@@ -496,7 +509,13 @@ def test_grep_applies_regex_path_and_glob_filters(repo: Path) -> None:
 
 def test_invalid_grep_regex_returns_rejection(repo: Path) -> None:
     _write(repo, "public.txt", "public\n")
-    _assert_rejected(RepoReadTools(repo).grep("["))
+
+    result = RepoReadTools(repo).grep("[")
+
+    _assert_rejected(result)
+    assert (
+        result.text == "invalid_pattern: 読み取りを拒否しました。条件を変えて再試行してください。"
+    )
 
 
 @pytest.mark.parametrize(
@@ -627,12 +646,19 @@ def test_grep_match_limit_is_enforced_and_explained(repo: Path, limit: int) -> N
     assert _grep_matches(result.text) == [
         ("f.txt", number, "needle") for number in range(1, limit + 1)
     ]
-    assert "truncated" in result.text.casefold()
-    assert "path" in result.text or "glob" in result.text
+    assert "[truncated: path / glob / pattern で絞り込んでください。]" in result.text.splitlines()
+    assert "max_entries" not in result.text
+    assert "max_bytes" not in result.text
 
 
-@pytest.mark.parametrize("name", ["list_dir", "glob"])
-def test_directory_and_glob_entry_limits_are_enforced(repo: Path, name: str) -> None:
+@pytest.mark.parametrize(
+    ("name", "guidance"),
+    [
+        ("list_dir", "path で下位のディレクトリを指定して絞り込んでください。"),
+        ("glob", "pattern を絞り込んでください。"),
+    ],
+)
+def test_directory_and_glob_entry_limits_are_enforced(repo: Path, name: str, guidance: str) -> None:
     for number in range(3):
         _write(repo, f"f{number}.txt", "public\n")
     tools = RepoReadTools(repo, limits=ReadLimits(max_entries=2))
@@ -643,7 +669,9 @@ def test_directory_and_glob_entry_limits_are_enforced(repo: Path, name: str) -> 
     entries = [line for line in result.text.splitlines() if re.fullmatch(r"f\d+\.txt", line)]
     assert len(entries) == 2
     assert len(set(entries)) == 2
-    assert "truncated" in result.text.casefold()
+    assert f"[truncated: {guidance}]" in result.text.splitlines()
+    assert "max_entries" not in result.text
+    assert "max_bytes" not in result.text
 
 
 @pytest.mark.parametrize("content", [b"PRIVATE-ALPHA\x00private-omega\n", b"\xff\xfe\x80"])
