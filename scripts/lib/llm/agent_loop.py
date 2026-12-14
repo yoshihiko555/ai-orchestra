@@ -158,14 +158,23 @@ def run_agent_loop(
             tokens.output_tokens + response.usage.output_tokens,
         )
         on_progress(turns, tokens)
+        if response.content_filtered:
+            stop_reason = "content_filter"
+            last_answer = ""
+            break
         message = response.message
         messages.append(message)
-        if message.text:
+        if message.text.strip():
             last_answer = message.text
         if response.truncated:
             stop_reason = "output_truncated"
             break
-        if summary or not message.tool_calls:
+        if summary:
+            break
+        if not message.tool_calls:
+            if not message.text.strip():
+                stop_reason = "empty_response"
+                last_answer = ""
             break
         if turns >= limits.max_turns:
             stop_reason = "max_turns"

@@ -4,18 +4,28 @@ from __future__ import annotations
 
 from .types import LLMError
 
+_ANTHROPIC_QUOTA_CODES = (
+    "enforced_spend_limit_reached",
+    "contract_spend_limit_reached",
+    "linked_organization_spend_limit_reached",
+)
+
+
+def _anthropic_body_error_code(exc: Exception) -> str | None:
+    body = getattr(exc, "body", None)
+    error = body.get("error", body) if isinstance(body, dict) else None
+    details = error.get("details") if isinstance(error, dict) else None
+    code = details.get("error_code") if isinstance(details, dict) else None
+    return code if isinstance(code, str) else None
+
 
 def classify_anthropic(exc: Exception) -> LLMError:
     status = getattr(exc, "status_code", None)
     if (
         status == 402
         or getattr(exc, "type", None) == "billing_error"
-        or getattr(exc, "error_code", None)
-        in (
-            "enforced_spend_limit_reached",
-            "contract_spend_limit_reached",
-            "linked_organization_spend_limit_reached",
-        )
+        or getattr(exc, "error_code", None) in _ANTHROPIC_QUOTA_CODES
+        or _anthropic_body_error_code(exc) in _ANTHROPIC_QUOTA_CODES
     ):
         return LLMError.for_category("quota_exhausted")
     if status in (401, 403):

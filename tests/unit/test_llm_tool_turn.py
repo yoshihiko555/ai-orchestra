@@ -29,6 +29,7 @@ def test_tool_turn_response_requires_explicit_usage():
     assert response.message == message
     assert response.usage == TokenUsage(1, 2)
     assert response.truncated is False
+    assert response.content_filtered is False
 
 
 def tool_request():
@@ -95,6 +96,7 @@ def test_tool_turn_preserves_calls_and_transfers_results_to_next_turn(
     assert len(requests) == 2
     assert second.message.text == "確認完了"
     assert second.truncated is False
+    assert second.content_filtered is False
     assert not second.message.tool_calls
     initial, following = [json.loads(r.content) for r in requests]
     if provider == "anthropic":
@@ -491,25 +493,34 @@ def test_gemini_output_limit_without_text_is_reported(sdk_environment, sdk_tool_
     assert response.message.tool_calls == ()
 
 
-def test_openai_content_filter_does_not_indicate_output_limit(
-    sdk_environment, sdk_tool_client_factory
+@pytest.mark.parametrize("provider", ["anthropic", "gemini", "openai"])
+def test_content_filter_is_reported_without_returning_tool_calls(
+    sdk_environment, sdk_tool_client_factory, provider
 ):
     from lib.llm.providers import call_tool_turn
 
     def handle(request):
-        payload = tool_response("openai", request.url.path, final=True)
-        payload["choices"][0]["finish_reason"] = "content_filter"
+        payload = tool_response(provider, request.url.path, final=False)
+        if provider == "anthropic":
+            payload["stop_reason"] = "refusal"
+        elif provider == "gemini":
+            payload["candidates"][0]["finishReason"] = "SAFETY"
+        else:
+            choice = payload["choices"][0]
+            choice["finish_reason"] = "content_filter"
+            choice["message"]["tool_calls"][0]["function"]["arguments"] = '{"value": '
         return sdk_environment.http.Response(200, json=payload)
 
     response = call_tool_turn(
-        "openai",
+        provider,
         tool_request(),
         "dummy-key",
-        client_factory=sdk_tool_client_factory("openai", handle),
+        client_factory=sdk_tool_client_factory(provider, handle),
     )
 
+    assert response.content_filtered is True
     assert response.truncated is False
-    assert response.message.text == "確認完了"
+    assert response.message.tool_calls == ()
 
 
 def test_tool_turn_missing_usage_is_zero(sdk_environment, sdk_tool_client_factory):

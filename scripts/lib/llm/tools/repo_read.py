@@ -398,7 +398,7 @@ class RepoReadTools:
         if relative != "." and not children:
             raise _Rejected("not_allowed")
         return self._entries_result(
-            iter(sorted(children)), "path で絞り込むか max_entries / max_bytes を増やしてください。"
+            iter(sorted(children)), "path で下位のディレクトリを指定して絞り込んでください。"
         )
 
     def _glob(self, pattern: str) -> ToolResult:
@@ -408,9 +408,7 @@ class RepoReadTools:
             for candidate in self._safe_files(self._allowed_files())
             if _matches_glob(candidate, parts)
         )
-        return self._entries_result(
-            candidates, "pattern を絞り込むか max_entries / max_bytes を増やしてください。"
-        )
+        return self._entries_result(candidates, "pattern を絞り込んでください。")
 
     def _grep(self, pattern: str, path: str = ".", glob: str | None = None) -> ToolResult:
         try:
@@ -465,7 +463,7 @@ class RepoReadTools:
             self.ledger.record(candidate, number, number, total)
         output = [rendered for _, _, rendered, _ in matches]
         if truncated:
-            output.append("[truncated: path / glob で絞り込むか max_bytes を増やしてください。]")
+            output.append("[truncated: path / glob / pattern で絞り込んでください。]")
         return ToolResult(True, "\n".join(output))
 
 
@@ -485,6 +483,22 @@ def _rejection_text(code: str, name: object) -> str:
             f"invalid_arguments: {name} の引数が正しくありません。"
             f"使える引数は {allowed}（必須: {required}）です。"
             "文字列は空にせず、整数は 1 以上にしてください。"
+        )
+    if code == "deny_list":
+        return (
+            "deny_list: このパスは読み取りを許可していません。"
+            "別の道具や別の書き方で同じ内容を読もうとしないでください。"
+        )
+    if code == "outside_root":
+        return (
+            "outside_root: リポジトリのルートの外は読み取りを許可していません。"
+            "別の道具や別の書き方で同じ内容を読もうとしないでください。"
+        )
+    if code == "not_allowed":
+        return (
+            "not_allowed: このパスは読み取りの対象にありません（存在しないか、許可されていません）。"
+            "パスの誤りなら list_dir か glob で正しいパスを確かめてください。"
+            "許可されていないファイルを別の道具や別の書き方で読もうとしないでください。"
         )
     # ほかの理由の文面は変えない。
     return f"{code}: 読み取りを拒否しました。条件を変えて再試行してください。"

@@ -329,7 +329,7 @@ Anthropic への `llm ask` は effort を `medium` にして送る（設定で�
 | 4 | プロバイダ無効 |
 | 5 | SDK 未導入 |
 | 6 | タイムアウト |
-| 7 | API エラー。Anthropic が回答を拒否した場合と、出力上限に達して本文が返らなかった場合を含む |
+| 7 | API エラー。Anthropic が回答を拒否した場合と、本文が返らなかった場合（出力上限に達した場合を含む）を含む |
 | 8 | 設定・添付・ファイル入出力のエラー |
 | 9 | 利用枠・残高不足（quota_exhausted） |
 | 10 | 再試行後も続く一時的なレート制限（rate_limited） |
@@ -426,6 +426,9 @@ rate_limitedだけを設定どおり再試行し、quota_exhausted / auth_error�
 最終回答・まとめ・途中の道具呼び出しが出力上限で切れた場合は、partial / output_truncated で即時停止する。
 切れた道具引数は解析・実行せず、再試行や追加のまとめは行わない。まとめが切れた場合も、
 探索上限の停止理由を output_truncated に置き換える。空でない本文を保持し、空なら直前の回答を保持する。
+上限に達する前に本文も道具の呼び出しも無い応答が返った場合は、partial / empty_response で停止し、直前の回答を返さずanswerを空にする。
+モデルが回答を止めた応答（any-llm の finish_reason が content_filter。Anthropic の refusal、Gemini の SAFETY・RECITATION など）は、
+道具を実行せず、まとめも求めずに partial / content_filter で停止し、answerを空にする。まとめの往復で起きた場合も停止理由を content_filter にする。
 
 結果JSONは次の形式で、成功・部分結果とも同じフィールドを持つ。
 
@@ -457,7 +460,7 @@ turnsとtokensは成功した往復だけを数え、まとめも含む。失敗
 | llm agentの終了コード | status / stop_reason または意味 |
 |----------------------|--------------------------------|
 | 0 | complete / null |
-| 12 | partial / max_turns・token_limit・timeout（探索上限）、output_truncated（出力上限で切れた） |
+| 12 | partial / max_turns・token_limit・timeout（探索上限）、output_truncated（出力上限で切れた）、empty_response（本文も道具の呼び出しも無い応答）、content_filter（モデルが回答を止めた） |
 | 9 | partial / quota_exhausted |
 | 10 | partial / rate_limited（再試行後も回復しない） |
 | 11 | partial / auth_error |

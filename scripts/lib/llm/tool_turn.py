@@ -143,8 +143,9 @@ def call(
             choice = response.choices[0]
             message = choice.message
             truncated = choice.finish_reason == "length"
+            content_filtered = choice.finish_reason == "content_filter"
             calls = []
-            if not truncated:
+            if not (truncated or content_filtered):
                 for item in message.tool_calls or ():
                     arguments = json.loads(item.function.arguments)
                     if not isinstance(arguments, dict):
@@ -161,6 +162,7 @@ def call(
                     _token_count(response.usage, "completion_tokens"),
                 ),
                 truncated=truncated,
+                content_filtered=content_filtered,
             )
     except LLMError:
         raise

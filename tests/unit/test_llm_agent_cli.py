@@ -266,6 +266,34 @@ def test_truncated_answer_returns_partial_exit_without_error_message(
         assert (output / "exit").read_text(encoding="utf-8") == "12\n"
 
 
+@pytest.mark.parametrize("reason", ["empty_response", "content_filter"])
+def test_empty_or_filtered_answer_returns_partial_exit(
+    monkeypatch, project, turn, capsys, caplog, reason
+):
+    caplog.set_level("DEBUG")
+    filtered_text = "フィルタされた回答"
+    response = (
+        replace(_response(filtered_text), content_filtered=True)
+        if reason == "content_filter"
+        else _response()
+    )
+    turn.side_effect = [response]
+
+    code = _agent(monkeypatch, project)
+
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert code == 12
+    assert (result["status"], result["stop_reason"]) == ("partial", reason)
+    assert result["answer"] == ""
+    assert result["citations"] == []
+    assert result["citations_parse_failed"] is True
+    assert result["unverified_count"] is None
+    assert captured.err == ""
+    assert filtered_text not in caplog.text
+    turn.assert_called_once()
+
+
 def test_profile_deny_reaches_read_tool_and_excludes_file_from_files_read(
     monkeypatch, project, turn, capsys
 ):

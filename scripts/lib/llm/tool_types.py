@@ -76,3 +76,4 @@ class ToolTurnResponse:
     message: AssistantMessage
     usage: TokenUsage
     truncated: bool = False
+    content_filtered: bool = field(default=False, kw_only=True)
