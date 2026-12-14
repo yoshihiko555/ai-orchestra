@@ -170,11 +170,13 @@ class RepoReadTools:
 
     @staticmethod
     def _validate_call(name: str, arguments: dict[str, object]) -> None:
-        if not isinstance(name, str) or not isinstance(arguments, dict):
-            raise _Rejected("invalid_arguments")
+        if not isinstance(name, str):
+            raise _Rejected("unknown_tool")
         definition = next((item for item in TOOL_DEFINITIONS if item["name"] == name), None)
         if definition is None:
             raise _Rejected("unknown_tool")
+        if not isinstance(arguments, dict):
+            raise _Rejected("invalid_arguments")
         schema = definition["parameters"]
         if (
             set(arguments) - schema["properties"].keys()

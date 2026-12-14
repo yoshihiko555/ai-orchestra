@@ -179,11 +179,14 @@ def test_additional_deny_pattern_is_applied(repo: Path) -> None:
     _assert_no_private_content(result.text)
 
 
-def test_unknown_tool_lists_available_tools(repo: Path) -> None:
-    result = RepoReadTools(repo).execute("read_flie", {})
+@pytest.mark.parametrize(
+    ("name", "arguments"), [("read_flie", {}), (None, {}), (123, {}), ("read_flie", [])]
+)
+def test_unknown_tool_lists_available_tools(repo: Path, name: object, arguments: object) -> None:
+    result = RepoReadTools(repo).execute(name, arguments)
 
     _assert_rejected(result)
-    assert result.text.startswith("unknown_tool: 'read_flie'")
+    assert result.text.startswith(f"unknown_tool: {str(name)!r} という道具はありません。")
     assert "read_file, list_dir, glob, grep" in result.text
 
 
@@ -196,12 +199,23 @@ def test_unknown_tool_name_is_truncated_to_80_characters_in_repr(repo: Path) -> 
     assert result.text.startswith(f"unknown_tool: {name[:80]!r} という道具はありません。")
 
 
-def test_invalid_arguments_list_allowed_and_required_parameters(repo: Path) -> None:
-    result = RepoReadTools(repo).execute("read_file", {"start": 1})
+@pytest.mark.parametrize(
+    ("name", "arguments", "parameters"),
+    [
+        ("read_file", {"start": 1}, "path, start_line, end_line（必須: path）"),
+        ("read_file", [], "path, start_line, end_line（必須: path）"),
+        ("list_dir", {}, "path（必須: path）"),
+    ],
+)
+def test_invalid_arguments_list_allowed_and_required_parameters(
+    repo: Path, name: str, arguments: object, parameters: str
+) -> None:
+    result = RepoReadTools(repo).execute(name, arguments)
 
     _assert_rejected(result)
-    assert result.text.startswith("invalid_arguments: read_file ")
-    assert "path, start_line, end_line（必須: path）" in result.text
+    assert result.text.startswith(f"invalid_arguments: {name} ")
+    assert parameters in result.text
+    assert result.text.endswith("文字列は空にせず、整数は 1 以上にしてください。")
 
 
 @pytest.mark.parametrize("pattern", ["docs/internal/*", "/DOCS/INTERNAL/*", "docs/**/internal/*"])
@@ -370,6 +384,9 @@ def test_dotdot_outside_root_is_rejected_by_read_and_grep(repo: Path) -> None:
 
     for result in results:
         _assert_rejected(result)
+        assert (
+            result.text == "outside_root: 読み取りを拒否しました。条件を変えて再試行してください。"
+        )
         _assert_no_private_content(result.text)
 
 

@@ -136,7 +136,10 @@ def assert_no_error_details(*outputs):
                 assert marker not in line.casefold()
 
 
-def anthropic_answer_sse(text: str) -> str:
+def anthropic_answer_sse(
+    text: str, *, stop_reason: str = "end_turn", tool_events: tuple[dict[str, object], ...] = ()
+) -> str:
+    text_index = sum(event["type"] == "content_block_start" for event in tool_events)
     events = (
         {
             "type": "message_start",
@@ -151,20 +154,21 @@ def anthropic_answer_sse(text: str) -> str:
                 "usage": {"input_tokens": 1, "output_tokens": 0},
             },
         },
+        *tool_events,
         {
             "type": "content_block_start",
-            "index": 0,
+            "index": text_index,
             "content_block": {"type": "text", "text": ""},
         },
         {
             "type": "content_block_delta",
-            "index": 0,
+            "index": text_index,
             "delta": {"type": "text_delta", "text": text},
         },
-        {"type": "content_block_stop", "index": 0},
+        {"type": "content_block_stop", "index": text_index},
         {
             "type": "message_delta",
-            "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "delta": {"stop_reason": stop_reason, "stop_sequence": None},
             "usage": {"output_tokens": 2},
         },
         {"type": "message_stop"},
