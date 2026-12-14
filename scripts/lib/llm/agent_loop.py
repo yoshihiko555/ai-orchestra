@@ -164,7 +164,7 @@ def run_agent_loop(
             break
         message = response.message
         messages.append(message)
-        if message.text:
+        if message.text.strip():
             last_answer = message.text
         if response.truncated:
             stop_reason = "output_truncated"
@@ -172,7 +172,7 @@ def run_agent_loop(
         if summary:
             break
         if not message.tool_calls:
-            if message.text == "":
+            if not message.text.strip():
                 stop_reason = "empty_response"
                 last_answer = ""
             break

@@ -175,14 +175,15 @@ def test_truncated_tool_turn_stops_without_execution_retry_or_summary(repo):
 
 
 @pytest.mark.parametrize("summary", [False, True])
-def test_empty_response_keeps_previous_answer_only_on_summary(repo, summary):
+@pytest.mark.parametrize("text", ["", " \n\t"])
+def test_empty_response_keeps_previous_answer_only_on_summary(repo, summary, text):
     (repo / "a.py").write_text("public\n", encoding="utf-8")
     tools = RepoReadTools(repo)
     tools.execute = Mock(wraps=tools.execute)
     turn = Mock(
         side_effect=[
             _response("探索中の回答\nCITATIONS:\na.py:1-1 | 読み取りの根拠", calls=(_read(),)),
-            _response(),
+            _response(text),
         ]
     )
 

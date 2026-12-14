@@ -77,7 +77,7 @@ def call(
                     "api_error", "API error: モデルが安全上の理由で回答を返しませんでした。"
                 )
             text = "".join(texts)
-            if text == "":
+            if not text.strip():
                 if response.stop_reason == "max_tokens":
                     # thinking も max_tokens に数えられるため、本文の前に上限へ達することがある。
                     raise LLMError(

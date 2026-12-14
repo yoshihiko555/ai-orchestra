@@ -518,6 +518,15 @@ def test_invalid_grep_regex_returns_rejection(repo: Path) -> None:
     )
 
 
+def test_list_dir_on_file_returns_not_directory_rejection(repo: Path) -> None:
+    _write(repo, "public.txt", "public\n")
+
+    result = RepoReadTools(repo).execute("list_dir", {"path": "public.txt"})
+
+    _assert_rejected(result)
+    assert result.text == "not_directory: 読み取りを拒否しました。条件を変えて再試行してください。"
+
+
 @pytest.mark.parametrize(
     ("name", "arguments"),
     [
@@ -687,6 +696,16 @@ def test_binary_content_is_not_returned_by_read_or_grep(repo: Path, content: byt
     _assert_no_private_content(read.text)
     assert found.ok is True
     assert _grep_matches(found.text) == [("public.txt", 1, "PRIVATE public")]
+
+
+def test_read_file_with_nul_returns_binary_rejection(repo: Path) -> None:
+    (repo / "data.bin").write_bytes(b"public\x00binary\n")
+    _track(repo, "data.bin")
+
+    result = RepoReadTools(repo).execute("read_file", {"path": "data.bin"})
+
+    _assert_rejected(result)
+    assert result.text == "binary: 読み取りを拒否しました。条件を変えて再試行してください。"
 
 
 def test_read_ledger_verifies_only_returned_existing_in_bounds_ranges(repo: Path) -> None:

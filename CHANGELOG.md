@@ -23,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **`llm agent` が、前の往復の途中の文を完了した回答として返さないようにした**: 本文も道具の呼び出しも無い応答で止まると `empty_response`、モデルが回答を止めると（Anthropic の refusal、Gemini の SAFETY・RECITATION など）道具を実行せずに `content_filter` とし、どちらも answer を空にした partial（終了コード 12）を返す。
-- **Anthropic の `llm ask` で本文が空なら、停止理由にかかわらず終了コード 7 を返すようにした**: これまでは拒否と出力上限のとき以外、空文字を成功として返していた。
+- **Anthropic の `llm ask` で本文が空なら、停止理由にかかわらず終了コード 7 を返すようにした**: 空白だけの本文も空として扱う。これまでは拒否と出力上限のとき以外、空の本文を成功として返していた。
 - **anthropic SDK 1.2.0 でも、利用枠・残高不足を終了コード 9 で返すようにした**: これまで 1.2.0 では、一時的なレート制限（終了コード 10）として扱っていた。
 - **`codex.model` / `antigravity.model` が `-` で始まると、その CLI を使わないようにした**: オプションとして読まれる値を拒否する。`scripts/set-model.py` も同じ値を書き込まない。
 - **`enabled: "false"` などの文字列を無効として読むようにした**: `codex` / `antigravity` の節の `enabled` が対象。これまでは文字列 `"false"` が有効と読まれていた。

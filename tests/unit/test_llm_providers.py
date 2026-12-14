@@ -140,7 +140,34 @@ def test_anthropic_reports_fixed_error_when_response_has_no_text(
     assert str(caught.value) == expected
 
 
-@pytest.mark.parametrize("text", ["回答の一部", " \n"])
+@pytest.mark.parametrize("text", [" \n", "\t"])
+@pytest.mark.parametrize(
+    ("stop_reason", "expected"),
+    [
+        (
+            "max_tokens",
+            "API error: 出力上限に達し、本文が返りませんでした。"
+            "max_output_tokens を増やしてください。",
+        ),
+        ("end_turn", "API error: モデルが本文を返しませんでした。"),
+    ],
+)
+def test_anthropic_reports_fixed_error_when_text_is_only_whitespace(
+    llm_request: LLMRequest, text: str, stop_reason: str, expected: str
+) -> None:
+    final = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text=text)], stop_reason=stop_reason
+    )
+    client = _anthropic_client(final)
+
+    with pytest.raises(LLMError) as caught:
+        anthropic_provider.call(llm_request, "dummy-key", client_factory=Mock(return_value=client))
+
+    assert caught.value.category == "api_error"
+    assert str(caught.value) == expected
+
+
+@pytest.mark.parametrize("text", ["回答の一部", "  回答  "])
 def test_anthropic_returns_nonempty_text_at_output_limit(
     llm_request: LLMRequest, text: str
 ) -> None:
