@@ -20,7 +20,7 @@ hook が注入した `[Resolved Routing]` の `tool: api` に従う。tool・モ
 | `api.profile` | 呼び出すプロファイル名 |
 | `api.provider` / `api.model` | base/local のマージ後に解決されたプロバイダとモデル |
 | `api.web_search` / `api.attachments` | 検索・添付の許可 |
-| `api.timeout_sec` | 一回の API 要求のタイムアウト |
+| `api.timeout_sec` | 一回の API 要求のタイムアウト。Anthropic の ask はストリームで受けるため、応答全体ではなく受信が途切れた時間に効く |
 | `api.max_output_tokens` | 一回の出力上限 |
 | `api.command` | ask の呼び出し入口。agent が必要なら同じ profile で agent を使う |
 | `note` | 利用不可などの解決理由。`tool: claude-direct` へ戻っていれば Claude 自身で処理する |

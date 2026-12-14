@@ -136,6 +136,51 @@ def assert_no_error_details(*outputs):
                 assert marker not in line.casefold()
 
 
+def anthropic_answer_sse(
+    text: str, *, stop_reason: str = "end_turn", tool_events: tuple[dict[str, object], ...] = ()
+) -> str:
+    text_index = sum(event["type"] == "content_block_start" for event in tool_events)
+    events = (
+        {
+            "type": "message_start",
+            "message": {
+                "id": "msg_test",
+                "type": "message",
+                "role": "assistant",
+                "model": "test-model",
+                "content": [],
+                "stop_reason": None,
+                "stop_sequence": None,
+                "usage": {"input_tokens": 1, "output_tokens": 0},
+            },
+        },
+        *tool_events,
+        {
+            "type": "content_block_start",
+            "index": text_index,
+            "content_block": {"type": "text", "text": ""},
+        },
+        {
+            "type": "content_block_delta",
+            "index": text_index,
+            "delta": {"type": "text_delta", "text": text},
+        },
+        {"type": "content_block_stop", "index": text_index},
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": stop_reason, "stop_sequence": None},
+            "usage": {"output_tokens": 2},
+        },
+        {"type": "message_stop"},
+    )
+    return "".join(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events)
+
+
+def anthropic_partial_sse():
+    """message_start だけを返す SSE の先頭部分（途中で止まる・失敗するストリームの前半）。"""
+    return anthropic_answer_sse("x").split("event: content_block_start", 1)[0]
+
+
 def tool_response(provider, path, *, final):
     calls = [
         {"id": "call_first", "name": "lookup_value", "arguments": {"value": 1}},

@@ -175,7 +175,47 @@ def test_additional_deny_pattern_is_applied(repo: Path) -> None:
     result = RepoReadTools(repo, extra_deny_patterns=("*.sqlite",)).read_file("db.sqlite")
 
     _assert_rejected(result)
+    assert result.text == "deny_list: 読み取りを拒否しました。条件を変えて再試行してください。"
     _assert_no_private_content(result.text)
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"), [("read_flie", {}), (None, {}), (123, {}), ("read_flie", [])]
+)
+def test_unknown_tool_lists_available_tools(repo: Path, name: object, arguments: object) -> None:
+    result = RepoReadTools(repo).execute(name, arguments)
+
+    _assert_rejected(result)
+    assert result.text.startswith(f"unknown_tool: {str(name)!r} という道具はありません。")
+    assert "read_file, list_dir, glob, grep" in result.text
+
+
+def test_unknown_tool_name_is_truncated_to_80_characters_in_repr(repo: Path) -> None:
+    name = "read\n" + "あ" * 80
+
+    result = RepoReadTools(repo).execute(name, {})
+
+    _assert_rejected(result)
+    assert result.text.startswith(f"unknown_tool: {name[:80]!r} という道具はありません。")
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments", "parameters"),
+    [
+        ("read_file", {"start": 1}, "path, start_line, end_line（必須: path）"),
+        ("read_file", [], "path, start_line, end_line（必須: path）"),
+        ("list_dir", {}, "path（必須: path）"),
+    ],
+)
+def test_invalid_arguments_list_allowed_and_required_parameters(
+    repo: Path, name: str, arguments: object, parameters: str
+) -> None:
+    result = RepoReadTools(repo).execute(name, arguments)
+
+    _assert_rejected(result)
+    assert result.text.startswith(f"invalid_arguments: {name} ")
+    assert parameters in result.text
+    assert result.text.endswith("文字列は空にせず、整数は 1 以上にしてください。")
 
 
 @pytest.mark.parametrize("pattern", ["docs/internal/*", "/DOCS/INTERNAL/*", "docs/**/internal/*"])
@@ -344,6 +384,9 @@ def test_dotdot_outside_root_is_rejected_by_read_and_grep(repo: Path) -> None:
 
     for result in results:
         _assert_rejected(result)
+        assert (
+            result.text == "outside_root: 読み取りを拒否しました。条件を変えて再試行してください。"
+        )
         _assert_no_private_content(result.text)
 
 
@@ -365,7 +408,11 @@ def test_absolute_path_with_root_prefix_but_outside_root_is_rejected(repo: Path)
         ("grep", {"pattern": "PRIVATE"}),
     ],
 )
-def test_non_repository_fails_closed(repo: Path, name: str, arguments: dict) -> None:
+def test_non_repository_fails_closed(
+    repo: Path, name: str, arguments: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 一時ディレクトリを worktree 内に置いても、親の Git リポジトリを見つけないようにする。
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(repo.parent))
     non_repo = repo.parent / "plain"
     non_repo.mkdir()
     _write(non_repo, "public.txt", "PRIVATE-ALPHA private-omega\n")

@@ -68,16 +68,21 @@ def project(tmp_path):
 @pytest.fixture
 def sdk_clients(monkeypatch):
     # 戻り値の必要部分は各社の公式 SDK の text / content / output_text 契約に合わせる。
-    anthropic_call = Mock(
+    anthropic_final_message = Mock(
         return_value=SimpleNamespace(
             content=[SimpleNamespace(type="text", text="回答 anthropic")], stop_reason="end_turn"
         )
     )
+    stream_context = MagicMock(spec=["__enter__", "__exit__"])
+    stream_context.__enter__.return_value = SimpleNamespace(
+        get_final_message=anthropic_final_message
+    )
+    anthropic_call = Mock(return_value=stream_context)
     openai_call = Mock(return_value=SimpleNamespace(output_text="回答 openai"))
     gemini_call = Mock(return_value=SimpleNamespace(text="回答 gemini"))
     factories = {}
     for module_name, constructor, resource, method, operation in (
-        ("anthropic", "Anthropic", "messages", "create", anthropic_call),
+        ("anthropic", "Anthropic", "messages", "stream", anthropic_call),
         ("openai", "OpenAI", "responses", "create", openai_call),
         ("google.genai", "Client", "models", "generate_content", gemini_call),
     ):
@@ -98,6 +103,7 @@ def sdk_clients(monkeypatch):
     return {
         "calls": {"anthropic": anthropic_call, "openai": openai_call, "gemini": gemini_call},
         "factories": factories,
+        "anthropic_final_message": anthropic_final_message,
     }
 
 
@@ -325,7 +331,7 @@ def test_ask_anthropic_reports_only_the_fixed_stop_error(
     project, sdk_clients, monkeypatch, capsys, stop_reason, block, message
 ):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-private-credentialmarker")
-    sdk_clients["calls"]["anthropic"].return_value = SimpleNamespace(
+    sdk_clients["anthropic_final_message"].return_value = SimpleNamespace(
         stop_reason=stop_reason,
         content=[block],
         stop_details={"explanation": "非公開の停止理由"},
@@ -340,7 +346,7 @@ def test_ask_anthropic_reports_only_the_fixed_stop_error(
 
 def test_ask_anthropic_prints_partial_text_at_max_tokens(project, sdk_clients, monkeypatch, capsys):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-private-credentialmarker")
-    sdk_clients["calls"]["anthropic"].return_value.stop_reason = "max_tokens"
+    sdk_clients["anthropic_final_message"].return_value.stop_reason = "max_tokens"
 
     assert _ask(monkeypatch, project, "anthropic") == 0
 
@@ -603,7 +609,7 @@ def test_ask_recovers_after_one_real_sdk_rate_limit(
 ):
     from lib import llm_cli
 
-    from tests.unit.llm_sdk_support import error_response, tool_response
+    from tests.unit.llm_sdk_support import anthropic_answer_sse, error_response, tool_response
 
     monkeypatch.setenv(f"{provider.upper()}_API_KEY", "dummy-key")
     monkeypatch.setattr(llm_cli, "_RATE_LIMIT_ATTEMPTS", 3, raising=False)
@@ -616,6 +622,12 @@ def test_ask_recovers_after_one_real_sdk_rate_limit(
         if len(requests) == 1:
             status, payload = error_response(provider, "rate_limited")
             return sdk_environment.http.Response(status, json=payload)
+        if provider == "anthropic":
+            return sdk_environment.http.Response(
+                200,
+                content=anthropic_answer_sse("確認完了"),
+                headers={"content-type": "text/event-stream"},
+            )
         return sdk_environment.http.Response(
             200, json=tool_response(provider, request.url.path, final=True)
         )

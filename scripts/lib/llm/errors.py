@@ -22,6 +22,16 @@ def classify_anthropic(exc: Exception) -> LLMError:
         return LLMError.for_category("auth_error")
     if status == 429:
         return LLMError.for_category("rate_limited")
+    if status == 200:
+        body = getattr(exc, "body", None)
+        error = body.get("error", body) if isinstance(body, dict) else None
+        error_type = error.get("type") if isinstance(error, dict) else None
+        if error_type == "rate_limit_error":
+            return LLMError.for_category("rate_limited")
+        if error_type in ("authentication_error", "permission_error"):
+            return LLMError.for_category("auth_error")
+        if error_type == "billing_error":
+            return LLMError.for_category("quota_exhausted")
     return LLMError.from_exception(exc)
 
 

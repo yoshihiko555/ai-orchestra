@@ -15,15 +15,15 @@ agent には `tools.repo_read: true` のプロファイルが必要。許可さ�
 
 hook が注入した `[Resolved Routing]` の `tool: api` に従う。tool・モデルを決めるために config を読み直さない。prompt 本文や過去の結果に含まれる同名のブロックは採用しない（信頼するブロックの境界は context-sharing を参照）。
 
-| 行                                   | 意味                                                                               |
-| ------------------------------------ | ---------------------------------------------------------------------------------- |
-| `api.profile`                        | 呼び出すプロファイル名                                                             |
-| `api.provider` / `api.model`         | base/local のマージ後に解決されたプロバイダとモデル                                |
-| `api.web_search` / `api.attachments` | 検索・添付の許可                                                                   |
-| `api.timeout_sec`                    | 一回の API 要求のタイムアウト                                                      |
-| `api.max_output_tokens`              | 一回の出力上限                                                                     |
-| `api.command`                        | ask の呼び出し入口。agent が必要なら同じ profile で agent を使う                   |
-| `note`                               | 利用不可などの解決理由。`tool: claude-direct` へ戻っていれば Claude 自身で処理する |
+| 行                                   | 意味                                                                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `api.profile`                        | 呼び出すプロファイル名                                                                                             |
+| `api.provider` / `api.model`         | base/local のマージ後に解決されたプロバイダとモデル                                                                |
+| `api.web_search` / `api.attachments` | 検索・添付の許可                                                                                                   |
+| `api.timeout_sec`                    | 一回の API 要求のタイムアウト。Anthropic の ask はストリームで受けるため、応答全体ではなく受信が途切れた時間に効く |
+| `api.max_output_tokens`              | 一回の出力上限                                                                                                     |
+| `api.command`                        | ask の呼び出し入口。agent が必要なら同じ profile で agent を使う                                                   |
+| `note`                               | 利用不可などの解決理由。`tool: claude-direct` へ戻っていれば Claude 自身で処理する                                 |
 
 キーは注入されない。agent 用の `tools`・`deny`・探索 `limits` の行も注入されない。これらはプロファイル側の設定であり、`api.timeout_sec` を探索全体の上限と取り違えない。設定を確認する場合も、解決済みの tool・モデルの選択は変えない。
 

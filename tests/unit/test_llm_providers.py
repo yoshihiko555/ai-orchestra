@@ -31,13 +31,32 @@ def llm_request() -> LLMRequest:
     return LLMRequest("test-model", "質問", (), False, 17, 123)
 
 
+def _anthropic_client(*responses: SimpleNamespace) -> MagicMock:
+    client = MagicMock()
+    client.__enter__.return_value = client
+    stream = client.messages.stream.return_value.__enter__.return_value
+    stream.get_final_message.side_effect = responses
+    return client
+
+
+@pytest.fixture
+def paused_response() -> SimpleNamespace:
+    return SimpleNamespace(
+        content=[
+            SimpleNamespace(type="text", text="前半"),
+            SimpleNamespace(type="server_tool_use"),
+        ],
+        stop_reason="pause_turn",
+    )
+
+
 @pytest.mark.parametrize(
     ("provider", "resource", "method", "error", "category"),
     [
-        (anthropic_provider, "messages", "create", APITimeoutError, "timeout"),
+        (anthropic_provider, "messages", "stream", APITimeoutError, "timeout"),
         (openai_provider, "responses", "create", APITimeoutError, "timeout"),
         (gemini_provider, "models", "generate_content", ReadTimeout, "timeout"),
-        (anthropic_provider, "messages", "create", APIError, "api_error"),
+        (anthropic_provider, "messages", "stream", APIError, "api_error"),
         (openai_provider, "responses", "create", APIError, "api_error"),
         (gemini_provider, "models", "generate_content", APIError, "api_error"),
     ],
@@ -63,10 +82,10 @@ def test_sdk_failures_are_classified_without_secret_and_client_is_released(
         assert "credentialmarker" not in output
 
 
-def test_anthropic_extracts_text_among_server_tool_blocks(llm_request) -> None:
-    client = MagicMock()
-    client.__enter__.return_value = client
-    client.messages.create.return_value = SimpleNamespace(
+def test_anthropic_uses_stream_and_extracts_text_among_server_tool_blocks(
+    llm_request: LLMRequest,
+) -> None:
+    final = SimpleNamespace(
         content=[
             SimpleNamespace(type="server_tool_use"),
             SimpleNamespace(type="text", text="根拠"),
@@ -75,13 +94,23 @@ def test_anthropic_extracts_text_among_server_tool_blocks(llm_request) -> None:
         ],
         stop_reason="end_turn",
     )
+    client = _anthropic_client(final)
+    factory = Mock(return_value=client)
 
-    response = anthropic_provider.call(
-        llm_request, "dummy-key", client_factory=Mock(return_value=client)
-    )
+    response = anthropic_provider.call(llm_request, "dummy-key", client_factory=factory)
 
     assert response.text == "根拠と結論"
-    client.messages.create.assert_called_once()
+    factory.assert_called_once_with(api_key="dummy-key", timeout=17, max_retries=0)
+    client.messages.stream.assert_called_once_with(
+        model="test-model",
+        messages=[{"role": "user", "content": [{"type": "text", "text": "質問"}]}],
+        max_tokens=123,
+        output_config={"effort": "medium"},
+    )
+    client.messages.create.assert_not_called()
+    stream_context = client.messages.stream.return_value
+    stream_context.__enter__.return_value.get_final_message.assert_called_once_with()
+    stream_context.__exit__.assert_called_once()
     client.__exit__.assert_called_once()
 
 
@@ -93,17 +122,82 @@ def test_anthropic_extracts_text_among_server_tool_blocks(llm_request) -> None:
     ],
 )
 def test_anthropic_reports_refusal_and_empty_truncation_instead_of_empty_text(
-    llm_request, stop_reason: str, content: list, expected: str
+    llm_request: LLMRequest, stop_reason: str, content: list[SimpleNamespace], expected: str
 ) -> None:
-    client = MagicMock()
-    client.__enter__.return_value = client
-    client.messages.create.return_value = SimpleNamespace(content=content, stop_reason=stop_reason)
+    client = _anthropic_client(SimpleNamespace(content=content, stop_reason=stop_reason))
 
     with pytest.raises(LLMError) as caught:
         anthropic_provider.call(llm_request, "dummy-key", client_factory=Mock(return_value=client))
 
     assert caught.value.category == "api_error"
     assert expected in str(caught.value)
+
+
+def test_anthropic_resumes_a_paused_turn_and_joins_text(
+    llm_request: LLMRequest, paused_response: SimpleNamespace
+) -> None:
+    final = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="後半")], stop_reason="end_turn"
+    )
+    client = _anthropic_client(paused_response, final)
+
+    response = anthropic_provider.call(
+        llm_request, "dummy-key", client_factory=Mock(return_value=client)
+    )
+
+    assert response.text == "前半後半"
+    assert client.messages.stream.call_count == 2
+    first, second = client.messages.stream.call_args_list
+    user_message = {"role": "user", "content": [{"type": "text", "text": "質問"}]}
+    assert first.kwargs["messages"] == [user_message]
+    assert second.kwargs == {
+        **first.kwargs,
+        "messages": [user_message, {"role": "assistant", "content": paused_response.content}],
+    }
+
+
+def test_anthropic_reports_error_when_pause_resume_limit_is_exhausted(
+    llm_request: LLMRequest, paused_response: SimpleNamespace
+) -> None:
+    client = _anthropic_client(*([paused_response] * 4))
+
+    with pytest.raises(LLMError) as caught:
+        anthropic_provider.call(llm_request, "dummy-key", client_factory=Mock(return_value=client))
+
+    assert client.messages.stream.call_count == 4
+    assert caught.value.category == "api_error"
+    assert str(caught.value) == (
+        "API error: 検索が再開の上限回数を超えて続き、回答が完成しませんでした。"
+    )
+
+
+def test_anthropic_reports_final_refusal_after_resuming(
+    llm_request: LLMRequest, paused_response: SimpleNamespace
+) -> None:
+    final = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="拒否された応答の本文")], stop_reason="refusal"
+    )
+    client = _anthropic_client(paused_response, final)
+
+    with pytest.raises(LLMError) as caught:
+        anthropic_provider.call(llm_request, "dummy-key", client_factory=Mock(return_value=client))
+
+    assert caught.value.category == "api_error"
+    assert str(caught.value) == "API error: モデルが安全上の理由で回答を返しませんでした。"
+
+
+def test_anthropic_keeps_earlier_text_when_final_truncated_turn_has_no_text(
+    llm_request: LLMRequest, paused_response: SimpleNamespace
+) -> None:
+    final = SimpleNamespace(content=[], stop_reason="max_tokens")
+    client = _anthropic_client(paused_response, final)
+
+    response = anthropic_provider.call(
+        llm_request, "dummy-key", client_factory=Mock(return_value=client)
+    )
+
+    assert client.messages.stream.call_count == 2
+    assert response.text == "前半"
 
 
 def test_gemini_gif_is_rejected_before_client_creation(llm_request) -> None:

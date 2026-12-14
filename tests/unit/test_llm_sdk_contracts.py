@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import TYPE_CHECKING
 
 import pytest
 from lib.llm import anthropic_provider, gemini_provider, openai_provider
 from lib.llm.types import Attachment, LLMError, LLMRequest
+
+from tests.unit.llm_sdk_support import anthropic_answer_sse
+
+if TYPE_CHECKING:
+    import httpx2
 
 
 @pytest.mark.parametrize(
@@ -70,22 +76,12 @@ def test_sdk_structured_error_codes_reach_shared_classifiers(
 @pytest.mark.parametrize("provider", ["anthropic", "openai", "gemini"])
 @pytest.mark.parametrize("mode", ["answer", "timeout", "api_error"])
 def test_real_sdk_request_and_error_contracts_without_network(
-    sdk_environment, provider, mode, caplog
+    sdk_environment, sdk_client_factory, provider, mode, caplog
 ):
     sdk = sdk_environment
     caplog.set_level(logging.DEBUG)
     requests = []
     responses = {
-        "anthropic": {
-            "id": "msg_test",
-            "type": "message",
-            "role": "assistant",
-            "model": "test-model",
-            "content": [{"type": "text", "text": "offline answer"}],
-            "stop_reason": "end_turn",
-            "stop_sequence": None,
-            "usage": {"input_tokens": 1, "output_tokens": 2},
-        },
         "openai": {
             "id": "resp_test",
             "object": "response",
@@ -129,17 +125,15 @@ def test_real_sdk_request_and_error_contracts_without_network(
                     }
                 },
             )
+        if provider == "anthropic":
+            return sdk.http.Response(
+                200,
+                content=anthropic_answer_sse("offline answer"),
+                headers={"content-type": "text/event-stream"},
+            )
         return sdk.http.Response(200, json=responses[provider])
 
-    transport = sdk.http.MockTransport(handle)
-
-    def factory(**kwargs):
-        if provider == "gemini":
-            kwargs["http_options"]["client_args"] = {"transport": transport, "trust_env": False}
-            return sdk.genai.Client(**kwargs)
-        kwargs["http_client"] = sdk.http.Client(transport=transport, trust_env=False)
-        return (sdk.anthropic.Anthropic if provider == "anthropic" else sdk.openai.OpenAI)(**kwargs)
-
+    factory = sdk_client_factory(provider, handle)
     request = LLMRequest(
         "test-model",
         "質問",
@@ -179,3 +173,187 @@ def test_real_sdk_request_and_error_contracts_without_network(
     else:
         assert body["model"] == "test-model"
         assert body["tools"][0]["type"].startswith("web_search")
+    if provider == "anthropic":
+        assert body["stream"] is True
+
+
+def _stream_response(sdk, chunks):
+    return sdk.http.Response(200, content=chunks, headers={"content-type": "text/event-stream"})
+
+
+def _anthropic_failures(monkeypatch):
+    seen = []
+    original = anthropic_provider.classify_anthropic
+
+    def record(exc):
+        seen.append(exc)
+        return original(exc)
+
+    monkeypatch.setattr(anthropic_provider, "classify_anthropic", record)
+    return seen
+
+
+def test_anthropic_stream_stall_after_start_is_classified_as_timeout(
+    sdk_environment, sdk_client_factory, monkeypatch, caplog
+):
+    from tests.unit.llm_sdk_support import anthropic_partial_sse, assert_no_error_details
+
+    sdk = sdk_environment
+    caplog.set_level(logging.DEBUG)
+    seen = _anthropic_failures(monkeypatch)
+
+    def body():
+        yield anthropic_partial_sse().encode()
+        raise sdk.http.ReadTimeout("dummy-private-credentialmarker")
+
+    def handle(http_request):
+        return _stream_response(sdk, body())
+
+    request = LLMRequest("test-model", "質問", (), False, 3, 123)
+    with pytest.raises(LLMError) as caught:
+        anthropic_provider.call(
+            request,
+            "dummy-private-credentialmarker",
+            client_factory=sdk_client_factory("anthropic", handle),
+        )
+
+    assert caught.value.category == "timeout"
+    # SDK の版で、包まれた APITimeoutError か httpx の ReadTimeout のどちらかが届く。
+    assert [type(exc).__name__ for exc in seen] in (["APITimeoutError"], ["ReadTimeout"])
+    assert_no_error_details(str(caught.value), caplog.text)
+
+
+@pytest.mark.parametrize(
+    ("error_type", "wrapped", "category"),
+    [
+        ("rate_limit_error", True, "rate_limited"),
+        ("authentication_error", True, "auth_error"),
+        ("permission_error", True, "auth_error"),
+        ("billing_error", True, "quota_exhausted"),
+        ("overloaded_error", True, "api_error"),
+        ("rate_limit_error", False, "rate_limited"),
+        (None, True, "api_error"),
+        (None, False, "api_error"),
+    ],
+)
+def test_anthropic_sse_error_event_after_200_is_classified(
+    sdk_environment,
+    sdk_client_factory,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    error_type: str | None,
+    wrapped: bool,
+    category: str,
+) -> None:
+    from tests.unit.llm_sdk_support import anthropic_partial_sse, assert_no_error_details
+
+    sdk = sdk_environment
+    caplog.set_level(logging.DEBUG)
+    seen = _anthropic_failures(monkeypatch)
+    message = "body-private-responsemarker rate_limit_error authentication_error billing_error"
+    error = {"type": error_type, "message": message} if error_type is not None else message
+    body = {"type": "error", "error": error} if wrapped else error
+    chunks = [
+        anthropic_partial_sse().encode(),
+        f"event: error\ndata: {json.dumps(body)}\n\n".encode(),
+    ]
+
+    def handle(http_request: httpx2.Request) -> httpx2.Response:
+        return _stream_response(sdk, iter(chunks))
+
+    request = LLMRequest("test-model", "質問", (), False, 3, 123)
+    with pytest.raises(LLMError) as caught:
+        anthropic_provider.call(
+            request,
+            "dummy-private-credentialmarker",
+            client_factory=sdk_client_factory("anthropic", handle),
+        )
+
+    assert caught.value.category == category
+    assert len(seen) == 1
+    assert type(seen[0]).__name__ == "APIStatusError"
+    assert seen[0].status_code == 200
+    assert seen[0].body == body
+    assert_no_error_details(str(caught.value), caplog.text)
+
+
+def test_anthropic_sdk_resends_paused_search_blocks(sdk_environment, sdk_client_factory) -> None:
+    tool_use_id = "srvtoolu_test"
+    search_input = {"query": "orchex"}
+    search_hit = {
+        "type": "web_search_result",
+        "url": "https://example.com/",
+        "title": "Example",
+        "encrypted_content": "offline-search-result",
+    }
+    tool_events = (
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {
+                "type": "server_tool_use",
+                "id": tool_use_id,
+                "name": "web_search",
+                "input": {},
+            },
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "input_json_delta", "partial_json": json.dumps(search_input)},
+        },
+        {"type": "content_block_stop", "index": 0},
+        {
+            "type": "content_block_start",
+            "index": 1,
+            "content_block": {
+                "type": "web_search_tool_result",
+                "tool_use_id": tool_use_id,
+                "content": [search_hit],
+            },
+        },
+        {"type": "content_block_stop", "index": 1},
+    )
+    streams = iter(
+        (
+            anthropic_answer_sse("前半", stop_reason="pause_turn", tool_events=tool_events),
+            anthropic_answer_sse("後半"),
+        )
+    )
+    requests = []
+
+    def handle(http_request: httpx2.Request) -> httpx2.Response:
+        requests.append(json.loads(http_request.content))
+        return _stream_response(sdk_environment, next(streams))
+
+    request = LLMRequest("test-model", "質問", (), True, 3, 123)
+    result = anthropic_provider.call(
+        request,
+        "dummy-private-credentialmarker",
+        client_factory=sdk_client_factory("anthropic", handle),
+    )
+
+    assert result.text == "前半後半"
+    assert len(requests) == 2
+    user_message = {"role": "user", "content": [{"type": "text", "text": request.prompt}]}
+    assert requests[0]["messages"] == [user_message]
+    assistant_content = requests[1]["messages"][1]["content"]
+    assert requests[1] == {
+        **requests[0],
+        "messages": [user_message, {"role": "assistant", "content": assistant_content}],
+    }
+    tool_use, search_result, text = assistant_content
+    assert [block["type"] for block in assistant_content] == [
+        "server_tool_use",
+        "web_search_tool_result",
+        "text",
+    ]
+    assert (tool_use["id"], tool_use["name"], tool_use["input"]) == (
+        tool_use_id,
+        "web_search",
+        search_input,
+    )
+    assert search_result["tool_use_id"] == tool_use_id
+    (hit,) = search_result["content"]
+    assert {key: hit[key] for key in search_hit} == search_hit
+    assert text["text"] == "前半"

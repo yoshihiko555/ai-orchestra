@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **`spec-reviewer` と `reverse-coordinator` の既定を `tool: api`（`repo-reader`）から `tool: antigravity` にした（ADR-20261202-075）**: リポジトリ探索の比較評価（20 問）で `agy` が採用条件を満たした。該当箇所の収集を `agy` で行い、判定と要約は Claude が行う。API で探索するなら `.local.yaml` で `tool: api` と `api_profile: repo-reader` を選ぶ。
 
+- **Anthropic の `llm ask` が応答をストリームで受けるようにした**: `timeout_sec` は応答全体ではなく受信の途切れに効く。長い thinking・出力・検索でも、受信が続いていれば切れない。検索が `pause_turn` で中断したときは最大 3 回再開し、それでも終わらなければ終了コード 7 を返す。
+- **`llm agent` がモデルに往復の上限を伝えるようにした**: 読み取りの道具を渡すときだけ、システムの指示に `limits.max_turns` を書く。道具名・引数名を誤った呼び出しには、正しい名前を結果で返す。
+
 ### Fixed
 
 - **`codex.model` / `antigravity.model` が `-` で始まると、その CLI を使わないようにした**: オプションとして読まれる値を拒否する。`scripts/set-model.py` も同じ値を書き込まない。

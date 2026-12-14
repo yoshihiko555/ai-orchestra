@@ -156,9 +156,7 @@ class RepoReadTools:
                 return self._glob(**arguments)
             return self._grep(**arguments)
         except _Rejected as exc:
-            return ToolResult(
-                False, f"{exc}: 読み取りを拒否しました。条件を変えて再試行してください。"
-            )
+            return ToolResult(False, _rejection_text(str(exc), name))
         except UnicodeError:
             return ToolResult(False, "binary: UTF-8 テキスト以外の内容は返せません。")
         except FileNotFoundError:
@@ -172,11 +170,13 @@ class RepoReadTools:
 
     @staticmethod
     def _validate_call(name: str, arguments: dict[str, object]) -> None:
-        if not isinstance(name, str) or not isinstance(arguments, dict):
-            raise _Rejected("invalid_arguments")
+        if not isinstance(name, str):
+            raise _Rejected("unknown_tool")
         definition = next((item for item in TOOL_DEFINITIONS if item["name"] == name), None)
         if definition is None:
             raise _Rejected("unknown_tool")
+        if not isinstance(arguments, dict):
+            raise _Rejected("invalid_arguments")
         schema = definition["parameters"]
         if (
             set(arguments) - schema["properties"].keys()
@@ -467,6 +467,27 @@ class RepoReadTools:
         if truncated:
             output.append("[truncated: path / glob で絞り込むか max_bytes を増やしてください。]")
         return ToolResult(True, "\n".join(output))
+
+
+def _rejection_text(code: str, name: object) -> str:
+    """拒否の結果の文。道具名・引数名の誤りには正しい名前を示す。"""
+    if code == "unknown_tool":
+        names = ", ".join(item["name"] for item in TOOL_DEFINITIONS)
+        return (
+            f"unknown_tool: {str(name)[:80]!r} という道具はありません。使える道具は {names} です。"
+        )
+    definition = next((item for item in TOOL_DEFINITIONS if item["name"] == name), None)
+    if code == "invalid_arguments" and definition is not None:
+        parameters = definition["parameters"]
+        allowed = ", ".join(parameters["properties"])
+        required = ", ".join(parameters["required"]) or "なし"
+        return (
+            f"invalid_arguments: {name} の引数が正しくありません。"
+            f"使える引数は {allowed}（必須: {required}）です。"
+            "文字列は空にせず、整数は 1 以上にしてください。"
+        )
+    # ほかの理由の文面は変えない。
+    return f"{code}: 読み取りを拒否しました。条件を変えて再試行してください。"
 
 
 TOOL_DEFINITIONS = (
