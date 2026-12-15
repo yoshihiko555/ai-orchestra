@@ -23,6 +23,12 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 
+_LIB_DIR = Path(__file__).resolve().parent
+if str(_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_LIB_DIR))
+
+import loop_maker_reports as lmr  # noqa: E402
+
 SCHEMA_VERSION = 1
 FILE_MODE = 0o600
 DIR_MODE = 0o700
@@ -235,6 +241,7 @@ class LoopState:
     # `worktree_manager.gitlink_fingerprint()` for what each value pins.
     repo_identity_material_digest: str | None = None
     worktree_gitlink_digest: str | None = None
+    maker_reports: list[dict[str, Any]] = field(default_factory=list)
 
 
 #: Severities that block phase progress (pr_review_response no-progress guard, Maker prompt
@@ -532,8 +539,10 @@ def start(
     )
     # `_drop_none_remote_head_baseline()`: keep the journal payload byte-for-byte identical to
     # the pre-Issue #196 shape for non-opted-in callers (bot review, PR #277, Codex P2) -- see
-    # its docstring for the full contract.
+    # its docstring for the full contract. Omit empty `maker_reports` to preserve that shape.
     journal_payload = _drop_none_remote_head_baseline(asdict(state))
+    if not journal_payload["maker_reports"]:
+        del journal_payload["maker_reports"]
     append_journal_event(loop_id, project_dir, "loop_created", "step", None, journal_payload)
     _write_state(state, project_dir)
     result = propose(
@@ -976,6 +985,8 @@ def apply_action_effect(
     result *before* acquiring its `guarded_lease_section` flock and always passes the resolved
     value through, so this function performs no network I/O while that lock is held.
     """
+    if action == Action.RUN_MAKER.value:
+        _merge_maker_reports(state, result.get("maker"), action_id)
     if _apply_safety_stop_if_needed(state, action, result):
         return
     if action == Action.RUN_MAKER.value:
@@ -1046,6 +1057,45 @@ def apply_action_effect(
     if action == Action.STOP.value:
         state.status = "stopped"
         state.stop_reason = str(result.get("stop_reason") or state.stop_reason or "safety_stop")
+
+
+def _merge_maker_reports(state: LoopState, maker: object, action_id: str | None) -> None:
+    reports = maker.get("reports") if isinstance(maker, dict) else None
+    if not isinstance(reports, list) or not reports:
+        return
+    phase = state.pending_action.phase if state.pending_action is not None else state.phase
+    entries = {(entry["kind"], entry["summary"]): entry for entry in state.maker_reports}
+    seen: set[tuple[str, str]] = set()
+    for report in reports:
+        if not isinstance(report, dict):
+            continue
+        kind, summary = report.get("kind"), report.get("summary")
+        if kind not in lmr.STORED_REPORT_KINDS or not isinstance(summary, str):
+            continue
+        summary = lmr.sanitize_summary(summary, redact)
+        key = (kind, summary)
+        if not summary or key in seen:
+            continue
+        seen.add(key)
+        entry = entries.get(key)
+        if entry is None:
+            entries[key] = {
+                "kind": kind,
+                "summary": summary,
+                "count": 1,
+                "first_iteration": state.iteration,
+                "last_iteration": state.iteration,
+                "last_phase": phase,
+                "last_action_id": action_id,
+            }
+        elif action_id is None or entry["last_action_id"] != action_id:
+            entry["count"] += 1
+            entry["last_iteration"] = state.iteration
+            entry["last_phase"] = phase
+            entry["last_action_id"] = action_id
+            del entries[key]
+            entries[key] = entry
+    state.maker_reports = list(entries.values())[-lmr.MAX_STATE_REPORTS :]
 
 
 def _apply_maker_infrastructure_failure(state: LoopState, project_dir: str | None) -> None:
@@ -3519,6 +3569,8 @@ def _state_to_dict(state: LoopState) -> dict[str, Any]:
     data = asdict(state)
     data["iteration"] = current_iteration
     data["guards"] = {name: asdict(counter) for name, counter in state.guards.items()}
+    if not state.maker_reports:
+        del data["maker_reports"]
     return _drop_none_remote_head_baseline(data)
 
 
@@ -3579,7 +3631,33 @@ def _state_from_dict(data: dict[str, Any]) -> LoopState:
         worktree_gitlink_digest=data.get("worktree_gitlink_digest")
         if isinstance(data.get("worktree_gitlink_digest"), str)
         else None,
+        maker_reports=load_maker_reports(data.get("maker_reports")),
     )
+
+
+def load_maker_reports(value: object) -> list[dict[str, Any]]:
+    """Re-sanitize stored Maker reports and keep the latest entries in stored order."""
+    if not isinstance(value, list):
+        return []
+    reports: dict[tuple[str, str], dict[str, Any]] = {}
+    for entry in value:
+        if (
+            isinstance(entry, dict)
+            and entry.get("kind") in lmr.STORED_REPORT_KINDS
+            and isinstance(entry.get("summary"), str)
+            and type(entry.get("count")) is int
+            and type(entry.get("first_iteration")) is int
+            and type(entry.get("last_iteration")) is int
+            and isinstance(entry.get("last_phase"), str)
+            and "last_action_id" in entry
+            and (entry["last_action_id"] is None or isinstance(entry["last_action_id"], str))
+        ):
+            summary = lmr.sanitize_summary(entry["summary"], redact)
+            if summary:
+                key = (entry["kind"], summary)
+                reports.pop(key, None)
+                reports[key] = {**entry, "summary": summary}
+    return list(reports.values())[-lmr.MAX_STATE_REPORTS :]
 
 
 def _write_state(state: LoopState, project_dir: str) -> None:

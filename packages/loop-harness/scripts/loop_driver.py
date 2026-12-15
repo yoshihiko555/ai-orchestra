@@ -20,12 +20,15 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -42,6 +45,7 @@ import loop_docker_action as lda  # noqa: E402
 import loop_docker_config as ldc  # noqa: E402
 import loop_driver_support as lds  # noqa: E402
 import loop_git_ephemeral as lge  # noqa: E402
+import loop_maker_reports as lmr  # noqa: E402
 import pr_review_wait as prw  # noqa: E402
 import worktree_manager as wm  # noqa: E402
 
@@ -1390,38 +1394,50 @@ class LoopDriver:
                 "maker": {"agent": maker_agent, "timed_out": True},
                 "infrastructure_failure": True,
             }
-        prompt = _maker_prompt(state, params, maker_agent)
-        cmd = lds.build_claude_p_command(
-            prompt,
-            allowed_tools=allowed_tools,
-            add_dirs=[state.worktree_path],
-            claude_bin=self.claude_bin,
-        )
-        env = lds.maker_env(
-            os.environ,
-            scratch_home=lds.maker_scratch_home(self.project_dir, self.loop_id),
-            cwd=state.worktree_path,
-        )
-        try:
-            completed = self._run_child(cmd, state.worktree_path, timeout_seconds, env)
-            if completed.returncode != 0:
-                raise ClaudeChildFailedError(f"claude -p exited {completed.returncode}")
-        except lds.ClaudePTimeoutError:
-            return {
-                "maker": {"agent": maker_agent, "timed_out": True},
-                "infrastructure_failure": True,
-            }
-        except ClaudeChildFailedError:
-            # code #6: a clean non-zero exit is not a timeout but must still be treated as an
-            # infra failure, not a successful (possibly empty-summary) run_maker completion.
-            #
-            # Issue #405: persist stdout/stderr so a Maker-side process failure (e.g. every
-            # broker request budget-rejected) is diagnosable from `artifacts/<action_id>/`
-            # instead of only via an interactive `docker exec`.
-            self._save_claude_failure_artifacts(proposal.action_id, "maker", completed)
-            return {"maker": {"agent": maker_agent}, "infrastructure_failure": True}
-        summary = _extract_claude_summary(completed.stdout)
-        return {"maker": {"agent": maker_agent, "summary": summary}}
+        with _prepare_maker_report_dir(state) as report_dir:
+            add_dirs = [state.worktree_path]
+            if report_dir is not None:
+                self._action_executor.set_maker_report_dir(report_dir)
+                add_dirs.append(str(report_dir))
+            prompt = _maker_prompt(
+                state, params, maker_agent, report_dir=str(report_dir) if report_dir else None
+            )
+            cmd = lds.build_claude_p_command(
+                prompt, allowed_tools=allowed_tools, add_dirs=add_dirs, claude_bin=self.claude_bin
+            )
+            env = lds.maker_env(
+                os.environ,
+                scratch_home=lds.maker_scratch_home(self.project_dir, self.loop_id),
+                cwd=state.worktree_path,
+            )
+            maker: dict[str, Any] = {"agent": maker_agent}
+            result: dict[str, Any] = {"maker": maker}
+            try:
+                completed = self._run_child(cmd, state.worktree_path, timeout_seconds, env)
+            except lds.ClaudePTimeoutError:
+                maker["timed_out"] = True
+                result["infrastructure_failure"] = True
+            else:
+                if completed.returncode != 0:
+                    # code #6 / Issue #405: 異常終了の調査に使う stdout/stderr を保存する。
+                    self._save_claude_failure_artifacts(proposal.action_id, "maker", completed)
+                    result["infrastructure_failure"] = True
+                else:
+                    maker["summary"] = _extract_claude_summary(completed.stdout)
+            if report_dir is not None:
+                self._collect_maker_reports(maker, report_dir)
+            return result
+
+    def _collect_maker_reports(self, maker: dict[str, Any], report_dir: Path) -> None:
+        if self._lease_lost.is_set():
+            return
+        reports, skipped = lmr.collect_reports(report_dir, lc.redact)
+        if self._lease_lost.is_set():
+            return
+        if reports:
+            maker["reports"] = reports
+        if skipped:
+            maker["reports_skipped"] = skipped
 
     def _verify_maker_push_baseline_or_stop(
         self, proposal: lc.ProposeResult, state: lc.LoopState
@@ -4681,8 +4697,36 @@ def _format_pr_review_findings_block(findings: list[dict[str, Any]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+@contextmanager
+def _prepare_maker_report_dir(state: lc.LoopState) -> Iterator[Path | None]:
+    """Yield a usable Maker report directory and remove any created directory on exit."""
+    created_dir: Path | None = None
+    report_dir: Path | None = None
+    try:
+        try:
+            created_dir = Path(tempfile.mkdtemp(prefix="orchex-maker-report-"))
+            candidate = created_dir.resolve()
+            if (
+                {".claude", ".git"}.isdisjoint(candidate.parts)
+                and re.search(r"[,\x00-\x1f\x7f-\x9f]", str(candidate)) is None
+                and not candidate.is_relative_to(Path(state.worktree_path).resolve())
+            ):
+                report_dir = candidate
+        except (OSError, RuntimeError):
+            # Maker still runs when the report directory cannot be prepared.
+            pass
+        yield report_dir
+    finally:
+        if created_dir is not None:
+            shutil.rmtree(created_dir, ignore_errors=True)
+
+
 def _maker_prompt(
-    state: lc.LoopState, params: dict[str, Any], maker_agent: str | None = None
+    state: lc.LoopState,
+    params: dict[str, Any],
+    maker_agent: str | None = None,
+    *,
+    report_dir: str | None = None,
 ) -> str:
     """Build the Maker prompt (layer 1: never instructs push/PR creation).
 
@@ -4722,13 +4766,30 @@ def _maker_prompt(
         else ""
     )
     role_prefix = f"Act as the `{maker_agent}` agent role. " if maker_agent else ""
+    scope = "Only read/edit/test/local-commit inside cwd."
+    report_line = ""
+    if report_dir is not None:
+        scope = (
+            "Only read/edit/test/local-commit inside cwd; the only place outside cwd you may "
+            "write is the report directory named in [Report]."
+        )
+        report_line = (
+            "[Report] If the task itself or the environment is broken (for example contradictory "
+            "acceptance criteria, a missing tool or dependency, or a permission error you cannot "
+            f"fix), use the Write tool to create one JSON file per problem in {report_dir} "
+            '(any file name ending in .json) with the content {"kind": "task" or "environment", '
+            '"summary": "<one line naming what is broken>"}. Never put secret values or file '
+            "contents in a report. Nobody reads or answers reports during this run: after "
+            "writing one, continue with the work you can still do, or stop.\n"
+        )
     return (
         f"[Role] {role_prefix}You implement or fix Issue #{issue_number} in this repository.\n"
         f"[Context] cwd={state.worktree_path} branch={state.branch} phase={state.phase}\n"
         f"{issue_block}"
         f"{review_block}"
-        "[Constraints] Only read/edit/test/local-commit inside cwd. Never run `git push`, "
+        f"[Constraints] {scope} Never run `git push`, "
         "`gh`, or create/switch branches or worktrees; those are handled elsewhere.\n"
+        f"{report_line}"
         "[Idempotency] Check `git log --oneline -5` and `git diff` before acting; do not "
         "duplicate a previous iteration's commit.\n"
         "[Output] Commit your changes locally and report a short one-paragraph summary."

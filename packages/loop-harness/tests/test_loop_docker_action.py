@@ -317,10 +317,19 @@ def test_maker_worktree_chown_runs_before_local_override_snapshot(
     driver's own chown as Maker tampering and safe-stop as `maker_partial_worktree`.
     """
     order: list[str] = []
+    ownership: list[tuple[Path, bool]] = []
+    worktree = tmp_path / "worktree"
+    report_dir = tmp_path / "orchex-maker-report-test"
+    report_dir.mkdir(mode=0o700)
     session = SimpleNamespace(
         runtime_dir=tmp_path / "runtime", ephemeral_dir=tmp_path / "runtime" / "git-ephemeral"
     )
-    mount_spec = SimpleNamespace(mounts=(), env={"GIT_DIR": "/git", "GIT_WORK_TREE": "/work"})
+    settings = docker_settings.DockerSettingsBundle(tmp_path / "trusted")
+    git_mounts = (
+        git_ephemeral.BindMountSpec(worktree, worktree, False),
+        git_ephemeral.BindMountSpec(session.ephemeral_dir, session.ephemeral_dir, False),
+    )
+    mount_spec = SimpleNamespace(mounts=git_mounts, env={})
 
     def chown(
         path: Path,
@@ -328,9 +337,9 @@ def test_maker_worktree_chown_runs_before_local_override_snapshot(
         exclude: frozenset[Path] | None = None,
         protect_owner_only: bool = True,
     ) -> None:
-        del exclude, protect_owner_only
-        label = "chown_worktree" if path == tmp_path / "worktree" else "chown_ephemeral"
-        order.append(label)
+        del exclude
+        ownership.append((path, protect_owner_only))
+        order.append(f"chown_{path.name}")
 
     monkeypatch.setattr(docker_action.profile.runtime, "align_mount_ownership", chown)
     monkeypatch.setattr(
@@ -341,9 +350,7 @@ def test_maker_worktree_chown_runs_before_local_override_snapshot(
     monkeypatch.setattr(
         docker_action.docker_settings,
         "create_settings_bundle",
-        lambda *_args: (
-            order.append("settings") or docker_settings.DockerSettingsBundle(tmp_path / "trusted")
-        ),
+        lambda *_args: order.append("settings") or settings,
     )
     monkeypatch.setattr(
         docker_action.git_ephemeral,
@@ -355,9 +362,25 @@ def test_maker_worktree_chown_runs_before_local_override_snapshot(
         _request(tmp_path, kind="maker"),
         host_child_runner=lambda *_args: subprocess.CompletedProcess([], 0, "", ""),
     )
-    runtime._prepare_mounts()
+    action_executor.DockerActionExecutor(runtime).set_maker_report_dir(report_dir)
+    mounts, _, _ = runtime._prepare_mounts()
 
-    assert order == ["chown_worktree", "git_prepare", "settings", "mount_spec", "chown_ephemeral"]
+    assert order == [
+        "chown_worktree",
+        "git_prepare",
+        "settings",
+        "mount_spec",
+        "chown_git-ephemeral",
+        "chown_orchex-maker-report-test",
+    ]
+    assert ownership == [(worktree, True), (session.ephemeral_dir, False), (report_dir, False)]
+    assert mounts == (
+        *git_mounts,
+        git_ephemeral.BindMountSpec(settings.source_dir, Path(settings.container_dir), True),
+        git_ephemeral.BindMountSpec(report_dir, report_dir, False),
+    )
+    state_dir = tmp_path / ".claude" / "loop" / "loop-211"
+    assert all(not state_dir.is_relative_to(mount.source) for mount in mounts)
 
 
 def test_maker_worktree_chown_excludes_local_override_leaf_files(
@@ -551,10 +574,23 @@ def test_checker_ephemeral_git_dir_is_reowned_before_read_only_mount(
         _request(tmp_path, kind="checker"),
         host_child_runner=lambda *_args: subprocess.CompletedProcess([], 0, "", ""),
     )
-    runtime._prepare_mounts()
+    report_dir = tmp_path / "orchex-maker-report-test"
+    action_executor.DockerActionExecutor(runtime).set_maker_report_dir(report_dir)
+    mounts, _, _ = runtime._prepare_mounts()
 
-    assert (session.ephemeral_dir, False) in chown_calls
+    assert chown_calls == [(session.ephemeral_dir, False)]
+    assert all(mount.source != report_dir and mount.target != report_dir for mount in mounts)
     assert events == ["mount_spec", "chown"]
+
+
+def test_classifier_ignores_maker_report_mount(tmp_path: Path) -> None:
+    runtime = docker_action.DockerActionRuntime(
+        _request(tmp_path, kind="classifier"),
+        host_child_runner=lambda *_args: subprocess.CompletedProcess([], 0, "", ""),
+    )
+    action_executor.DockerActionExecutor(runtime).set_maker_report_dir(tmp_path / "reports")
+
+    assert runtime._prepare_mounts() == ((), {}, Path("/tmp"))
 
 
 def test_checker_worktree_owner_only_secret_check_is_wired(

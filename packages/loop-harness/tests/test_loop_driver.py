@@ -1525,6 +1525,314 @@ def _run_maker_proposal(state: lc.LoopState, action_id: str = "act-run-maker") -
     )
 
 
+@pytest.fixture
+def maker_report_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[driver.LoopDriver, lc.LoopState, lc.ProposeResult]:
+    loop_id = "abcd1234-issue-1"
+    project_dir, token = _seed_running_loop(tmp_path / "project", loop_id)
+    state = lc.load_state(loop_id, project_dir)
+    worker = driver.LoopDriver(loop_id, project_dir, token)
+    monkeypatch.setattr(lds, "get_remote_head", lambda *_args, **_kwargs: "sha-maker")
+    monkeypatch.setattr(driver, "_fetch_issue_snapshot", lambda *_args: {"title": "", "body": ""})
+    monkeypatch.setattr(lds, "maker_scratch_home", lambda *_args: str(tmp_path / "scratch"))
+    monkeypatch.setattr(driver.tempfile, "tempdir", str(tmp_path))
+    return worker, state, _run_maker_proposal(state)
+
+
+def _maker_report_dir(command: list[str]) -> Path:
+    add_dirs = [command[i + 1] for i, arg in enumerate(command) if arg == "--add-dir"]
+    assert len(add_dirs) == 2
+    return Path(add_dirs[1])
+
+
+def _write_maker_report(report_dir: Path, summary: str) -> None:
+    (report_dir / "problem.json").write_text(
+        json.dumps({"kind": "environment", "summary": summary}), encoding="utf-8"
+    )
+
+
+def test_maker_pairs_report_prompt_with_private_fresh_add_dir_on_retry(
+    maker_report_run: tuple[driver.LoopDriver, lc.LoopState, lc.ProposeResult],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    worker, state, proposal = maker_report_run
+    report_dirs: list[Path] = []
+
+    def run(command: list[str], *_args: object) -> subprocess.CompletedProcess[str]:
+        path = _maker_report_dir(command)
+        assert command[-6:] == [
+            "--add-dir",
+            state.worktree_path,
+            "--add-dir",
+            str(path),
+            "--",
+            command[-1],
+        ]
+        lines = command[-1].splitlines()
+        constraints = lines.index(
+            "[Constraints] Only read/edit/test/local-commit inside cwd; the only place outside cwd "
+            "you may write is the report directory named in [Report]. Never run `git push`, `gh`, "
+            "or create/switch branches or worktrees; those are handled elsewhere."
+        )
+        report_line = lines[constraints + 1]
+        assert report_line.startswith("[Report]")
+        assert str(path) in report_line
+        assert "use the Write tool to create one JSON file per problem" in report_line
+        assert "Never put secret values or file contents" in report_line
+        assert "Nobody reads or answers reports during this run" in report_line
+        assert not {".git", ".claude"}.intersection(path.parts)
+        assert not path.is_relative_to(Path(state.worktree_path).resolve())
+        assert stat.S_IMODE(path.stat().st_mode) == 0o700
+        assert list(path.iterdir()) == []
+        report_dirs.append(path)
+        return subprocess.CompletedProcess(command, 0, '{"result":"done"}', "")
+
+    monkeypatch.setattr(worker, "_run_child", run)
+    for _ in range(2):
+        worker._run_maker(proposal, state, {"maker_agent": "backend-python-dev"})
+        assert not report_dirs[-1].exists()
+    assert report_dirs[0] != report_dirs[1]
+
+
+@pytest.mark.parametrize("unavailable", ["mkdir-error", ".claude", ".git", "worktree"])
+def test_maker_uses_original_prompt_and_add_dir_when_report_dir_is_unavailable(
+    maker_report_run: tuple[driver.LoopDriver, lc.LoopState, lc.ProposeResult],
+    monkeypatch: pytest.MonkeyPatch,
+    unavailable: str,
+) -> None:
+    worker, state, proposal = maker_report_run
+    agent = "backend-python-dev"
+    worktree = Path(state.worktree_path)
+    if unavailable == "mkdir-error":
+
+        def fail_mkdir(**_kwargs: object) -> str:
+            raise OSError("cannot create report directory")
+
+        monkeypatch.setattr(driver.tempfile, "mkdtemp", fail_mkdir)
+    else:
+        parent = worktree / unavailable if unavailable != "worktree" else worktree
+        parent.mkdir(exist_ok=True)
+        monkeypatch.setattr(driver.tempfile, "tempdir", str(parent))
+
+    expected = (
+        "[Role] Act as the `backend-python-dev` agent role. You implement or fix Issue #1 in this repository.\n"
+        f"[Context] cwd={state.worktree_path} branch={state.branch} phase={state.phase}\n"
+        "[Constraints] Only read/edit/test/local-commit inside cwd. Never run `git push`, "
+        "`gh`, or create/switch branches or worktrees; those are handled elsewhere.\n"
+        "[Idempotency] Check `git log --oneline -5` and `git diff` before acting; do not "
+        "duplicate a previous iteration's commit.\n"
+        "[Output] Commit your changes locally and report a short one-paragraph summary."
+    )
+
+    def run(command: list[str], *_args: object) -> subprocess.CompletedProcess[str]:
+        assert [arg for arg in command if arg == "--add-dir"] == ["--add-dir"]
+        assert command[-4:] == ["--add-dir", str(worktree), "--", expected]
+        return subprocess.CompletedProcess(command, 0, '{"result":"done"}', "")
+
+    monkeypatch.setattr(worker, "_run_child", run)
+    assert worker._run_maker(proposal, state, {"maker_agent": agent}) == {
+        "maker": {"agent": agent, "summary": "done"}
+    }
+    if unavailable != "mkdir-error":
+        assert not list(parent.glob("orchex-maker-report-*"))
+
+
+@pytest.mark.parametrize("dirname", ["a,b", "a\nb"], ids=["comma", "control-character"])
+def test_maker_rejects_report_dir_with_comma_or_control_character(
+    maker_report_run: tuple[driver.LoopDriver, lc.LoopState, lc.ProposeResult],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    dirname: str,
+) -> None:
+    worker, state, proposal = maker_report_run
+    parent = tmp_path / dirname
+    parent.mkdir()
+    monkeypatch.setattr(driver.tempfile, "tempdir", str(parent))
+    agent = "backend-python-dev"
+    params = {"maker_agent": agent}
+    expected_prompt = driver._maker_prompt(state, params, agent)
+
+    def reject_report_dir(_path: Path) -> None:
+        pytest.fail("rejected report directory reached the action executor")
+
+    def run(command: list[str], *_args: object) -> subprocess.CompletedProcess[str]:
+        assert command.count("--add-dir") == 1
+        assert command[-4:] == ["--add-dir", state.worktree_path, "--", expected_prompt]
+        assert "[Report]" not in command[-1]
+        assert len(list(parent.glob("orchex-maker-report-*"))) == 1
+        return subprocess.CompletedProcess(command, 0, '{"result":"done"}', "")
+
+    monkeypatch.setattr(worker._action_executor, "set_maker_report_dir", reject_report_dir)
+    monkeypatch.setattr(worker, "_run_child", run)
+    assert worker._run_maker(proposal, state, params) == {
+        "maker": {"agent": agent, "summary": "done"}
+    }
+    assert not list(parent.glob("orchex-maker-report-*"))
+
+
+def test_maker_report_dir_keeps_tool_permissions_and_guard_settings(
+    maker_report_run: tuple[driver.LoopDriver, lc.LoopState, lc.ProposeResult],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    worker, state, proposal = maker_report_run
+    commands: list[list[str]] = []
+
+    def run(command: list[str], *_args: object) -> subprocess.CompletedProcess[str]:
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, '{"result":"done"}', "")
+
+    monkeypatch.setattr(worker, "_run_child", run)
+    params = {"maker_agent": "backend-python-dev"}
+    worker._run_maker(proposal, state, params)
+    unusable = tmp_path / "a,b"
+    unusable.mkdir()
+    monkeypatch.setattr(driver.tempfile, "tempdir", str(unusable))
+    worker._run_maker(proposal, state, params)
+
+    with_report, without_report = commands
+    assert with_report.count("--add-dir") == 2
+    assert without_report.count("--add-dir") == 1
+    for flag in ("--allowedTools", "--disallowedTools", "--settings"):
+        with_value = with_report[with_report.index(flag) + 1]
+        without_value = without_report[without_report.index(flag) + 1]
+        assert with_value == without_value
+
+
+@pytest.mark.parametrize("outcome", ["success", "timeout", "nonzero"])
+@pytest.mark.parametrize("write_report", [True, False], ids=["reports", "empty"])
+def test_maker_collects_reports_on_all_child_outcomes_and_removes_directory(
+    maker_report_run: tuple[driver.LoopDriver, lc.LoopState, lc.ProposeResult],
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: str,
+    write_report: bool,
+) -> None:
+    worker, state, proposal = maker_report_run
+    captured: list[Path] = []
+    agent = "backend-python-dev"
+
+    def run(command: list[str], *_args: object) -> subprocess.CompletedProcess[str]:
+        directory = _maker_report_dir(command)
+        captured.append(directory)
+        if write_report:
+            _write_maker_report(directory, "pytest is missing")
+            (directory / "not-a-report.json").mkdir()
+        if outcome == "timeout":
+            raise lds.ClaudePTimeoutError("timed out")
+        return subprocess.CompletedProcess(
+            command, int(outcome == "nonzero"), '{"result":"done"}', ""
+        )
+
+    monkeypatch.setattr(worker, "_run_child", run)
+    result = worker._run_maker(proposal, state, {"maker_agent": agent})
+
+    maker: dict[str, Any] = {"agent": agent}
+    expected: dict[str, Any] = {"maker": maker}
+    if outcome == "success":
+        maker["summary"] = "done"
+    else:
+        expected["infrastructure_failure"] = True
+        if outcome == "timeout":
+            maker["timed_out"] = True
+    if write_report:
+        maker["reports"] = [{"kind": "environment", "summary": "pytest is missing"}]
+        maker["reports_skipped"] = 1
+    assert result == expected
+    assert len(captured) == 1 and not captured[0].exists()
+
+
+@pytest.mark.parametrize("outcome", ["lease-lost", "executor-error", "safety-stop", "no-time"])
+def test_maker_skips_report_collection_on_lease_loss_exception_or_expired_budget(
+    maker_report_run: tuple[driver.LoopDriver, lc.LoopState, lc.ProposeResult],
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: str,
+) -> None:
+    worker, state, proposal = maker_report_run
+    captured: list[Path] = []
+    errors = {
+        "executor-error": driver.lda.DockerActionError("executor failed"),
+        "safety-stop": driver.lda.DockerActionSafetyStop("safety_stop", "executor stopped"),
+    }
+
+    def collect(*_args: object) -> None:
+        pytest.fail("unexpected report collection")
+
+    def run(command: list[str], *_args: object) -> subprocess.CompletedProcess[str]:
+        directory = _maker_report_dir(command)
+        captured.append(directory)
+        _write_maker_report(directory, "pytest is missing")
+        if outcome in errors:
+            raise errors[outcome]
+        worker._lease_lost.set()
+        return subprocess.CompletedProcess(command, 0, '{"result":"done"}', "")
+
+    monkeypatch.setattr(driver.lmr, "collect_reports", collect)
+    monkeypatch.setattr(worker._action_executor, "execute_claude", run)
+    if outcome == "no-time":
+        monkeypatch.setattr(worker, "_remaining_wall_clock_seconds", lambda: 0.0)
+        monkeypatch.setattr(driver.tempfile, "mkdtemp", collect)
+    agent = "backend-python-dev"
+    if outcome in errors:
+        with pytest.raises(type(errors[outcome])):
+            worker._run_maker(proposal, state, {"maker_agent": agent})
+    else:
+        result = worker._run_maker(proposal, state, {"maker_agent": agent})
+        if outcome == "no-time":
+            assert result == {
+                "maker": {"agent": agent, "timed_out": True},
+                "infrastructure_failure": True,
+            }
+            assert not captured
+            return
+        assert result == {"maker": {"agent": agent, "summary": "done"}}
+    assert len(captured) == 1 and not captured[0].exists()
+
+
+def test_maker_completed_journal_and_state_contain_redacted_reports(
+    maker_report_run: tuple[driver.LoopDriver, lc.LoopState, lc.ProposeResult],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    worker, state, proposal = maker_report_run
+    state.pending_action = lc.PendingAction(
+        proposal.action_id, proposal.action, state.phase, 3, lc.now_iso()
+    )
+    lc._write_state(state, worker.project_dir)
+    secret = "ghp_" + "X" * 36
+
+    def run(command: list[str], *_args: object) -> subprocess.CompletedProcess[str]:
+        _write_maker_report(_maker_report_dir(command), f"Bad auth value {secret}")
+        return subprocess.CompletedProcess(command, 0, '{"result":"done"}', "")
+
+    monkeypatch.setattr(worker, "_run_child", run)
+    result = worker._run_maker(proposal, state, {"maker_agent": "backend-python-dev"})
+    lc.complete(
+        state.loop_id,
+        worker.project_dir,
+        proposal.action_id,
+        proposal.state_version,
+        result,
+        worker.lease_token,
+    )
+
+    completed = lc.find_journal_event(
+        state.loop_id, worker.project_dir, proposal.action_id, "completed"
+    )
+    assert completed is not None
+    assert completed["payload"]["result"]["maker"]["reports"] == [
+        {"kind": "environment", "summary": "Bad auth value [REDACTED]"}
+    ]
+    entry = lc.load_state(state.loop_id, worker.project_dir).maker_reports[0]
+    assert (entry["summary"], entry["count"], entry["first_iteration"]) == (
+        "Bad auth value [REDACTED]",
+        1,
+        3,
+    )
+    assert secret not in lc.state_path(state.loop_id, worker.project_dir).read_text(
+        encoding="utf-8"
+    )
+
+
 def test_docker_checker_infrastructure_result_satisfies_sealed_contract(tmp_path: Path) -> None:
     loop_id = "abcd1234-issue-1"
     project_dir, token = _seed_running_loop(tmp_path, loop_id)

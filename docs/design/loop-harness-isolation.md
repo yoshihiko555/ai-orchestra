@@ -63,6 +63,7 @@ Maker（`claude -p` が生成・実行するコード）は Issue 本文・PR �
 | ------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- |
 | git/gh push・PR 作成の資格情報        | 保持し、push/PR 作成は driver が実行（既存方針を継続）      | 一切持たない（コンテナに認証系ファイル・env を注入しない）            |
 | `.claude/loop/<loop_id>/` state/journal | rw、driver のみがアクセス                                  | **マウントしない**（同一 UID 残余リスクの解消。1.3 節）               |
+| Maker の報告用のディレクトリ（driver が action ごとに作る一時ディレクトリ） | rw（driver が空で作り、Maker の後に読んで消す） | Maker: rw（1:1 パス）／ Checker・classifier: **マウントしない**（2026-12-15 追加。ADR-20261215-076・EV-189） |
 | worktree ファイル                     | rw（Maker 実行前後の検証のため）                            | Maker: rw（1:1 パス）／ Checker: **ro**（確定方針 6）                  |
 | worktree の `.git` ポインタファイル   | rw（本来の `gitdir: <common_dir>/worktrees/<name>` を保持） | **ro overlay マウント**（Maker/Checker とも改ざん不可。4.3.2 節 Fix-3） |
 | 共有 git refs（`refs/heads/*` 全体）  | rw（driver 専任の CAS 更新。4 節）                          | **触れない**（Maker/Checker とも自身専用の ephemeral GIT_DIR 経由のみ。4 節） |
@@ -349,6 +350,9 @@ fast-forward-only の `fetch` + 期待値照合つき `update-ref`（CAS）を�
     ため `.git` だけが ro になる。**[Fix-3. Fix-16]**）
   - `<ephemeral_dir>` → 同パス、rw
   - `<common_dir>/objects` → 同パス、**ro**
+  - Maker の報告用のディレクトリ（host の一時ディレクトリ。`.claude/` の外） → 同パス、rw
+    （空で作り、root で動く driver では `<ephemeral_dir>` と同じく `protect_owner_only=False` で所有者を
+    合わせる。2026-12-15 追加。ADR-20261215-076・EV-156・EV-189）
 - env: 既存 `maker_env()`（層2 の認証剥奪。git/gh 資格情報を渡さない方針は継続）を使用する。
   **[ADR-20260906-053. Fix-16. 2026-09-07 最終決定]** `GIT_DIR`/`GIT_WORK_TREE` は **コンテナ内の
   いかなるプロセス（`claude -p` を含む）にも付与しない**。belt-and-braces（`claude -p` exec にだけ

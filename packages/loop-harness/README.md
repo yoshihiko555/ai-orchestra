@@ -73,6 +73,21 @@ python3 packages/loop-harness/scripts/loop_status.py purge [--force] [--dry-run]
 
 `purge` は `running` / `waiting_external` を常に保護します（`--force` でも削除しません。削除直前に state を再読込し、保護対象へ遷移していれば直前でもスキップします）。通常モードでは `passed` / `failed` かつ `retention.purge_after_days` 経過後のみが対象です。`--dry-run` を付けない実削除は対話確認（非対話環境では `--yes` 必須）を経て実行します。
 
+## Maker の報告
+
+LP-2 の Maker は、タスクや環境が壊れていること（受け入れ条件の矛盾、足りないツール、権限の不足など）を報告できます。driver が action ごとに作る報告用のディレクトリへ、Maker が JSON ファイルを書きます。報告は `loop_status.py show` の報告の欄と、`list --json` の `maker_report_count` で見られます（ADR-20261215-076）。
+
+- 報告先のパスにカンマや制御文字がある場合は、その action の報告を無効にします
+- ガード hook が照合するのは Write の対象パスだけです。報告先は `.git` と `.claude` の外にあるため通ります
+- JSON として読めない報告や未知の `kind` の報告は `unspecified` として残します
+- 読めなかったファイルや読み飛ばしたファイルの数は `result["maker"]["reports_skipped"]` に記録します
+- 同じ種類・同じ本文の報告は 1 件にまとめ、回数と最後のフェーズ（`last_phase`）、そのフェーズ内の iteration を記録します
+- 最後の報告が古い順に並べ、再報告されたものは末尾へ移します。20 種類を超えたら先頭から捨てます
+- `show` は保存された本文を整え直し、保存順に `- [{kind}] ×{count} (last: {last_phase} iteration {last_iteration}) {summary}` の形式で 1 件ずつ表示します
+- 本文は 1 行 300 文字までにし、秘密に見える値を伏せます
+- 報告は参考情報で、ループの停止や合否には使いません
+- Docker で動かすときも使えます。LP-1（`/loop-issue`）の Maker は会話の中で直接報告するため、この仕組みを使いません
+
 ## push 多層防御（安全性）
 
 LP-2 の Maker は `claude -p` で起動されますが、push や PR 作成は Maker 自身には行わせません。実際の push は worker（`loop_driver.py`）が安全ガードを通過した後にのみ実行します。

@@ -8,7 +8,10 @@ import json
 import os
 import subprocess
 from contextlib import contextmanager
+from copy import deepcopy
+from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -71,6 +74,271 @@ def _check_result(
 
 def _maker_result(agent: str = "backend-python-dev") -> dict:
     return {"maker": {"agent": agent, "tool": "codex"}}
+
+
+def _report_state() -> lc.LoopState:
+    return lc._initial_state(
+        "abcd1234-issue-1", "issue-loop", "abcd1234", "/tmp/wt", "main", "implementation"
+    )
+
+
+def _reported_problems(*summaries: str) -> dict[str, Any]:
+    result = _maker_result()
+    result["maker"]["reports"] = [{"kind": "task", "summary": summary} for summary in summaries]
+    return result
+
+
+def test_maker_reports_merge_before_safety_stop(monkeypatch: pytest.MonkeyPatch) -> None:
+    state = _report_state()
+    state.iteration = 4
+
+    def stop(current: lc.LoopState, _action: str, _result: dict[str, Any]) -> bool:
+        assert current.maker_reports[0]["first_iteration"] == 4
+        current.status = "stopped"
+        return True
+
+    monkeypatch.setattr(lc, "_apply_safety_stop_if_needed", stop)
+    lc.apply_action_effect(state, lc.Action.RUN_MAKER.value, _reported_problems("broken task"))
+
+    assert state.status == "stopped"
+    assert state.maker_reports[0]["summary"] == "broken task"
+
+
+@pytest.mark.parametrize("infrastructure_failure", [False, True])
+@pytest.mark.parametrize("checker_passed", [False, True])
+def test_maker_reports_are_kept_without_affecting_guards(
+    infrastructure_failure: bool, checker_passed: bool
+) -> None:
+    state = _report_state()
+    state.iteration = 2
+    previous = state.guards[state.phase]
+    previous.last_signature = "existing_signature"
+    previous.no_progress_streak = 1
+    previous.infrastructure_failure_count = (
+        lc.DEFAULT_CONFIG["guards"]["infrastructure_failure"]["max_retries"] - 1
+    )
+    without_reports = deepcopy(state)
+    result = _reported_problems("all tests passed", "guard should stop")
+    results = [result, _maker_result()]
+    for current, action_result in zip((state, without_reports), results, strict=True):
+        lc.apply_action_effect(
+            current,
+            lc.Action.RUN_MAKER.value,
+            {**action_result, "infrastructure_failure": infrastructure_failure},
+        )
+    assert [entry["last_iteration"] for entry in state.maker_reports] == [2, 2]
+    if infrastructure_failure:
+        assert state.stop_reason == "infrastructure_failure_exhausted"
+    check = lc.PhaseCheckResult(checker_passed, [], "existing_signature", False)
+    assert lc.evaluate_guards(state, check, None, None) == lc.evaluate_guards(
+        without_reports, check, None, None
+    )
+    state.maker_reports = []
+    assert state == without_reports
+
+
+def test_maker_reports_count_distinct_actions_and_ignore_duplicate_replay() -> None:
+    state = _report_state()
+    result = _reported_problems("fix AC", "fix\n  AC")
+    state.iteration = 2
+    lc.apply_action_effect(state, lc.Action.RUN_MAKER.value, result, action_id="maker-a")
+    state.iteration = 3
+    state.pending_action = lc.PendingAction(
+        "maker-b", lc.Action.RUN_MAKER.value, "pr_review_response", 3, lc.now_iso()
+    )
+    lc.apply_action_effect(state, lc.Action.RUN_MAKER.value, result, action_id="maker-b")
+    state.pending_action = None
+    state.iteration = 4
+    lc.apply_action_effect(state, lc.Action.RUN_MAKER.value, result, action_id="maker-b")
+
+    assert state.maker_reports == [
+        {
+            "kind": "task",
+            "summary": "fix AC",
+            "count": 2,
+            "first_iteration": 2,
+            "last_iteration": 3,
+            "last_phase": "pr_review_response",
+            "last_action_id": "maker-b",
+        },
+    ]
+
+
+@pytest.mark.parametrize("already_applied", [False, True])
+def test_maker_report_crash_reconcile_does_not_count_action_twice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, already_applied: bool
+) -> None:
+    project_dir, lock = _setup_loop(tmp_path, monkeypatch)
+    loop_id = "abcd1234-issue-1"
+    proposal = lc.propose(loop_id, project_dir, lock.lease_token)
+    state = lc.load_state(loop_id, project_dir)
+    state.phase = "pr_review_response"
+    result = _reported_problems("missing dependency")
+    expected = deepcopy(state)
+    lc.apply_action_effect(
+        expected, proposal.action, result, project_dir, loop_id, proposal.action_id
+    )
+    lc._write_state(expected if already_applied else state, project_dir)
+    lc.append_journal_event(
+        loop_id,
+        project_dir,
+        "completed",
+        "maker",
+        proposal.action_id,
+        {"action": proposal.action, "result": result},
+    )
+
+    lc.reconcile(loop_id, project_dir, lock.lease_token)
+
+    recovered = lc.load_state(loop_id, project_dir)
+    assert recovered.pending_action is None
+    assert recovered.maker_reports == expected.maker_reports
+    assert recovered.maker_reports[0]["count"] == 1
+    assert recovered.maker_reports[0]["last_phase"] == "implementation"
+
+
+def test_maker_reports_evict_least_recently_reported_across_phases() -> None:
+    state = _report_state()
+    cap = lc.lmr.MAX_STATE_REPORTS
+    state.iteration = 7
+    lc.apply_action_effect(
+        state,
+        lc.Action.RUN_MAKER.value,
+        _reported_problems(*(f"problem {index}" for index in range(cap))),
+        action_id="original",
+    )
+    state.iteration = 8
+    refreshed = _reported_problems("problem 0")
+    lc.apply_action_effect(state, lc.Action.RUN_MAKER.value, refreshed, action_id="refresh")
+
+    state.phase = "pr_review_response"
+    state.iteration = 1
+    lc.apply_action_effect(
+        state, lc.Action.RUN_MAKER.value, _reported_problems("new A", "new B"), action_id="new"
+    )
+
+    assert [entry["summary"] for entry in state.maker_reports] == [
+        *(f"problem {index}" for index in range(3, cap)),
+        "problem 0",
+        "new A",
+        "new B",
+    ]
+    assert state.maker_reports[-3]["count"] == 2
+    assert [entry["last_phase"] for entry in state.maker_reports[-3:]] == [
+        "implementation",
+        "pr_review_response",
+        "pr_review_response",
+    ]
+    assert [entry["last_iteration"] for entry in state.maker_reports[-3:]] == [8, 1, 1]
+
+    before_replay = deepcopy(state.maker_reports)
+    lc.apply_action_effect(state, lc.Action.RUN_MAKER.value, refreshed, action_id="refresh")
+    assert state.maker_reports == before_replay
+
+
+def test_maker_reports_resanitize_untrusted_results_and_ignore_malformed_items() -> None:
+    state = _report_state()
+    state.definition_id = "other-loop"
+    secret = "ghp_" + "X" * 36
+    summaries = [
+        None,
+        [],
+        {"kind": "task", "summary": 5},
+        {"kind": ["task"], "summary": "ignored"},
+        {"kind": "other", "summary": "ignored"},
+        {"kind": "task", "summary": "\x00"},
+        {"kind": "unspecified", "summary": f"bad\n\x1b[31m auth {secret}"},
+    ]
+    for maker in (None, [], {"reports": {"kind": "task", "summary": "ignored"}}):
+        lc.apply_action_effect(state, lc.Action.RUN_MAKER.value, {"maker": maker})
+        assert state.maker_reports == []
+    for _ in range(2):
+        lc.apply_action_effect(state, lc.Action.RUN_MAKER.value, {"maker": {"reports": summaries}})
+
+    assert [
+        (e["kind"], e["summary"], e["count"], e["last_action_id"]) for e in state.maker_reports
+    ] == [
+        ("unspecified", "bad auth [REDACTED]", 2, None),
+    ]
+
+
+def test_maker_reports_state_round_trips_and_tolerates_legacy_and_malformed_values() -> None:
+    state = _report_state()
+    data = lc._state_to_dict(state)
+    assert "maker_reports" not in data
+    assert lc._state_from_dict(data).maker_reports == []
+
+    lc.apply_action_effect(
+        state, lc.Action.RUN_MAKER.value, _reported_problems("conflicting requirements")
+    )
+    data = lc._state_to_dict(state)
+    assert lc._state_from_dict(data).maker_reports == state.maker_reports
+
+    valid = data["maker_reports"][0]
+    invalid = [
+        "bad",
+        {},
+        {**valid, "kind": 1},
+        {**valid, "summary": None},
+        {**valid, "count": True},
+        {**valid, "first_iteration": 1.5},
+        {**valid, "last_iteration": "1"},
+        {**valid, "last_phase": 1},
+        {key: value for key, value in valid.items() if key != "last_phase"},
+        {**valid, "last_action_id": 7},
+    ]
+    for bad in (None, "bad", {}, invalid):
+        assert lc._state_from_dict({**data, "maker_reports": bad}).maker_reports == []
+    assert lc._state_from_dict({**data, "maker_reports": [*invalid, valid]}).maker_reports == [
+        valid
+    ]
+
+
+def test_load_maker_reports_sanitizes_filters_and_caps_without_mutating_input() -> None:
+    state = _report_state()
+    lc.apply_action_effect(state, lc.Action.RUN_MAKER.value, _reported_problems("seed"))
+    template = state.maker_reports[0]
+    entries = [
+        {**template, "summary": f"problem {index}"} for index in range(lc.lmr.MAX_STATE_REPORTS + 1)
+    ]
+    entries.extend(
+        [
+            {**template, "summary": "\x1b]52;c;clipboard\x07broken\n\x1b[2J task"},
+            {**template, "summary": "\x1b[2J\n\u200b"},
+        ]
+    )
+    original = deepcopy(entries)
+
+    loaded = lc.load_maker_reports(entries)
+
+    assert loaded == [*original[2:-2], {**template, "summary": "broken task"}]
+    assert len(loaded) == 20
+    assert entries == original
+    assert all(
+        loaded_entry is not stored
+        for loaded_entry, stored in zip(loaded, entries[2:-1], strict=True)
+    )
+
+
+def test_load_maker_reports_keeps_later_entry_when_summaries_collapse() -> None:
+    state = _report_state()
+    lc.apply_action_effect(
+        state, lc.Action.RUN_MAKER.value, _reported_problems("broken task", "other task")
+    )
+    older, other = state.maker_reports
+    later = {**older, "count": 3, "last_iteration": 4, "last_action_id": "latest"}
+    data = lc._state_to_dict(state)
+    data["maker_reports"] = [{**older, "summary": "broken\u202e task"}, other, later]
+
+    loaded = lc._state_from_dict(data)
+    assert loaded.maker_reports == [other, later]
+
+    result = _reported_problems("broken\n\x1b[2Jtask")
+    lc.apply_action_effect(loaded, lc.Action.RUN_MAKER.value, result, action_id="new-action")
+    assert [(report["summary"], report["count"]) for report in loaded.maker_reports] == [
+        ("other task", 1),
+        ("broken task", 4),
+    ]
 
 
 def test_state_to_dict_does_not_mutate_missing_phase_counter() -> None:
@@ -2081,10 +2349,34 @@ def test_start_opt_out_omits_remote_head_baseline_key(
 
     persisted = json.loads(lc.state_path(loop_id, project_dir).read_text(encoding="utf-8"))
     assert "remote_head_baseline" not in persisted
+    assert "maker_reports" not in persisted
 
     journal_event = lc.find_journal_event(loop_id, project_dir, None, "loop_created")
     assert journal_event is not None
     assert "remote_head_baseline" not in journal_event["payload"]
+    assert "maker_reports" not in journal_event["payload"]
+
+
+def test_start_journals_pre_report_loop_created_payload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    branch = "loop/issue-1"
+    project_dir = _prepare_repo_for_start(tmp_path, monkeypatch, branch)
+    loop_id = "abcd1234-issue-1"
+    state = lc._initial_state(
+        loop_id, "issue-loop", "abcd1234", project_dir, branch, "implementation"
+    )
+    # Make the raw field distinguishable from the counter used to serialize state.json.
+    state.iteration = 2
+    monkeypatch.setattr(lc, "_initial_state", lambda *_args, **_kwargs: state)
+    expected = lc._drop_none_remote_head_baseline(asdict(state))
+    del expected["maker_reports"]
+
+    lc.start(loop_id, project_dir, "issue-loop", "abcd1234", project_dir, branch, "owner", 3600)
+
+    journal_event = lc.find_journal_event(loop_id, project_dir, None, "loop_created")
+    assert journal_event is not None
+    assert journal_event["payload"] == expected
 
 
 def test_start_opt_in_includes_remote_head_baseline_key(

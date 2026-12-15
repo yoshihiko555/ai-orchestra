@@ -130,6 +130,7 @@ def test_render_json_round_trips_expected_fields(tmp_path: Path) -> None:
             "created_at": data[0]["created_at"],
             "updated_at": data[0]["updated_at"],
             "pr_number": None,
+            "maker_report_count": 0,
         }
     ]
 
@@ -164,6 +165,43 @@ def test_main_list_json_output(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert exit_code == 0
     data = json.loads(capsys.readouterr().out)
     assert data[0]["loop_id"] == "abcd1234-issue-1"
+
+
+def test_list_json_counts_distinct_maker_reports_and_table_stays_the_same(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _init_repo(tmp_path)
+    state = _seed_state(tmp_path, "abcd1234-issue-1")
+    before = status.render_table(status.collect_summaries(str(tmp_path)))
+    _seed_state_with_maker_reports(state, str(tmp_path))
+
+    assert status.main(["list", "--project", str(tmp_path), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)[0]["maker_report_count"] == 2
+    assert status.render_table(status.collect_summaries(str(tmp_path))) == before
+
+
+def _seed_state_with_maker_reports(state: lc.LoopState, project_dir: str) -> None:
+    state.maker_reports = [
+        {
+            "kind": "task",
+            "summary": "conflicting acceptance criteria",
+            "count": 3,
+            "first_iteration": 1,
+            "last_iteration": 4,
+            "last_phase": "implementation",
+            "last_action_id": "maker-d",
+        },
+        {
+            "kind": "environment",
+            "summary": "pytest is missing",
+            "count": 1,
+            "first_iteration": 1,
+            "last_iteration": 1,
+            "last_phase": "pr_review_response",
+            "last_action_id": "maker-c",
+        },
+    ]
+    lc._write_state(state, project_dir)
 
 
 # --------------------------------------------------------------------------------------------
@@ -223,6 +261,56 @@ def test_format_show_includes_state_and_journal_label() -> None:
     assert '"loop_id": "abcd1234-issue-1"' in text
     assert "last 1 journal entries" in text
     assert '"event": "pending"' in text
+    assert "Maker reports" not in text
+
+
+def test_show_lists_maker_report_details_after_state_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _init_repo(tmp_path)
+    state = _seed_state(tmp_path, "abcd1234-issue-1")
+    _seed_state_with_maker_reports(state, str(tmp_path))
+
+    assert status.main(["show", "--project", str(tmp_path), "--loop-id", state.loop_id]) == 0
+    output = capsys.readouterr().out
+    state_json, remainder = output.split("\n\n--- Maker reports ---\n")
+    assert json.loads(state_json)["maker_reports"] == state.maker_reports
+    report_lines, _ = remainder.split("\n\n", 1)
+    assert report_lines.splitlines() == [
+        "- [task] ×3 (last: implementation iteration 4) conflicting acceptance criteria",
+        "- [environment] ×1 (last: pr_review_response iteration 1) pytest is missing",
+    ]
+    assert remainder.endswith("--- last 0 journal entries ---\n\n")
+
+
+def test_format_show_skips_malformed_maker_reports() -> None:
+    malformed = {"maker_reports": [{"kind": "task"}, "x"], "loop_id": "l"}
+    output = status.format_show(malformed, [], full_journal=False)
+    assert "--- Maker reports ---" not in output
+
+
+def test_format_show_strips_terminal_escapes_from_tampered_maker_report() -> None:
+    state = {
+        "loop_id": "abcd1234-issue-1",
+        "maker_reports": [
+            {
+                "kind": "task",
+                "summary": "\x1b]52;c;clipboard\x07broken\x1b[2J task",
+                "count": 1,
+                "first_iteration": 1,
+                "last_iteration": 1,
+                "last_phase": "implementation",
+                "last_action_id": "maker-a",
+            }
+        ],
+    }
+
+    output = status.format_show(state, [], full_journal=False)
+
+    assert "\x1b" not in output
+    _, report_section = output.split("\n\n--- Maker reports ---\n")
+    expected = "- [task] ×1 (last: implementation iteration 1) broken task"
+    assert report_section.splitlines()[0] == expected
 
 
 def test_main_show_raises_reports_error_and_exit_code(
