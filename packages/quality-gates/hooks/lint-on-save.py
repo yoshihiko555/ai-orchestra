@@ -287,8 +287,7 @@ def main() -> None:
         if not results:
             sys.exit(0)
 
-        # 実際に動いたツールだけをユーザーへ通知する。EV-22: formatter/linter
-        # の出力に秘匿情報が含まれる場合に備えマスクしてから通知する。
+        # 失敗があれば、実際に動いたツールの出力をマスクしてまとめて通知する（EV-22）。
         messages = []
         has_issues = False
         for result in results:
@@ -299,12 +298,11 @@ def main() -> None:
                 has_issues = True
                 messages.append(f"✗ {result['name']}: {mask_secrets(result['output'])}")
 
-        if messages:
-            status = "Issues found" if has_issues else "OK"
+        if has_issues:
             output = {
                 "hookSpecificOutput": {
                     "hookEventName": "PostToolUse",
-                    "additionalContext": f"[Lint {status}] {file_path}\n" + "\n".join(messages),
+                    "additionalContext": f"[Lint Issues found] {file_path}\n" + "\n".join(messages),
                 }
             }
             print(json.dumps(output))

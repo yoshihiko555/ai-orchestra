@@ -94,6 +94,7 @@ def run_agent_loop(
     on_progress: Callable[[int, TokenUsage], None],
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
+    effort: str | None = None,
 ) -> AgentResult:
     messages = [
         SystemMessage(
@@ -136,8 +137,15 @@ def run_agent_loop(
             stop_reason, summary = "timeout", True
         if summary:
             messages.append(UserMessage(_SUMMARY_INSTRUCTION))
+        # まとめでも道具の定義は変えず tool_choice で止める。定義を変えると、会話の prefix に結び付く Claude の thinking が無効になる。
         request = ToolTurnRequest(
-            model, tuple(messages), () if summary else definitions, timeout_sec, max_output_tokens
+            model,
+            tuple(messages),
+            definitions,
+            timeout_sec,
+            max_output_tokens,
+            tool_choice="none" if summary and definitions else None,
+            effort=effort,
         )
         try:
             response = call_with_rate_limit_retry(

@@ -27,7 +27,7 @@
 | `check-context-optimization.py` | PreToolUse (Read/Grep/Bash)                    | 大きすぎる読み込みや `cat` 利用等を検出し、エスカレーション戦略への切り替えを提案。絞り込み済みの検索（`-c`・`-l`・`-maxdepth`、`\| head`・`\| wc -l`）には出さず、Read と Bash の注意は同じセッションでは種類ごとに 1 回（サブエージェントは別に 1 回） |
 | `post-implementation-review.py` | PostToolUse (Edit/Write)                       | 変更ファイル数3以上または変更行数100以上でレビューを提案（TTL 24時間で再武装）              |
 | `post-test-analysis.py`         | PostToolUse (Bash)                             | テスト実行結果を分析し `quality_gate` イベントを記録。失敗時は既定でブロック（exit code 2）し、Codex への相談を `general-purpose` サブエージェントに渡す呼び出し例を示す |
-| `lint-on-save.py`               | PostToolUse (Edit/Write)                       | ファイル種別ごとの formatter/linter を実行し結果を報告                                      |
+| `lint-on-save.py`               | PostToolUse (Edit/Write)                       | ファイル種別ごとの formatter/linter を実行し、失敗があるときだけ結果を報告                  |
 | `test-tampering-detector.py`    | PostToolUse (Edit/Write/Bash/Delete/MultiEdit) | skip 追加・抑制コメント・テストファイル削除を検知                                           |
 | `test-gate-checker.py`          | PostToolUse (Edit/Write)                       | 大きな変更後にテスト未実行を検知し実行を提案                                                |
 | `turn-end-summary.py`           | Stop                                           | working-context / plan ファイル（`.claude/plans/*.md`）から次ターン向け `systemMessage` を生成                          |

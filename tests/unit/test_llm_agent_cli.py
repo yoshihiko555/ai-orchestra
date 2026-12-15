@@ -28,7 +28,10 @@ def project(tmp_path, monkeypatch):
     config_dir.mkdir(parents=True)
     config = {
         "api": {
-            "providers": {"gemini": {"enabled": True, "model": "test-model"}},
+            "providers": {
+                "gemini": {"enabled": True, "model": "test-model"},
+                "anthropic": {"enabled": True, "model": "claude-sonnet-5-5"},
+            },
             "profiles": {
                 "p": {
                     "provider": "gemini",
@@ -246,8 +249,29 @@ def test_local_profile_turn_limit_reaches_execution(monkeypatch, project, turn, 
     assert code == 12
     assert (result["status"], result["stop_reason"]) == ("partial", "max_turns")
     assert turn.call_count == 2
-    assert turn.call_args_list[0].args[1].tools
-    assert turn.call_args_list[1].args[1].tools == ()
+    initial, summary = [call.args[1] for call in turn.call_args_list]
+    assert initial.tools
+    assert initial.tools == summary.tools
+    assert initial.tool_choice is None
+    assert summary.tool_choice == "none"
+
+
+@pytest.mark.parametrize("effort", [None, "low"])
+def test_agent_threads_anthropic_profile_effort_into_each_turn(monkeypatch, project, turn, effort):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-private-credentialmarker")
+    fields = {"provider": "anthropic", "limits": {"max_turns": 1}}
+    if effort is not None:
+        fields["effort"] = effort
+    _local(project, {"p": fields})
+    turn.side_effect = [_response(calls=(_read(),)), _response("要約")]
+
+    assert _agent(monkeypatch, project) == 12
+
+    assert turn.call_count == 2
+    for call in turn.call_args_list:
+        provider, request, _ = call.args
+        assert provider == "anthropic"
+        assert request.effort == effort
 
 
 @pytest.mark.parametrize("output_files", [False, True])
@@ -339,7 +363,9 @@ def test_tools_are_disabled_when_profile_does_not_allow_repo_read(
 
     assert _agent(monkeypatch, project, profile="no-tools") == 0
 
-    assert turn.call_args.args[1].tools == ()
+    request = turn.call_args.args[1]
+    assert request.tools == ()
+    assert request.tool_choice is None
     assert json.loads(capsys.readouterr().out)["files_read"] == []
 
 

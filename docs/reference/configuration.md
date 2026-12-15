@@ -302,6 +302,7 @@ local は既存の deep_merge 規則に従い、mapping はキーごとに上書
 | `api.profiles.<name>.features.attachments` | 真偽値。省略時は false。`--attach` を許可する |
 | `api.profiles.<name>.limits.timeout_sec` | 正の有限数の秒。省略時は120秒 |
 | `api.profiles.<name>.limits.max_output_tokens` | 正の整数。省略時は provider が anthropic なら16000、それ以外は4096 |
+| `api.profiles.<name>.effort` | 任意。`low`・`medium`・`high`・`xhigh`・`max` のいずれか（大文字小文字を区別）。provider が anthropic のプロファイルだけに書ける。ほかのプロバイダに書いた場合と、ほかの値（空文字・null を含む）は不正。省略時は ask が `medium`、agent はモデルの既定（ADR-20261215-078）。adaptive thinking を使うモデル（Claude 4.6 以降）向けで、モデルが受け付けない値は API エラーになる。古いモデル（Sonnet 4.5・Haiku 4.5 など）では、agent は any-llm が予算型の thinking（出力上限から 1024 を引いた量まで）に変換するため、回答が出力上限で切れやすい |
 
 `features`・`limits` の未知のキーは検査されず、無視される。一方、`tools` は下記のagent用設定のとおり、`repo_read` 以外のキーがあると不正になる。
 
@@ -313,7 +314,7 @@ local は既存の deep_merge 規則に従い、mapping はキーごとに上書
 `llm ask` は通常1回だけ呼び出す。一時的な `rate_limited` の場合だけ、2秒、4秒と待って
 合計3回まで試行する。`quota_exhausted` と `auth_error` は再試行しない。
 SDK 内部の自動再試行は無効にする。
-Anthropic への `llm ask` は effort を `medium` にして送る（設定では変えられない）。effort を受け付けないモデル（Sonnet 4.5・Haiku 4.5 など）を指定すると、API エラー（終了コード7）になる。出力上限が16000より低い古いモデルを使うプロファイルでは、`max_output_tokens` を指定する。
+Anthropic への `llm ask` は effort を、プロファイルの `effort` があればその値、無ければ `medium` にして送る。`llm agent` はプロファイルに `effort` があるときだけ、adaptive thinking とともにその値を送る。effort を受け付けないモデル（Sonnet 4.5・Haiku 4.5 など）を指定すると、API エラー（終了コード7）になる。出力上限が16000より低い古いモデルを使うプロファイルでは、`max_output_tokens` を指定する。
 
 キーの解決順は `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` → `~/.config/orchex/credentials`。
 空の環境変数は未設定として扱う。`GOOGLE_API_KEY` は orchex のキー解決には使わない。
@@ -418,7 +419,7 @@ unverified_count は従来どおり未確認根拠の件数を返す。
 すべての形式の根拠のverifiedは、ファイルの実在・行範囲・その実行での読取記録の3条件で決める。
 不正な根拠要素も未確認として残す。verifiedは主張の意味的な正しさを保証するものではない。
 
-探索上限では未実行の道具にエラー結果を渡し、道具なしのまとめを1回だけ要求する。
+探索上限では未実行の道具にエラー結果を渡し、道具を呼べないまとめを1回だけ要求する。まとめの要求でも道具の定義は変えず、`tool_choice` を `none` にする（途中で道具の定義を変えると Claude の thinking ブロックが無効になるため。ADR-20261215-077）。
 rate_limitedだけを設定どおり再試行し、quota_exhausted / auth_errorは即時停止する。
 再試行待ちも実行時間に含める。実行時間の判定はAPI要求の間で行い、
 進行中の要求はtimeout_secに従う。上限後のまとめは探索の予算外で行う。

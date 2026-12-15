@@ -12,6 +12,7 @@ from api_credentials import PROVIDERS, resolve_api_key
 SDK_MODULES = {"anthropic": "anthropic", "openai": "openai", "gemini": "google.genai"}
 _DEFAULT_MAX_OUTPUT_TOKENS = 4096
 _ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS = 16000
+_ANTHROPIC_EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_.:/@+=\-]+")
 
 
@@ -30,6 +31,7 @@ class ResolvedProfile:
     timeout_sec: float
     max_output_tokens: int
     warnings: tuple[str, ...]
+    effort: str | None = None
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,15 @@ def resolve_profile(config: dict, name: str) -> ResolvedProfile:
     provider = profile.get("provider")
     if not isinstance(provider, str) or provider not in PROVIDERS:
         raise ProfileError("API プロファイルの provider が未対応です。")
+    effort = profile.get("effort")
+    if "effort" in profile and provider != "anthropic":
+        raise ProfileError(
+            "API プロファイルの effort が不正です。provider が anthropic のときだけ書けます。"
+        )
+    if "effort" in profile and (not isinstance(effort, str) or effort not in _ANTHROPIC_EFFORTS):
+        raise ProfileError(
+            "API プロファイルの effort が不正です。low / medium / high / xhigh / max のいずれかを指定してください。"
+        )
     providers = _mapping(api.get("providers"), "providers")
     settings = _mapping(providers.get(provider), "provider")
     provider_enabled = settings.get("enabled", True)
@@ -129,6 +140,7 @@ def resolve_profile(config: dict, name: str) -> ResolvedProfile:
         float(timeout),
         tokens,
         warnings,
+        effort=effort,
     )
 
 

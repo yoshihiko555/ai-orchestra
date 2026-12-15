@@ -492,6 +492,8 @@ def resolve_agent_routing(agent_name: str, config: dict) -> dict:
                 values = asdict(profile)
                 notes.extend(values.pop("warnings"))
                 values.pop("provider_enabled")
+                # effort は llm ask / agent がプロファイルから読む。routing には出さない。
+                values.pop("effort")
                 routing["api"] = values
         except (ProfileError, CredentialsError) as exc:
             routing["tool"] = "claude-direct"
