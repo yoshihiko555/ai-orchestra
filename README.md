@@ -506,6 +506,7 @@ Anthropic のストリーム開始後に届くエラーは、イベントのエ�
 読み取り道具を使って探索し、根拠の検証結果を含むJSONを返します。設定例は上記の設定リファレンスを参照してください。
 repo-reader は Gemini の読み取り用プロファイルとして既定で配布され、local 設定なしで使えます。spec-reviewer と reverse-coordinator が `.local.yaml` で `tool: api` を選んだときの接続先です（既定は agy）。
 `--output ./out` を付けると、空の出力先へ `progress.json`・`result.json`・`exit` を書きます。
+`progress.json` と `result.json` の `tokens` には `input`・`output`・`total` と、入力の内訳 `cache_read`・`cache_write`（プロバイダが報告しない場合は 0）が入ります。
 往復・トークン・時間の上限では一度まとめて partial を返し、利用枠不足・認証エラーでは即時停止します。
 上限に達する前に本文も道具の呼び出しも無い応答で止まった場合は `empty_response`、モデルが安全や引用などの理由で回答を止めた場合（Anthropic の refusal、Gemini の SAFETY・RECITATION など）は道具を実行せずに `content_filter` とし、どちらも answer を空にした partial（終了コード 12）を返します。
 Anthropic のプロファイルで `llm agent` を使う場合、変換に使う any-llm の制約で thinking ブロックの一部が次の往復へ渡りません（複数の thinking は 1 つにまとまり、`redacted_thinking` は捨てられます）。既定の repo-reader と research は Gemini のため影響しません。

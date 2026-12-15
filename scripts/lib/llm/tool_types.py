@@ -62,13 +62,21 @@ class ToolTurnRequest:
 class TokenUsage:
     input_tokens: int
     output_tokens: int
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
 
     @property
     def total(self) -> int:
         return self.input_tokens + self.output_tokens
 
     def to_dict(self) -> dict[str, int]:
-        return {"input": self.input_tokens, "output": self.output_tokens, "total": self.total}
+        return {
+            "input": self.input_tokens,
+            "output": self.output_tokens,
+            "total": self.total,
+            "cache_read": self.cache_read_tokens,
+            "cache_write": self.cache_write_tokens,
+        }
 
 
 @dataclass(frozen=True)

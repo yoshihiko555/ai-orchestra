@@ -86,8 +86,8 @@ questions:
   - parse_final_answer、verify_citations、RepoReadTools.check_citation の順に進み、実在・行範囲と ledger の読取範囲を照合する
   evidence:
   - path: scripts/lib/llm/agent_loop.py
-    start_line: 197
-    end_line: 201
+    start_line: 199
+    end_line: 203
     contains: citations = verify_citations
   - path: scripts/lib/llm/tools/repo_read.py
     start_line: 130
@@ -183,8 +183,8 @@ questions:
     end_line: 145
     contains: return self.ledger.check_citation(
   - path: scripts/lib/llm/agent_loop.py
-    start_line: 197
-    end_line: 201
+    start_line: 199
+    end_line: 203
     contains: tools.check_citation
 - id: X-03
   category: cross_file

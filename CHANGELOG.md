@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Antigravity CLI（`agy`）連携の復活（ADR-20261201-074）**: `cli-tools.yaml` の `antigravity:` 節（`enabled` / `model` / `model_allowlist` / `flags`）と `tool: antigravity` を再び使える。改変していない `agy` を `agy -p` で呼ぶ形に限り、`antigravity-delegation` ルールと `/antigravity-system` スキルが手順と規約上の禁止事項を示す。`agy` が未導入・使えない・空の回答のときは `claude-direct` に戻る。`agy` を使わないプロジェクトは `cli-tools.local.yaml` の `antigravity.enabled: false` で止める。API で調べたいときは `agents.researcher.tool: api` にする。
 - **`agy` の呼び出しを監査ログに記録し、モデルを切り替えられるようにした**: `cli_call` に `agy -p` を含める。`scripts/set-model.py antigravity <model>`（`task model:antigravity`）で `antigravity.model` と関連文書を更新する。
+- **`orchex llm agent` の使用量にキャッシュの読み取りと書き込みのトークン数を追加**: `result.json`・`progress.json` の `tokens` に、入力の内訳として `cache_read`・`cache_write` が入る。
 
 ### Changed
 

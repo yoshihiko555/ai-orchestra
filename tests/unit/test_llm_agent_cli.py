@@ -114,7 +114,7 @@ def test_agent_stdout_has_public_result_schema(monkeypatch, project, turn, capsy
         "status": "complete",
         "stop_reason": None,
         "turns": 2,
-        "tokens": {"input": 4, "output": 2, "total": 6},
+        "tokens": {"input": 4, "output": 2, "total": 6, "cache_read": 0, "cache_write": 0},
         "answer": "回答",
         "citations": [{**citation, "verified": True}],
         "files_read": ["a.py"],
@@ -152,12 +152,14 @@ def test_output_files_include_live_progress_and_completion_result(
                 "input": 2 * len(observed),
                 "output": len(observed),
                 "total": 3 * len(observed),
+                "cache_read": len(observed),
+                "cache_write": 0,
             }
         observed.append(request)
         return (
-            _response(calls=(_read(str(len(observed))),))
+            _response(calls=(_read(str(len(observed))),), cache_read_tokens=1)
             if len(observed) < 3
-            else _response("完了")
+            else _response("完了", cache_write_tokens=1)
         )
 
     turn.side_effect = call
@@ -170,7 +172,17 @@ def test_output_files_include_live_progress_and_completion_result(
     progress = json.loads((output / "progress.json").read_text(encoding="utf-8"))
     assert result["status"] == "complete"
     assert result["turns"] == progress["turns"] == 3
-    assert result["tokens"] == progress["tokens"] == {"input": 6, "output": 3, "total": 9}
+    assert (
+        result["tokens"]
+        == progress["tokens"]
+        == {
+            "input": 6,
+            "output": 3,
+            "total": 9,
+            "cache_read": 2,
+            "cache_write": 1,
+        }
+    )
     assert (output / "exit").read_text(encoding="utf-8") == "0\n"
 
 
