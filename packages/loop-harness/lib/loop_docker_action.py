@@ -265,6 +265,7 @@ class DockerActionRuntime:
         self._isolated_network: str | None = None
         self.git_session: git_ephemeral.EphemeralGitSession | None = None
         self.settings_bundle: docker_settings.DockerSettingsBundle | None = None
+        self.maker_report_dir: Path | None = None
         self._started = False
         self._scenario_start_attempted = False
         self._scenario_removed = False
@@ -693,8 +694,10 @@ class DockerActionRuntime:
             self._raise_if_cancelled_locked()
 
     def _prepare_mounts(self) -> tuple[tuple[Any, ...], dict[str, str], Path]:
+        # Only the Maker gets an extra read-write bind mount of its report dir at the same path.
         if self.request.kind == "classifier":
             return (), {}, Path("/tmp")
+        report_mounts: tuple[git_ephemeral.BindMountSpec, ...] = ()
         if self.request.kind == "maker":
             # Codex review, PR #262, High (round 3): this chown must run *before*
             # prepare_ephemeral_git() below, not after build_maker_git_mount_spec(). The
@@ -751,6 +754,13 @@ class DockerActionRuntime:
             _align_mount_ownership_or_raise(
                 self.git_session.ephemeral_dir, protect_owner_only=False
             )
+            if self.maker_report_dir is not None:
+                _align_mount_ownership_or_raise(self.maker_report_dir, protect_owner_only=False)
+                report_mounts = (
+                    git_ephemeral.BindMountSpec(
+                        self.maker_report_dir, self.maker_report_dir, False
+                    ),
+                )
         else:
             # validate_isolation_config() already enforces this for config-built requests.
             # Keep the runtime assertion as defense-in-depth for directly constructed requests.
@@ -787,7 +797,7 @@ class DockerActionRuntime:
             True,
         )
         return (
-            (*git_mounts.mounts, trusted_mount),
+            (*git_mounts.mounts, trusted_mount, *report_mounts),
             dict(git_mounts.env),
             self.request.worktree_path,
         )

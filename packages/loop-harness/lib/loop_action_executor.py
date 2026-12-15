@@ -21,6 +21,9 @@ class HostActionExecutor:
     def __init__(self, host_child_runner: HostChildRunner) -> None:
         self._host_child_runner = host_child_runner
 
+    def set_maker_report_dir(self, _path: Path) -> None:
+        return
+
     def execute_claude(
         self,
         command: list[str],
@@ -58,6 +61,9 @@ class DockerActionExecutor:
 
     def __init__(self, runtime: docker_action.DockerActionRuntime) -> None:
         self.runtime = runtime
+
+    def set_maker_report_dir(self, path: Path) -> None:
+        self.runtime.maker_report_dir = path
 
     def execute_claude(
         self,

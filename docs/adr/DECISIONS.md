@@ -88,3 +88,4 @@ AI Orchestra プロジェクトの意思決定記録。
 | [ADR-20261129-073](./ADR-20261129-073.md) | `/order` は実装と一緒に書くテストを実装のタスクに含め、テストだけのタスクを tester に渡す | accepted | 2026-11-29 |
 | [ADR-20261201-074](./ADR-20261201-074.md) | Antigravity CLI の連携を、規約が許す headless のサブエージェント呼び出しとして復活させ、調査の既定に戻す | accepted | 2026-12-01 |
 | [ADR-20261202-075](./ADR-20261202-075.md) | spec-reviewer と reverse-coordinator のリポジトリ探索の既定を、比較評価を経て Antigravity CLI に切り替える | accepted | 2026-12-02 |
+| [ADR-20261215-076](./ADR-20261215-076.md) | LP-2 の Maker に、壊れたタスクや環境を報告する経路を持たせる（報告用のディレクトリへの Write） | accepted | 2026-12-15 |

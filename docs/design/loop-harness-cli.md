@@ -800,6 +800,34 @@ Checker（LLM レビュー）は `code-reviewer` 等のレビュアー定義プ�
 準拠）をそのまま `claude -p` の task として渡す。Maker/Checker は**別プロセス・別コンテキスト**
 （NF-03）として起動する（同一プロセス内でロールを切り替えない）。
 
+**Maker の報告（2026-12-15 追加。ハーネス監査 F10・ADR-20261215-076・EV-184〜189）**: LP-2 の Maker は、
+タスクや環境が壊れていることを、driver が action ごとに作る報告用のディレクトリへ Write で報告できる。
+
+- driver は `tempfile.mkdtemp(prefix="orchex-maker-report-")` で空のディレクトリを作り、`--add-dir` の
+  2 つ目の値と、プロンプトの `[Report]` 行で渡す。Maker は 1 件を 1 つの JSON ファイル
+  （`{"kind": "task" | "environment", "summary": "..."}`）に書く。`[Constraints]` 行は、cwd の外で
+  書いてよいのは報告用のディレクトリだけだと述べる。ディレクトリを作れないときや、パスにカンマや
+  制御文字があるときは、その action の `[Report]` 行も 2 つ目の `--add-dir` も出さない
+- Bash のスクリプトにしないのは、層3 の hook（`maker_bash_guard.py`）がコマンド文字列全体を照合し、
+  環境の不具合を説明する文（`ssh`・`env`・`git push` などを含む）を止めるため。hook が照合するのは
+  Write の対象パスだけで、報告先は `.git` と `.claude` の外にあるため通る
+- 置き場所を `.claude/loop/<loop_id>/` の下にしないのは、`claude -p` が `--add-dir` と `acceptEdits` が
+  あっても `.claude/` の下への Write を拒否するため（Claude Code 2.1.347 の実測）
+- driver は、Maker が成功・タイムアウト・異常終了のどれで終わっても、ディレクトリを読んでから消す
+  （シンボリックリンクをたどらない。1 action 5 件・1 件 4 KiB まで。本文は 1 行にし、`lc.redact` を
+  通してから 300 文字に切る）。報告は `result["maker"]["reports"]` に入り、journal・監査と、
+  `state.json` の `maker_reports` に残る。`kind` と本文が同じ報告は 1 件にまとめ、回数・最初と最後の
+  iteration・最後のフェーズ（`last_phase`）と action を記録する。最後の報告が古い順に並べ、
+  再報告されたものは末尾へ移す。20 種類を超えたら先頭から捨てる
+- JSON として読めない報告や未知の `kind` の報告は `unspecified` として残す。
+  読めなかったファイルや読み飛ばしたファイルの数は `result["maker"]["reports_skipped"]` に記録する
+- `show` は保存された本文を整え直して報告欄に出す
+- 報告は助言として扱い、停止・進捗なし・ガード・合否の判定に使わない（Issue 本文が Maker を誘導して
+  書かせることができるため）
+- Docker で動かすときは、報告用のディレクトリを Maker のコンテナにだけ rw・1:1 のパスで mount する
+  （`loop-harness-isolation.md` 1.2 節・4.3.2 節）
+- LP-1 の Maker はセッション内の Task なので、この経路を持たない
+
 ### 2.3 バックグラウンド heartbeat スレッド
 
 ```python
@@ -1337,9 +1365,13 @@ e5f6a7b8-issue-58        pr_review_response    1/3        waiting_external  01:0
     "created_at": "2026-07-06T10:00:00+09:00",
     "updated_at": "2026-07-06T10:14:32+09:00",
     "pr_number": null,
+    "maker_report_count": 0,
   },
 ]
 ```
+
+`maker_report_count` は `state.json` の `maker_reports` の件数（`kind` と本文でまとめた種類の数。
+2026-12-15 追加。EV-188）。`maker_reports` の無い state では 0。表の列は変えない。
 
 ### 4.2 詳細表示
 
@@ -1349,6 +1381,12 @@ python3 loop_status.py show --loop-id a1b2c3d4-issue-42 [--project <path>]
 
 `state.json` の内容に加え、`journal.jsonl` の直近 N 件（既定 10 件、`--journal-lines` で変更可）を
 時系列表示する。`--full-journal` で全件表示。
+Maker の報告（`maker_reports`）があれば、最後の報告が古い順に 1 つの欄へまとめる
+（2026-12-15 追加。EV-188）。各報告は次の形式で 1 行に表示する。
+
+```text
+- [{kind}] ×{count} (last: {last_phase} iteration {last_iteration}) {summary}
+```
 
 ### 4.3 purge
 

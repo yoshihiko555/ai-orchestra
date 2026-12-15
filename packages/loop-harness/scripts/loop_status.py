@@ -321,6 +321,7 @@ class LoopSummary:
     created_at: str
     updated_at: str
     pr_number: int | None
+    maker_report_count: int = 0
 
 
 def collect_summaries(project_dir: str, *, status_filter: str | None = None) -> list[LoopSummary]:
@@ -420,6 +421,7 @@ def _summary_from_state(state: lc.LoopState, project_dir: str, dir_name: str) ->
         created_at=state.created_at,
         updated_at=state.updated_at,
         pr_number=state.pr_number,
+        maker_report_count=len(state.maker_reports),
     )
 
 
@@ -483,6 +485,7 @@ def render_json(summaries: list[LoopSummary]) -> str:
                 "created_at": s.created_at,
                 "updated_at": s.updated_at,
                 "pr_number": s.pr_number,
+                "maker_report_count": s.maker_report_count,
             }
             for s in summaries
         ],
@@ -534,8 +537,15 @@ def format_show(
     *,
     full_journal: bool,
 ) -> str:
-    """Format `show` output: full state.json content, then journal entries in time order."""
+    """state.json、Maker の報告、journal の順に表示する。"""
     state_text = json.dumps(state_dict, ensure_ascii=False, indent=2, sort_keys=True)
+    if reports := lc.load_maker_reports(state_dict.get("maker_reports")):
+        report_lines = [
+            f"- [{entry['kind']}] ×{entry['count']} "
+            f"(last: {entry['last_phase']} iteration {entry['last_iteration']}) {entry['summary']}"
+            for entry in reports
+        ]
+        state_text += "\n\n--- Maker reports ---\n" + "\n".join(report_lines)
     label = "full journal" if full_journal else f"last {len(journal_entries)} journal entries"
     journal_text = "\n".join(json.dumps(entry, ensure_ascii=False) for entry in journal_entries)
     return f"{state_text}\n\n--- {label} ---\n{journal_text}"

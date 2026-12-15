@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
+import shlex
 import shutil
 import subprocess
 import threading
@@ -267,6 +269,54 @@ def test_maker_commit_round_trip_uses_production_profile_and_cleanup(
     finally:
         for container_name in container_names:
             _remove_or_fail(container_name)
+
+
+def test_maker_report_written_in_container_is_visible_on_host(
+    tmp_path: Path, docker_image_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project, worktree, _baseline = _git_fixture(tmp_path)
+    config = _docker_config()
+    report_dir = (tmp_path / "orchex-maker-report-e2e").resolve()
+    report_dir.mkdir(mode=0o700)
+    report_file = report_dir / "missing-tool.json"
+    problem = {"kind": "environment", "summary": "pytest is missing"}
+
+    monkeypatch.setattr(
+        docker_action.broker_runtime, "sweep_stale_resources", lambda *_args, **_kwargs: None
+    )
+    monkeypatch.setattr(
+        docker_action.docker_image,
+        "ensure_scenario_image",
+        lambda *_args, **_kwargs: SimpleNamespace(image_id=docker_image_id),
+    )
+    request = docker_action.DockerActionRequest(
+        config=config,
+        isolation=docker_action.docker_config.validate_isolation_config(config),
+        project_dir=project,
+        loop_id="loop-maker-report-e2e",
+        action_id="maker-report",
+        worktree_path=worktree,
+        branch="issue-211-containment",
+        kind="maker",
+        remaining_wall_clock_seconds=lambda: 120,
+        needs_broker=False,
+    )
+    worker = driver.LoopDriver(request.loop_id, str(project), "e2e-lease")
+    runtime = docker_action.DockerActionRuntime(request, host_child_runner=worker._run_host_child)
+    executor = driver.lae.DockerActionExecutor(runtime)
+    executor.set_maker_report_dir(report_dir)
+    try:
+        output, returncode = executor.mechanical_runner(
+            f"printf '%s' {shlex.quote(json.dumps(problem))} > {shlex.quote(str(report_file))}",
+            str(worktree),
+            60,
+        )
+        assert returncode == 0, output
+        assert json.loads(report_file.read_text(encoding="utf-8")) == problem
+    finally:
+        executor.abort()
+
+    assert json.loads(report_file.read_text(encoding="utf-8")) == problem
 
 
 def test_checker_is_read_only_has_no_sensitive_mounts_and_no_egress(
