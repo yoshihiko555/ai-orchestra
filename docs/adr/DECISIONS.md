@@ -89,3 +89,5 @@ AI Orchestra プロジェクトの意思決定記録。
 | [ADR-20261201-074](./ADR-20261201-074.md) | Antigravity CLI の連携を、規約が許す headless のサブエージェント呼び出しとして復活させ、調査の既定に戻す | accepted | 2026-12-01 |
 | [ADR-20261202-075](./ADR-20261202-075.md) | spec-reviewer と reverse-coordinator のリポジトリ探索の既定を、比較評価を経て Antigravity CLI に切り替える | accepted | 2026-12-02 |
 | [ADR-20261215-076](./ADR-20261215-076.md) | LP-2 の Maker に、壊れたタスクや環境を報告する経路を持たせる（報告用のディレクトリへの Write） | accepted | 2026-12-15 |
+| [ADR-20261215-077](./ADR-20261215-077.md) | llm agent のまとめの要求でも道具の定義を変えず、`tool_choice` で道具を止める | accepted | 2026-12-15 |
+| [ADR-20261215-078](./ADR-20261215-078.md) | Anthropic の API プロファイルで effort を選べるようにする | accepted | 2026-12-15 |

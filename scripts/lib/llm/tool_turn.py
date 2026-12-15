@@ -122,21 +122,27 @@ def call(
             options["automatic_function_calling"] = {"disable": True}
         elif provider == "openai":
             options["store"] = False
+        if request.tools:
+            options["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.parameters,
+                    },
+                }
+                for tool in request.tools
+            ]
+            if request.tool_choice is not None:
+                options["tool_choice"] = request.tool_choice
+        # any-llm は reasoning_effort=None を thinking の明示的な無効化に変換する。
+        if provider == "anthropic" and request.effort is not None:
+            options["reasoning_effort"] = request.effort
         with _client(provider, request, api_key, factory) as client:
             response = client.completion(
                 model=request.model,
                 messages=messages,
-                tools=[
-                    {
-                        "type": "function",
-                        "function": {
-                            "name": tool.name,
-                            "description": tool.description,
-                            "parameters": tool.parameters,
-                        },
-                    }
-                    for tool in request.tools
-                ],
                 max_tokens=request.max_output_tokens,
                 **options,
             )

@@ -20,6 +20,7 @@ class LLMRequest:
     web_search: bool
     timeout_sec: float
     max_output_tokens: int
+    effort: str | None = None
 
 
 @dataclass(frozen=True)

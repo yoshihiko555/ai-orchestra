@@ -10,7 +10,7 @@ from .errors import classify_anthropic
 from .sdk_logging import redact_sdk_logs
 from .types import LLMError, LLMRequest, LLMResponse
 
-_OUTPUT_EFFORT = "medium"
+_DEFAULT_OUTPUT_EFFORT = "medium"
 # pause_turn（サーバー側の検索ループの反復上限）から再開する回数の上限。
 # 測っていない新しい値。web search 1 回あたりの pause_turn の回数を測って決める。
 _MAX_PAUSE_RESUMES = 3
@@ -57,7 +57,7 @@ def call(
                     model=request.model,
                     messages=messages,
                     max_tokens=request.max_output_tokens,
-                    output_config={"effort": _OUTPUT_EFFORT},
+                    output_config={"effort": request.effort or _DEFAULT_OUTPUT_EFFORT},
                     **options,
                 ) as stream:
                     response = stream.get_final_message()

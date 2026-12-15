@@ -211,7 +211,7 @@ Edit/Write 後に、編集したファイル種別に応じて formatter / linte
 1. 変更されたファイルのパスを取得
 2. 拡張子や shebang からファイル種別を判定
 3. Python は `ruff`、JS/TS は `biome` / `prettier` / `eslint`、Shell は `shfmt` / `shellcheck`、Go は `gofmt`、Rust は `rustfmt` などを順に試行
-4. 実行結果があれば stdout に出力
+4. 失敗したコマンドがあるときだけ、結果を `[Lint Issues found]` として `additionalContext` に出す（成功したコマンドの出力も含める）。すべて成功したときは、出力があっても何も出さない
 
 ---
 

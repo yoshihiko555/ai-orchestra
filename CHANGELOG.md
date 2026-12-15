@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Antigravity CLI（`agy`）連携の復活（ADR-20261201-074）**: `cli-tools.yaml` の `antigravity:` 節（`enabled` / `model` / `model_allowlist` / `flags`）と `tool: antigravity` を再び使える。改変していない `agy` を `agy -p` で呼ぶ形に限り、`antigravity-delegation` ルールと `/antigravity-system` スキルが手順と規約上の禁止事項を示す。`agy` が未導入・使えない・空の回答のときは `claude-direct` に戻る。`agy` を使わないプロジェクトは `cli-tools.local.yaml` の `antigravity.enabled: false` で止める。API で調べたいときは `agents.researcher.tool: api` にする。
 - **loop-harness の LP-2 で、Maker が壊れたタスクや環境を報告できるようにした（ADR-20261215-076）**: Maker は driver が作る報告用のディレクトリへ JSON を書く。同じ報告はまとめて `state.json` の `maker_reports` に残り、`loop_status.py show` と `list --json`（`maker_report_count`）で見られる。報告は参考情報で、ループの停止や合否には使わない。Docker で動かすときも使える。
 - **`agy` の呼び出しを監査ログに記録し、モデルを切り替えられるようにした**: `cli_call` に `agy -p` を含める。`scripts/set-model.py antigravity <model>`（`task model:antigravity`）で `antigravity.model` と関連文書を更新する。
+- **Anthropic の API プロファイルで `effort` を選べるようにした（ADR-20261215-078）**: `api.profiles.<name>.effort` に `low`〜`max` を書くと、`llm ask` と `llm agent` がその値を送る。書かなければ従来どおり（ask は `medium`、agent はモデルの既定）。
 - **`orchex llm agent` の使用量にキャッシュの読み取りと書き込みのトークン数を追加**: `result.json`・`progress.json` の `tokens` に、入力の内訳として `cache_read`・`cache_write` が入る。
 
 ### Changed
@@ -20,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`spec-reviewer` と `reverse-coordinator` の既定を `tool: api`（`repo-reader`）から `tool: antigravity` にした（ADR-20261202-075）**: リポジトリ探索の比較評価（20 問）で `agy` が採用条件を満たした。該当箇所の収集を `agy` で行い、判定と要約は Claude が行う。API で探索するなら `.local.yaml` で `tool: api` と `api_profile: repo-reader` を選ぶ。
 
 - **Anthropic の `llm ask` が応答をストリームで受けるようにした**: `timeout_sec` は応答全体ではなく受信の途切れに効く。長い thinking・出力・検索でも、受信が続いていれば切れない。検索が `pause_turn` で中断したときは最大 3 回再開し、それでも終わらなければ終了コード 7 を返す。
+- **`llm agent` の上限後のまとめの要求でも、道具の定義を送るようにした（ADR-20261215-077）**: 道具は `tool_choice: none` で止める。Claude のプロファイルで、まとめの要求が thinking の検証で拒否されるのを防ぐ。
+- **lint-on-save が、すべて成功したときは結果を出さないようにした**: 失敗があるときだけ `[Lint Issues found]` を返す。
 - **`llm agent` がモデルに往復の上限を伝えるようにした**: 読み取りの道具を渡すときだけ、システムの指示に `limits.max_turns` を書く。道具名・引数名を誤った呼び出しには、正しい名前を結果で返す。
 
 ### Fixed

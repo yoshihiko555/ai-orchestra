@@ -290,6 +290,16 @@ def test_local_profile_addition_and_override_reaches_anthropic(
     sdk_clients["calls"]["openai"].assert_not_called()
 
 
+def test_ask_anthropic_uses_profile_effort(project, sdk_clients, monkeypatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-private-credentialmarker")
+    _local(project, {"api": {"profiles": {"anthropic": {"effort": "high"}}}})
+
+    assert _ask(monkeypatch, project, "anthropic") == 0
+
+    kwargs = sdk_clients["calls"]["anthropic"].call_args.kwargs
+    assert kwargs["output_config"] == {"effort": "high"}
+
+
 def test_profile_name_starting_with_dash_can_be_passed_with_equals(
     project, sdk_clients, monkeypatch
 ):

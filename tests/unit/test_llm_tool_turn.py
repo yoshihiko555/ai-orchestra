@@ -54,6 +54,31 @@ def tool_request():
     )
 
 
+@pytest.mark.parametrize("tool_choice", [None, "none"])
+@pytest.mark.parametrize("with_tools", [False, True])
+def test_tool_turn_passes_tool_choice_only_with_tools(tool_choice, with_tools):
+    pytest.importorskip("any_llm")
+    from lib.llm.providers import call_tool_turn
+
+    message = Mock(content="確認完了", tool_calls=None)
+    message.model_dump_json.return_value = "{}"
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=message, finish_reason="stop")], usage=None
+    )
+    client = Mock(completion=Mock(return_value=response), client=Mock(close=AsyncMock()))
+    request = tool_request()
+    request = replace(request, tools=request.tools if with_tools else (), tool_choice=tool_choice)
+
+    call_tool_turn("anthropic", request, "dummy-key", client_factory=Mock(return_value=client))
+
+    kwargs = client.completion.call_args.kwargs
+    assert ("tools" in kwargs) is with_tools
+    if with_tools and tool_choice is not None:
+        assert kwargs["tool_choice"] == "none"
+    else:
+        assert "tool_choice" not in kwargs
+
+
 @pytest.mark.parametrize("provider", ["anthropic", "openai", "gemini"])
 def test_tool_turn_preserves_calls_and_transfers_results_to_next_turn(
     sdk_environment, sdk_tool_client_factory, provider
@@ -490,8 +515,12 @@ def test_output_limit_is_reported_without_returning_tool_calls(
     assert response.message.text == ("確認完了" if final else "")
 
 
-def test_anthropic_tool_turn_omits_output_config_and_effort(
-    sdk_environment, sdk_tool_client_factory
+@pytest.mark.parametrize(
+    ("provider", "effort"),
+    [("anthropic", None), ("anthropic", "low"), ("gemini", "low"), ("openai", "low")],
+)
+def test_tool_turn_sends_effort_only_when_set_for_anthropic(
+    sdk_environment, sdk_tool_client_factory, provider, effort
 ):
     from lib.llm.providers import call_tool_turn
 
@@ -500,10 +529,10 @@ def test_anthropic_tool_turn_omits_output_config_and_effort(
     def handle(request):
         bodies.append(json.loads(request.content))
         return sdk_environment.http.Response(
-            200, json=tool_response("anthropic", request.url.path, final=True)
+            200, json=tool_response(provider, request.url.path, final=True)
         )
 
-    constructor = sdk_tool_client_factory("anthropic", handle)
+    constructor = sdk_tool_client_factory(provider, handle)
     completion = Mock()
 
     def factory(*args, **kwargs):
@@ -512,15 +541,25 @@ def test_anthropic_tool_turn_omits_output_config_and_effort(
         instance.completion = completion
         return instance
 
-    response = call_tool_turn("anthropic", tool_request(), "dummy-key", client_factory=factory)
+    request = replace(tool_request(), effort=effort)
+    if provider == "anthropic":
+        request = replace(request, model="claude-sonnet-5-5")
+    response = call_tool_turn(provider, request, "dummy-key", client_factory=factory)
 
     assert response.message.text == "確認完了"
     completion.assert_called_once()
     assert len(bodies) == 1
-    for kwargs in (completion.call_args.kwargs, bodies[0]):
-        serialized = json.dumps(kwargs)
-        assert '"output_config":' not in serialized
-        assert '"effort":' not in serialized
+    kwargs = completion.call_args.kwargs
+    body = bodies[0]
+    if provider == "anthropic" and effort is not None:
+        assert kwargs["reasoning_effort"] == "low"
+        assert body["thinking"] == {"type": "adaptive"}
+        assert body["output_config"] == {"effort": "low"}
+    else:
+        assert "reasoning_effort" not in kwargs
+        if provider == "anthropic":
+            assert "thinking" not in body
+            assert "output_config" not in body
 
 
 def test_truncated_openai_call_does_not_parse_incomplete_arguments(
@@ -618,8 +657,9 @@ def test_tool_turn_missing_usage_is_zero(sdk_environment, sdk_tool_client_factor
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "openai", "gemini"])
-def test_system_instruction_and_summary_after_tool_error_without_tool_definitions(
-    sdk_environment, sdk_tool_client_factory, provider
+@pytest.mark.parametrize("with_tools", [False, True])
+def test_sdk_converts_summary_after_tool_error_with_optional_tool_definitions(
+    sdk_environment, sdk_tool_client_factory, provider, with_tools
 ):
     from lib.llm import tool_types as tools
     from lib.llm.providers import call_tool_turn
@@ -634,9 +674,11 @@ def test_system_instruction_and_summary_after_tool_error_without_tool_definition
 
     instruction = "主張ごとに path:開始行-終了行 の根拠を JSON で返す"
     summary = "ここまでで分かったことをまとめて"
+    request = tool_request()
     request = replace(
-        tool_request(),
-        tools=(),
+        request,
+        tools=request.tools if with_tools else (),
+        tool_choice="none" if with_tools else None,
         messages=(
             tools.SystemMessage(instruction),
             tools.UserMessage("調べて"),
@@ -653,8 +695,15 @@ def test_system_instruction_and_summary_after_tool_error_without_tool_definition
     assert response.message.text == "確認完了"
     assert len(bodies) == 1
     body = bodies[0]
-    assert not body.get("tools")
+    assert ("tools" in body) is with_tools
+    if not with_tools:
+        assert "tool_choice" not in body
+        assert "toolConfig" not in body
     if provider == "anthropic":
+        if with_tools:
+            assert body["tool_choice"] == {"type": "none"}
+            assert body["tools"][0]["name"] == "lookup_value"
+            assert body["tools"][0]["input_schema"] == request.tools[0].parameters
         assert instruction in json.dumps(body["system"], ensure_ascii=False)
         messages = body["messages"]
         assert messages[-1]["role"] == "user"
@@ -669,11 +718,17 @@ def test_system_instruction_and_summary_after_tool_error_without_tool_definition
         ]
         assert [block["tool_use_id"] for block in outputs] == ["pending"]
     elif provider == "openai":
+        if with_tools:
+            assert body["tool_choice"] == "none"
+            assert body["tools"][0]["function"]["name"] == "lookup_value"
         assert body["messages"][0] == {"role": "system", "content": instruction}
         assert body["messages"][-1] == {"role": "user", "content": summary}
         outputs = [message for message in body["messages"] if message["role"] == "tool"]
         assert [message["tool_call_id"] for message in outputs] == ["pending"]
     else:
+        if with_tools:
+            assert body["toolConfig"]["functionCallingConfig"]["mode"] == "NONE"
+            assert body["tools"][0]["functionDeclarations"][0]["name"] == "lookup_value"
         assert instruction in json.dumps(body["systemInstruction"], ensure_ascii=False)
         contents = body["contents"]
         assert contents[-1]["role"] == "user"

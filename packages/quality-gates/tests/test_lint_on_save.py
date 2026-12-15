@@ -247,7 +247,9 @@ def test_main_skips_unsupported_files(monkeypatch, capsys: pytest.CaptureFixture
     assert capsys.readouterr().out == ""
 
 
-def test_main_reports_lint_result(monkeypatch, capsys: pytest.CaptureFixture[str]) -> None:
+def test_main_stays_silent_on_success_with_output(
+    monkeypatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     payload = {
         "tool_name": "Write",
         "tool_input": {"file_path": "packages/quality-gates/hooks/lint-on-save.py"},
@@ -263,10 +265,34 @@ def test_main_reports_lint_result(monkeypatch, capsys: pytest.CaptureFixture[str
         lint_on_save.main()
 
     assert exc_info.value.code == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_main_reports_failures_with_successful_output(
+    monkeypatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload = {"tool_name": "Edit", "tool_input": {"file_path": "example.py"}}
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(payload)))
+    monkeypatch.setattr(
+        lint_on_save,
+        "run_lint_commands",
+        lambda _: [
+            {"name": "ruff format", "success": True, "output": "1 file reformatted"},
+            {"name": "ruff check", "success": False, "output": "1 error found"},
+        ],
+    )
+
+    with pytest.raises(SystemExit) as exc_info:
+        lint_on_save.main()
+
+    assert exc_info.value.code == 0
     output = json.loads(capsys.readouterr().out)
     context = output["hookSpecificOutput"]["additionalContext"]
-    assert "[Lint OK]" in context
-    assert "ruff format: 1 file reformatted" in context
+    assert context.splitlines() == [
+        "[Lint Issues found] example.py",
+        "✓ ruff format: 1 file reformatted",
+        "✗ ruff check: 1 error found",
+    ]
 
 
 def test_main_stays_silent_when_no_launcher_has_the_tool(

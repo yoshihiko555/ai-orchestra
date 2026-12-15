@@ -115,6 +115,7 @@ def run_llm_agent(args: argparse.Namespace, project_dir: Path) -> int:
                 model=profile.model,
                 timeout_sec=profile.timeout_sec,
                 max_output_tokens=profile.max_output_tokens,
+                effort=profile.effort,
                 limits=settings.limits,
                 tools=tools,
                 on_progress=output.write_progress
@@ -205,6 +206,7 @@ def run_llm_ask(args: argparse.Namespace, project_dir: Path) -> int:
             web_search=profile.web_search,
             timeout_sec=profile.timeout_sec,
             max_output_tokens=profile.max_output_tokens,
+            effort=profile.effort,
         )
         response = call_with_rate_limit_retry(
             lambda: call_provider(profile.provider, request, key),

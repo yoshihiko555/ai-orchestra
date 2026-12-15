@@ -56,6 +56,8 @@ class ToolTurnRequest:
     tools: tuple[ToolSpec, ...]
     timeout_sec: float
     max_output_tokens: int
+    tool_choice: str | None = None
+    effort: str | None = None
 
 
 @dataclass(frozen=True)

@@ -85,6 +85,7 @@ def test_executes_read_and_transfers_call_id_content_and_system_instruction(repo
     assert initial.messages[0].text.strip()
     assert initial.messages[-1] == tool_types.UserMessage("調べて")
     assert initial.tools
+    assert initial.tool_choice is following.tool_choice is None
     assert initial.model == "test-model"
     assert initial.timeout_sec == 17
     assert initial.max_output_tokens == 123
@@ -92,7 +93,7 @@ def test_executes_read_and_transfers_call_id_content_and_system_instruction(repo
     assert [(r.call_id, r.content, r.is_error) for r in results] == [("read", "1\tpublic", False)]
 
 
-def test_turn_limit_summarizes_once_without_tools_or_executing_pending_read(repo):
+def test_turn_limit_summarizes_once_with_same_tools_and_no_tool_calls(repo):
     (repo / "a.py").write_text("public\n", encoding="utf-8")
     tools = RepoReadTools(repo)
     execute = Mock(wraps=tools.execute)
@@ -113,8 +114,10 @@ def test_turn_limit_summarizes_once_without_tools_or_executing_pending_read(repo
     assert result.turns == 4
     assert execute.call_count == 2
     requests = [call.args[0] for call in turn.call_args_list]
-    assert all(request.tools for request in requests[:3])
-    assert requests[-1].tools == ()
+    assert requests[0].tools
+    assert all(request.tools == requests[0].tools for request in requests)
+    assert all(request.tool_choice is None for request in requests[:-1])
+    assert requests[-1].tool_choice == "none"
     assert isinstance(requests[-1].messages[-1], tool_types.UserMessage)
     pending = requests[-1].messages[-2].results
     assert len(pending) == 1
@@ -162,7 +165,10 @@ def test_truncated_summary_overrides_turn_limit_and_preserves_available_text(rep
     assert (result.status, result.stop_reason) == ("partial", "output_truncated")
     assert result.answer == (text or "探索中の回答")
     assert result.turns == turn.call_count == 2
-    assert turn.call_args.args[0].tools == ()
+    initial, summary = [call.args[0] for call in turn.call_args_list]
+    assert initial.tools == summary.tools
+    assert initial.tool_choice is None
+    assert summary.tool_choice == "none"
 
 
 def test_truncated_tool_turn_stops_without_execution_retry_or_summary(repo):
@@ -199,8 +205,11 @@ def test_empty_response_keeps_previous_answer_only_on_summary(repo, summary, tex
     assert result.status == "partial"
     assert result.turns == turn.call_count == 2
     assert result.tokens == tool_types.TokenUsage(4, 2)
+    initial, final = [call.args[0] for call in turn.call_args_list]
+    assert initial.tools == final.tools
+    assert initial.tool_choice is None
+    assert final.tool_choice == ("none" if summary else None)
     if summary:
-        assert turn.call_args.args[0].tools == ()
         assert result.stop_reason == "max_turns"
         assert result.answer == "探索中の回答"
         assert len(result.citations) == 1
@@ -208,7 +217,6 @@ def test_empty_response_keeps_previous_answer_only_on_summary(repo, summary, tex
         assert result.files_read == ()
         tools.execute.assert_not_called()
     else:
-        assert turn.call_args.args[0].tools
         assert result.stop_reason == "empty_response"
         assert result.answer == ""
         assert result.citations == []
@@ -240,12 +248,14 @@ def test_content_filter_stops_and_discards_answer(repo, summary):
     assert result.citations_parse_failed is True
     assert result.turns == turn.call_count == 2
     assert result.tokens == tool_types.TokenUsage(4, 2)
+    initial, final = [call.args[0] for call in turn.call_args_list]
+    assert initial.tools == final.tools
+    assert initial.tool_choice is None
+    assert final.tool_choice == ("none" if summary else None)
     if summary:
-        assert turn.call_args.args[0].tools == ()
         assert result.files_read == ()
         tools.execute.assert_not_called()
     else:
-        assert turn.call_args.args[0].tools
         assert result.files_read == ("a.py",)
         tools.execute.assert_called_once_with("read_file", {"path": "a.py"})
 
@@ -266,8 +276,10 @@ def test_token_limit_counts_accumulated_input_and_output_before_summary(repo):
 
     assert (result.status, result.stop_reason) == ("partial", "token_limit")
     assert turn.call_count == 3
-    assert turn.call_args_list[1].args[0].tools
-    assert turn.call_args.args[0].tools == ()
+    initial, following, summary = [call.args[0] for call in turn.call_args_list]
+    assert initial.tools == following.tools == summary.tools
+    assert initial.tool_choice is following.tool_choice is None
+    assert summary.tool_choice == "none"
     assert result.tokens == tool_types.TokenUsage(10, 5, cache_read_tokens=5, cache_write_tokens=4)
 
 
@@ -276,7 +288,7 @@ def test_duration_limit_summarizes_once_using_injected_clock(repo):
     elapsed = [0]
 
     def call(request):
-        if request.tools:
+        if request.tool_choice is None:
             elapsed[0] = 5
             return _response(calls=(_read(),))
         return _response("時間切れの要約", calls=(_read("unused"),))
@@ -292,7 +304,28 @@ def test_duration_limit_summarizes_once_using_injected_clock(repo):
     assert (result.status, result.stop_reason) == ("partial", "timeout")
     assert result.answer == "時間切れの要約"
     assert turn.call_count == 2
-    assert turn.call_args.args[0].tools == ()
+    initial, summary = [call.args[0] for call in turn.call_args_list]
+    assert initial.tools
+    assert initial.tools == summary.tools
+    assert initial.tool_choice is None
+    assert summary.tool_choice == "none"
+
+
+def test_no_tools_run_keeps_tools_and_tool_choice_unset_on_summary():
+    turn = Mock(return_value=_response("時間切れの要約"))
+    clock = Mock(side_effect=[0, 5])
+
+    result = _run(turn, limits=_limits(max_duration_sec=5), tools=None, clock=clock)
+
+    assert (result.status, result.stop_reason, result.answer) == (
+        "partial",
+        "timeout",
+        "時間切れの要約",
+    )
+    turn.assert_called_once()
+    summary = turn.call_args.args[0]
+    assert summary.tools == ()
+    assert summary.tool_choice is None
 
 
 def test_fifth_turn_quota_preserves_fourth_answer_files_and_usage_without_retry(repo):
@@ -380,8 +413,10 @@ def test_retry_wait_stops_at_duration_budget_before_another_exploration_request(
     assert (result.status, result.stop_reason) == ("partial", "timeout")
     assert waits == [1]
     assert turn.call_count == 2
-    assert turn.call_args_list[0].args[0].tools
-    assert turn.call_args_list[1].args[0].tools == ()
+    initial, summary = [call.args[0] for call in turn.call_args_list]
+    assert initial.tools == summary.tools
+    assert initial.tool_choice is None
+    assert summary.tool_choice == "none"
 
 
 @pytest.mark.parametrize("category", ["auth_error", "timeout", "api_error"])
@@ -615,8 +650,10 @@ def test_summary_request_repeats_line_citation_format(repo: Path) -> None:
 
     _run(turn, limits=_limits(max_turns=1), tools=RepoReadTools(repo))
 
-    request = turn.call_args.args[0]
-    assert request.tools == ()
+    initial, request = [call.args[0] for call in turn.call_args_list]
+    assert initial.tools == request.tools
+    assert initial.tool_choice is None
+    assert request.tool_choice == "none"
     instruction = request.messages[-1]
     assert isinstance(instruction, tool_types.UserMessage)
     assert "Markdown" in instruction.text

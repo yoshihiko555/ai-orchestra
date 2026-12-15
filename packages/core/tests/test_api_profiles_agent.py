@@ -39,6 +39,31 @@ def test_anthropic_profile_uses_explicit_max_output_tokens(profiles):
     assert profiles.resolve_agent_settings(config, "p").profile.max_output_tokens == 321
 
 
+@pytest.mark.parametrize("effort", ["low", "medium", "high", "xhigh", "max"])
+def test_anthropic_profile_accepts_effort(profiles, effort):
+    config = _config("anthropic", effort=effort)
+
+    assert profiles.resolve_profile(config, "p").effort == effort
+    assert profiles.resolve_agent_settings(config, "p").profile.effort == effort
+
+
+@pytest.mark.parametrize("effort", [None, "", "HIGH", "auto", 1, True, []])
+def test_anthropic_profile_rejects_invalid_effort(profiles, effort):
+    with pytest.raises(profiles.ProfileError, match="API プロファイルの effort が不正です"):
+        profiles.resolve_profile(_config("anthropic", effort=effort), "p")
+
+
+@pytest.mark.parametrize("provider", ["gemini", "openai"])
+def test_other_providers_reject_effort(profiles, provider):
+    with pytest.raises(profiles.ProfileError, match="API プロファイルの effort が不正です"):
+        profiles.resolve_profile(_config(provider, effort="low"), "p")
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "gemini", "openai"])
+def test_profile_without_effort_resolves_to_none(profiles, provider):
+    assert profiles.resolve_profile(_config(provider), "p").effort is None
+
+
 def test_agent_limit_defaults(profiles):
     settings = profiles.resolve_agent_settings(_config(), "p")
 
@@ -112,6 +137,7 @@ def test_existing_profile_resolution_keeps_its_routing_fields(profiles):
 
     resolved = asdict(profiles.resolve_profile(config, "p"))
 
+    assert resolved.pop("effort") is None
     assert set(resolved) == {
         "profile",
         "provider",

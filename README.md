@@ -493,7 +493,8 @@ Anthropic / OpenAI も呼べます。`cli-tools.local.yaml` の `api.profiles` �
 `--project` で設定を読むプロジェクトを指定できます。`--output` 指定時は回答をファイルに書きます。
 
 `limits.max_output_tokens` の既定は Anthropic が 16000、ほかのプロバイダが 4096 です。プロファイルで指定した値が優先されます。
-Anthropic の `llm ask` は `effort` を `medium` に設定し、応答をストリームで受信します。ストリームでは `timeout_sec` が応答全体ではなく受信の途切れに対して働くため、受信が続いていれば `timeout_sec` を超えても切れません。
+Anthropic のプロファイルには任意で `effort`（`low`・`medium`・`high`・`xhigh`・`max`）を書けます。`llm ask` はその値を、無ければ `medium` を送ります。`llm agent` は書いたときだけその値を送り、無ければモデルの既定を使います。ほかのプロバイダのプロファイルに書くと設定エラーです。`effort` は adaptive thinking を使うモデル（Claude 4.6 以降）向けです。古いモデル（Sonnet 4.5・Haiku 4.5 など）に書くと、`llm ask` は API エラー（終了コード 7）になり、`llm agent` は any-llm が予算型の thinking に変換して出力上限の大半を thinking に充てるため、回答が出力上限で切れやすくなります。
+Anthropic の `llm ask` は応答をストリームで受信します。ストリームでは `timeout_sec` が応答全体ではなく受信の途切れに対して働くため、受信が続いていれば `timeout_sec` を超えても切れません。
 検索が `pause_turn` で中断した場合は最大 3 回再開し、各応答の本文をつないで返します。
 3 回再開したあとも `pause_turn` が返る場合、モデルが回答を拒否した場合、本文が空の場合（出力上限に達した場合を含む）は終了コード 7 を返します。
 出力上限に達した時点で本文があれば、その本文を返します。
@@ -507,10 +508,10 @@ Anthropic のストリーム開始後に届くエラーは、イベントのエ�
 repo-reader は Gemini の読み取り用プロファイルとして既定で配布され、local 設定なしで使えます。spec-reviewer と reverse-coordinator が `.local.yaml` で `tool: api` を選んだときの接続先です（既定は agy）。
 `--output ./out` を付けると、空の出力先へ `progress.json`・`result.json`・`exit` を書きます。
 `progress.json` と `result.json` の `tokens` には `input`・`output`・`total` と、入力の内訳 `cache_read`・`cache_write`（プロバイダが報告しない場合は 0）が入ります。
-往復・トークン・時間の上限では一度まとめて partial を返し、利用枠不足・認証エラーでは即時停止します。
+往復・トークン・時間の上限では一度まとめて partial を返し（まとめの要求でも道具の定義は送り、`tool_choice: none` で道具を呼べなくします。Claude の thinking ブロックを無効にしないため）、利用枠不足・認証エラーでは即時停止します。
 上限に達する前に本文も道具の呼び出しも無い応答で止まった場合は `empty_response`、モデルが安全や引用などの理由で回答を止めた場合（Anthropic の refusal、Gemini の SAFETY・RECITATION など）は道具を実行せずに `content_filter` とし、どちらも answer を空にした partial（終了コード 12）を返します。
 Anthropic のプロファイルで `llm agent` を使う場合、変換に使う any-llm の制約で thinking ブロックの一部が次の往復へ渡りません（複数の thinking は 1 つにまとまり、`redacted_thinking` は捨てられます）。既定の repo-reader と research は Gemini のため影響しません。
-読み取り道具を使う場合は、道具を呼べる応答の上限（`limits.max_turns`）、上限回の道具は実行されないこと、応答・トークン・時間の上限に達すると道具なしでまとめを求めることをモデルに伝えます。
+読み取り道具を使う場合は、道具を呼べる応答の上限（`limits.max_turns`）、上限回の道具は実行されないこと、応答・トークン・時間の上限に達すると道具を使わずにまとめを求めることをモデルに伝えます。
 research も読み取り道具を許可し、出力上限は16384トークンです。ask のWeb検索・添付の許可とtimeout 120秒は維持します。
 最後の回答は Markdown 本文と `CITATIONS:` 以降の根拠行から読み取ります。従来の JSON（コードフェンスあり・なし、不正なエスケープの救済を含む）も受理し、JSON として読めなくても根拠のフィールドをパターンで拾います。救済時の answer は原文を保持します。道具ありでどの方法でも根拠を取り出せなかった場合は
 `citations_parse_failed: true`・`unverified_count: null` を返すため、回答を未確認として裏取りしてください。
