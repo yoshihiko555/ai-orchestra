@@ -156,6 +156,8 @@ def run_agent_loop(
         tokens = TokenUsage(
             tokens.input_tokens + response.usage.input_tokens,
             tokens.output_tokens + response.usage.output_tokens,
+            cache_read_tokens=tokens.cache_read_tokens + response.usage.cache_read_tokens,
+            cache_write_tokens=tokens.cache_write_tokens + response.usage.cache_write_tokens,
         )
         on_progress(turns, tokens)
         if response.content_filtered:

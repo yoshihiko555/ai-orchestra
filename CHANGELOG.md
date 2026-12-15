@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Antigravity CLI（`agy`）連携の復活（ADR-20261201-074）**: `cli-tools.yaml` の `antigravity:` 節（`enabled` / `model` / `model_allowlist` / `flags`）と `tool: antigravity` を再び使える。改変していない `agy` を `agy -p` で呼ぶ形に限り、`antigravity-delegation` ルールと `/antigravity-system` スキルが手順と規約上の禁止事項を示す。`agy` が未導入・使えない・空の回答のときは `claude-direct` に戻る。`agy` を使わないプロジェクトは `cli-tools.local.yaml` の `antigravity.enabled: false` で止める。API で調べたいときは `agents.researcher.tool: api` にする。
 - **loop-harness の LP-2 で、Maker が壊れたタスクや環境を報告できるようにした（ADR-20261215-076）**: Maker は driver が作る報告用のディレクトリへ JSON を書く。同じ報告はまとめて `state.json` の `maker_reports` に残り、`loop_status.py show` と `list --json`（`maker_report_count`）で見られる。報告は参考情報で、ループの停止や合否には使わない。Docker で動かすときも使える。
 - **`agy` の呼び出しを監査ログに記録し、モデルを切り替えられるようにした**: `cli_call` に `agy -p` を含める。`scripts/set-model.py antigravity <model>`（`task model:antigravity`）で `antigravity.model` と関連文書を更新する。
+- **`orchex llm agent` の使用量にキャッシュの読み取りと書き込みのトークン数を追加**: `result.json`・`progress.json` の `tokens` に、入力の内訳として `cache_read`・`cache_write` が入る。
 
 ### Changed
 

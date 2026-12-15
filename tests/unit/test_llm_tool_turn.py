@@ -9,7 +9,8 @@ import logging
 import subprocess
 import sys
 from dataclasses import replace
-from unittest.mock import Mock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from lib.llm.types import LLMError
@@ -369,6 +370,7 @@ def test_tool_turn_returns_input_and_output_usage(
     sdk_environment, sdk_tool_client_factory, provider
 ):
     from lib.llm.providers import call_tool_turn
+    from lib.llm.tool_types import TokenUsage
 
     def handle(request):
         payload = tool_response(provider, request.url.path, final=True)
@@ -383,7 +385,80 @@ def test_tool_turn_returns_input_and_output_usage(
         client_factory=sdk_tool_client_factory(provider, handle),
     )
 
-    assert (response.usage.input_tokens, response.usage.output_tokens) == (1, 2)
+    assert response.usage == TokenUsage(1, 2)
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "openai"])
+def test_tool_turn_returns_cache_usage_from_sdk(sdk_environment, sdk_tool_client_factory, provider):
+    from lib.llm.providers import call_tool_turn
+    from lib.llm.tool_types import TokenUsage
+
+    def handle(request):
+        payload = tool_response(provider, request.url.path, final=True)
+        if provider == "anthropic":
+            payload["usage"] = sdk_environment.anthropic.types.Usage(
+                input_tokens=10,
+                output_tokens=2,
+                cache_read_input_tokens=30,
+                cache_creation_input_tokens=20,
+            ).model_dump(exclude_none=True)
+        else:
+            payload["usage"] = {
+                "prompt_tokens": 60,
+                "completion_tokens": 2,
+                "total_tokens": 62,
+                "prompt_tokens_details": {"cached_tokens": 30},
+            }
+        return sdk_environment.http.Response(200, json=payload)
+
+    response = call_tool_turn(
+        provider,
+        tool_request(),
+        "dummy-key",
+        client_factory=sdk_tool_client_factory(provider, handle),
+    )
+
+    assert response.usage == TokenUsage(
+        60, 2, cache_read_tokens=30, cache_write_tokens=20 if provider == "anthropic" else 0
+    )
+
+
+@pytest.mark.parametrize(
+    "usage_fields",
+    [
+        pytest.param({}, id="missing-details"),
+        pytest.param({"prompt_tokens_details": None}, id="none-details"),
+        pytest.param(
+            {"prompt_tokens_details": SimpleNamespace(cached_tokens=None)}, id="none-and-missing"
+        ),
+        pytest.param(
+            {"prompt_tokens_details": SimpleNamespace(cached_tokens=-1, cache_write_tokens=True)},
+            id="negative-and-bool",
+        ),
+        pytest.param(
+            {"prompt_tokens_details": SimpleNamespace(cached_tokens="30", cache_write_tokens=20.0)},
+            id="string-and-float",
+        ),
+    ],
+)
+def test_tool_turn_defaults_missing_or_invalid_cache_usage_to_zero(usage_fields):
+    pytest.importorskip("any_llm")
+    from lib.llm.providers import call_tool_turn
+    from lib.llm.tool_types import TokenUsage
+
+    message = Mock(content="確認完了", tool_calls=None)
+    message.model_dump_json.return_value = "{}"
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=message, finish_reason="stop")],
+        usage=SimpleNamespace(prompt_tokens=60, completion_tokens=2, **usage_fields),
+    )
+    client = Mock(completion=Mock(return_value=response), client=Mock(close=AsyncMock()))
+
+    turn = call_tool_turn(
+        "openai", tool_request(), "dummy-key", client_factory=Mock(return_value=client)
+    )
+
+    assert turn.usage == TokenUsage(60, 2)
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "openai", "gemini"])
@@ -525,6 +600,7 @@ def test_content_filter_is_reported_without_returning_tool_calls(
 
 def test_tool_turn_missing_usage_is_zero(sdk_environment, sdk_tool_client_factory):
     from lib.llm.providers import call_tool_turn
+    from lib.llm.tool_types import TokenUsage
 
     def handle(request):
         payload = tool_response("openai", request.url.path, final=True)
@@ -538,7 +614,7 @@ def test_tool_turn_missing_usage_is_zero(sdk_environment, sdk_tool_client_factor
         client_factory=sdk_tool_client_factory("openai", handle),
     )
 
-    assert (response.usage.input_tokens, response.usage.output_tokens) == (0, 0)
+    assert response.usage == TokenUsage(0, 0)
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "openai", "gemini"])

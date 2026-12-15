@@ -15,7 +15,10 @@ def test_claim_initializes_readable_zero_progress(tmp_path):
     output = claim_output_dir(tmp_path / "new/out")
 
     progress = json.loads((output.path / "progress.json").read_text(encoding="utf-8"))
-    assert progress == {"turns": 0, "tokens": {"input": 0, "output": 0, "total": 0}}
+    assert progress == {
+        "turns": 0,
+        "tokens": {"input": 0, "output": 0, "total": 0, "cache_read": 0, "cache_write": 0},
+    }
     assert not (output.path / "exit").exists()
 
 

@@ -35,10 +35,17 @@ def _limits(**overrides):
     return profiles.resolve_agent_settings(config, "p").limits
 
 
-def _response(text="", *, calls=(), input_tokens=2, output_tokens=1):
+def _response(
+    text="", *, calls=(), input_tokens=2, output_tokens=1, cache_read_tokens=0, cache_write_tokens=0
+):
     return tool_types.ToolTurnResponse(
         tool_types.AssistantMessage(text, calls),
-        usage=tool_types.TokenUsage(input_tokens, output_tokens),
+        usage=tool_types.TokenUsage(
+            input_tokens,
+            output_tokens,
+            cache_read_tokens=cache_read_tokens,
+            cache_write_tokens=cache_write_tokens,
+        ),
     )
 
 
@@ -247,9 +254,11 @@ def test_token_limit_counts_accumulated_input_and_output_before_summary(repo):
     (repo / "a.py").write_text("public\n", encoding="utf-8")
     turn = Mock(
         side_effect=[
-            _response(calls=(_read("1"),), input_tokens=4, output_tokens=1),
-            _response(calls=(_read("2"),), input_tokens=4, output_tokens=1),
-            _response("要約", input_tokens=2, output_tokens=3),
+            _response(
+                calls=(_read("1"),), input_tokens=7, cache_read_tokens=4, cache_write_tokens=3
+            ),
+            _response(calls=(_read("2"),), input_tokens=1, cache_write_tokens=1),
+            _response("要約", input_tokens=2, output_tokens=3, cache_read_tokens=1),
         ]
     )
 
@@ -257,9 +266,9 @@ def test_token_limit_counts_accumulated_input_and_output_before_summary(repo):
 
     assert (result.status, result.stop_reason) == ("partial", "token_limit")
     assert turn.call_count == 3
+    assert turn.call_args_list[1].args[0].tools
     assert turn.call_args.args[0].tools == ()
-    assert result.tokens.input_tokens == 10
-    assert result.tokens.output_tokens == 5
+    assert result.tokens == tool_types.TokenUsage(10, 5, cache_read_tokens=5, cache_write_tokens=4)
 
 
 def test_duration_limit_summarizes_once_using_injected_clock(repo):

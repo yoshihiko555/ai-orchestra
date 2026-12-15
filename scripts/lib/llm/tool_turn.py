@@ -151,6 +151,8 @@ def call(
                     if not isinstance(arguments, dict):
                         raise LLMError("api_error", "道具の引数はJSONのオブジェクトが必要です。")
                     calls.append(ToolCall(item.id, item.function.name, arguments))
+            usage = response.usage
+            prompt_details = getattr(usage, "prompt_tokens_details", None)
             return ToolTurnResponse(
                 AssistantMessage(
                     text=message.content or "",
@@ -158,8 +160,10 @@ def call(
                     provider_state=(provider, message.model_dump_json(exclude_none=True)),
                 ),
                 usage=TokenUsage(
-                    _token_count(response.usage, "prompt_tokens"),
-                    _token_count(response.usage, "completion_tokens"),
+                    _token_count(usage, "prompt_tokens"),
+                    _token_count(usage, "completion_tokens"),
+                    cache_read_tokens=_token_count(prompt_details, "cached_tokens"),
+                    cache_write_tokens=_token_count(prompt_details, "cache_write_tokens"),
                 ),
                 truncated=truncated,
                 content_filtered=content_filtered,
