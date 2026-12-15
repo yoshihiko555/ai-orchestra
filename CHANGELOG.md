@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **実装の振り分けの監査で、Bash での書き込みの誤検知を減らした**: 変数で始まるパス（`$D/x.py` など）と、`cd` でプロジェクトの外に移った後の相対パスへの書き込みを、プロジェクトのコードへの書き込みとして数えない。kpi-report の「Bash での書き込み（推定）」が実態に近づく。
 - **`llm agent` が、前の往復の途中の文を完了した回答として返さないようにした**: 本文も道具の呼び出しも無い応答で止まると `empty_response`、モデルが回答を止めると（Anthropic の refusal、Gemini の SAFETY・RECITATION など）道具を実行せずに `content_filter` とし、どちらも answer を空にした partial（終了コード 12）を返す。
 - **Anthropic の `llm ask` で本文が空なら、停止理由にかかわらず終了コード 7 を返すようにした**: 空白だけの本文も空として扱う。これまでは拒否と出力上限のとき以外、空の本文を成功として返していた。
 - **anthropic SDK 1.2.0 でも、利用枠・残高不足を終了コード 9 で返すようにした**: これまで 1.2.0 では、一時的なレート制限（終了コード 10）として扱っていた。

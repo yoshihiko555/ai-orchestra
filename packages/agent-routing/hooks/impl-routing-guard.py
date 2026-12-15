@@ -45,6 +45,8 @@ from hook_common import open_directory_nofollow as _open_directory
 from suggestion_common import is_subagent_context
 
 EDIT_TOOLS = frozenset({"Edit", "MultiEdit", "Write", "NotebookEdit"})
+# cd の前に来ても cd の効果を変えない語（グループの開始と制御構文の予約語）。
+BASH_LEADING_KEYWORDS = frozenset({"{", "!", "if", "then", "else", "elif", "while", "until", "do"})
 ROUTING_SOURCE_REASONS = {
     "paths": "担当は implementation_routing の paths で決まりました。",
     "test_patterns": "担当は implementation_routing のテストのパターンで決まりました。",
@@ -344,26 +346,92 @@ def _bash_segment_targets(tokens: list[str]) -> Iterator[str]:
             yield args[-1]
 
 
-def _bash_write_targets(command: str) -> Iterator[str]:
+def _bash_unquote(word: str) -> str:
+    return word[1:-1] if word.startswith(("'", '"')) else word
+
+
+def _bash_line_tokens(line: str) -> list[str]:
+    lexer = shlex.shlex(line, posix=False, punctuation_chars=True)
+    lexer.whitespace_split = True
+    return list(lexer)
+
+
+def _bash_mask_substitutions(line: str) -> str:
+    if "$(" not in line:
+        return line
+    # shlex が未引用の $(...) を分割し、中身や接尾辞を独立したパスと誤認するのを防ぐ。
+    parts: list[str] = []
+    offset = depth = 0
+    for match in re.finditer(r"""\\.|'[^']*'|"(?:\\.|[^"\\])*"|\$\(|[()]""", line):
+        token = match[0]
+        if token == "$(" and depth == 0:
+            parts.append(line[offset : match.start()] + "$")
+            offset = len(line)
+            depth = 1
+        elif depth and token in ("$(", "("):
+            depth += 1
+        elif depth and token == ")":
+            depth -= 1
+            if depth == 0:
+                offset = match.end()
+    parts.append(line[offset:])
+    return "".join(parts)
+
+
+def _bash_cd_base(tokens: list[str], base_dir: Path | None) -> Path | None:
+    words = iter(tokens)
+    command_word = next((word for word in words if word not in BASH_LEADING_KEYWORDS), "")
+    if _bash_unquote(command_word) != "cd":
+        return base_dir
+
+    destination = "~"
+    skip_options = True
+    for token in words:
+        if token.startswith(("<", ">")):
+            break
+        word = _bash_unquote(token)
+        if skip_options and word == "--":
+            skip_options = False
+        elif not skip_options or word not in ("-L", "-P", "-e", "-@"):
+            destination = word
+            break
+
+    if destination.startswith(("$", "-")):
+        return None
+    path = Path(os.path.expanduser(destination))
+    if path.is_absolute():
+        return path
+    return base_dir / path if base_dir is not None else None
+
+
+def _bash_write_targets(command: str, project_dir: Path) -> Iterator[str]:
+    # サブシェル内の cd もコマンド末尾まで有効とみなすため、後続の書き込みを見逃すことがある。
+    base_dir: Path | None = project_dir
     for line in command.splitlines():
-        lexer = shlex.shlex(line, posix=False, punctuation_chars=True)
-        lexer.whitespace_split = True
         try:
-            tokens = list(lexer)
+            raw_tokens = _bash_line_tokens(line)
+            masked = _bash_mask_substitutions(line)
+            tokens = raw_tokens if masked == line else _bash_line_tokens(masked)
         except ValueError:
             continue
         segment: list[str] = []
         for token in [*tokens, ";"]:
-            if token in (";", "&&", "||", "|", "&"):
-                for target in _bash_segment_targets(segment):
-                    if target.startswith(("'", '"')):
-                        target = target[1:-1]
-                    yield target
-                segment = []
-            else:
+            if token.strip("()") not in ("", ";", "&&", "||", "|", "&"):
                 segment.append(token)
+                continue
+            for word in _bash_segment_targets(segment):
+                target = _bash_unquote(word)
+                if not target or target.startswith("$"):
+                    continue
+                path = Path(os.path.expanduser(target))
+                if path.is_absolute():
+                    yield str(path)
+                elif base_dir is not None:
+                    yield str(base_dir / path)
+            base_dir = _bash_cd_base(segment, base_dir)
+            segment = []
         # ヒアドキュメントの本文をコマンドの引数と誤認して記録しない。
-        if any(token.startswith("<<") and token != "<<<" for token in tokens):
+        if any(token.startswith("<<") and token != "<<<" for token in raw_tokens):
             break
 
 
@@ -411,7 +479,7 @@ def _judge_tool(
         command = tool_input.get("command", "")
         if not isinstance(command, str):
             return
-        filenames = _bash_write_targets(command)
+        filenames = _bash_write_targets(command, project_dir)
     elif tool in EDIT_TOOLS:
         path_key = "notebook_path" if tool == "NotebookEdit" else "file_path"
         filenames = iter((tool_input.get(path_key),))

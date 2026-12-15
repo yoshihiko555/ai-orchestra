@@ -767,6 +767,52 @@ def test_bash_heuristics_log_target_only(tmp_path: Path, command: str, target: s
     assert not (tmp_path / STATE_FILE).exists()
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "D=/tmp/x; cat > $D/gen.py <<'EOF'\nprint(1)\nEOF",
+        'printf x > "$SP/patch1.py"',
+        "printf x > ${TMPDIR}/a.py",
+        "printf x | tee $(mktemp).py",
+        "printf x > ~/app.py",
+        "cd /tmp/work && cat > load.py <<'EOF'\nprint(1)\nEOF",
+        'cd "$SP" && printf x > a.py',
+        "cd - && printf x > a.py",
+        "cd .. && printf x > app.py",
+        "cd /tmp/work\nprintf x > app.py",
+        "sed -i '' 's/a/b/' $D/app.py",
+        "if true; then cd /tmp/work; printf x > app.py; fi",
+        "for d in a; do cd /tmp/work; printf x > app.py; done",
+    ],
+)
+def test_bash_write_outside_project_is_not_recorded(tmp_path: Path, command: str) -> None:
+    _enable_audit(tmp_path)
+    assert _run(tmp_path, tool_name="Bash", tool_input={"command": command}) == {}
+    assert _audit_events(tmp_path) == []
+    assert not (tmp_path / STATE_FILE).exists()
+
+
+@pytest.mark.parametrize(
+    ("command", "target"),
+    [
+        ("cd src && printf x > app.py", "src/app.py"),
+        ("printf x > app.py", "app.py"),
+        ("cd /tmp/work && printf x > {project}/app.py", "app.py"),
+        ("cd /tmp/work && cd {project} && printf x > app.py", "app.py"),
+    ],
+)
+def test_bash_write_inside_project_is_recorded_with_cd_resolution(
+    tmp_path: Path, command: str, target: str
+) -> None:
+    _enable_audit(tmp_path)
+    command = command.replace("{project}", str(tmp_path))
+    assert _run(tmp_path, tool_name="Bash", tool_input={"command": command}) == {}
+    [event] = _audit_events(tmp_path)
+    assert event["data"]["decision"] == "bash_write"
+    assert event["data"]["path"] == target
+    assert not (tmp_path / STATE_FILE).exists()
+
+
 def test_disabling_route_audit_leaves_guard_active(tmp_path: Path) -> None:
     _enable_audit(tmp_path, enabled=False)
     assert _denial(_edit(tmp_path, 11))
