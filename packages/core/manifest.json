@@ -48,6 +48,9 @@
     ],
     "PreCompact": [
       "precompact-dump.py"
+    ],
+    "Stop": [
+      "plan-run-stop.py"
     ]
   },
   "files": [
@@ -66,10 +69,12 @@
     "hooks/inject-shared-context.py",
     "hooks/update-working-context.py",
     "hooks/cleanup-session-context.py",
-    "hooks/precompact-dump.py"
+    "hooks/precompact-dump.py",
+    "hooks/plan-run-stop.py"
   ],
   "skills": [
     "task-state",
+    "plan-run",
     "design",
     "handoff",
     "grasp-view",

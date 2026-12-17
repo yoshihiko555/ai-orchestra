@@ -460,7 +460,7 @@ UserPromptSubmit のエージェント提案は、プロジェクトに `.claude
 手順・送る内容・費用・遅れは [提案の判定（`router.engine`）](docs/reference/packages.md#提案の判定routerengine) を参照。
 
 コードの実装は、担当の実装エージェントが行う（ADR-20261129-072）。メインのセッションが人の入力 1 回あたり 10 行を超えてコードを編集しようとすると、`impl-routing-guard.py` が拒否して担当（`backend-python-dev`・`frontend-dev`・`tester` など）を示す。
-`/order` は plan ファイルのタスクに、hook と同じ関数で解く CLI（`packages/agent-routing/scripts/resolve_impl_agent.py`）で決めた `担当: <agent>` を書き、`/goal` はその担当に渡す。実装と一緒に書くテストは実装のタスクに含める（ADR-20261129-073）。既定で有効で、止めるには `cli-tools.local.yaml` で `implementation_routing.enabled: false` にする。担当の決め方と緩め方は [implementation_routing セクション](docs/reference/configuration.md#implementation_routing-セクション) を参照。
+`/order` は plan ファイルのタスクに、hook と同じ関数で解く CLI（`packages/agent-routing/scripts/resolve_impl_agent.py`）で決めた `担当: <agent>` を書き、`/plan-run`（`/goal`）はその担当に渡す。実装と一緒に書くテストは実装のタスクに含める（ADR-20261129-073）。既定で有効で、止めるには `cli-tools.local.yaml` で `implementation_routing.enabled: false` にする。担当の決め方と緩め方は [implementation_routing セクション](docs/reference/configuration.md#implementation_routing-セクション) を参照。
 CLI はパス・担当・判定理由・テスト判定の 4 列を TSV で出す。担当があり、パスが `test_patterns` に当たる行の 4 列目は `test`、それ以外は `-`。ファイルパスと `--project` には、半角スペースを含む印字可能な文字を使える。
 
 `spec-reviewer` と `/reverse` の `reverse-coordinator` は既定で Antigravity CLI（agy）を使い、実装・設計書やリポジトリの概観に必要な該当箇所を集めます（2026-12-02 の比較評価で採用）。裏取りと判定は Claude 自身が行います。`.local.yaml` で `tool: api` と `api_profile: repo-reader` を選ぶと、API の agent で集めます。
@@ -580,6 +580,7 @@ after-plan hook の発火条件と既存の advisory は変更しません。詳
 | `/design`             | 設計テンプレート                                              |
 | `/design-tracker`     | 設計記録                                                      |
 | `/task-state`         | plan ファイル（`.claude/plans/<slug>.md`）の作成・更新・片付け |
+| `/plan-run`           | plan ファイルを完了まで回す（`/plan-run stop` で止める）       |
 | `/release-readiness`  | マージ前の最終チェック                                        |
 | `/tdd`                | テスト駆動開発ワークフロー                                    |
 | `/code-comments`      | コード・テスト・コミットログ・コードコメントの書き分け        |
@@ -587,8 +588,18 @@ after-plan hook の発火条件と既存の advisory は変更しません。詳
 | `/grasp-view`         | 計画・差分・PR/Issue を図解 HTML にして説明                   |
 | `/grasp-check`        | 計画・差分を自分の言葉で説明し、把握の抜けを確かめる          |
 
-開発の進め方（対話で決める → `/order` で発注書 → 実行エンジン（`/goal` / Codex 直接 / `/loop-issue` / TAKT）→ PR）と
+開発の進め方（対話で決める → `/order` で発注書 → 実行エンジン（`/plan-run` / Codex 直接 / `/loop-issue` / TAKT）→ PR）と
 エンジンの使い分けは、git-workflow パッケージの `development-workflow` ルールにまとめている。
+
+plan ファイルは `/plan-run` で回す（ADR-20261218-079）。
+
+- **始める**: `/order` の承認で「承認してこのまま実行」を選ぶか、`/plan-run [slug]` を実行する
+- **続く**: Claude が止まろうとするたびに、core の Stop hook が plan ファイルを読む。未完了で、前回の催促より進んでいれば（done のタスクとチェック済みの AC が増えていれば）、残りを示して続行させる
+- **止まる**: タスクと AC がすべて完了したとき（hook が知らせる）、残りが全部 `cc:blocked` のとき、進んでいないとき（人の確認待ちなど）
+- **止める**: `/plan-run stop`
+
+hook は AC の verify を実行せず、plan ファイルも書き換えない。`/plan-run` を実行していないセッションでは何もしない。
+組み込みの `/goal .claude/plans/<slug>.md` でも同じ plan を回せる。
 
 ### レビュースキル
 

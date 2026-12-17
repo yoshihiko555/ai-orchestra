@@ -9,7 +9,7 @@
 
 ```
 /order                          # 出力先を AskUserQuestion で選ぶ
-/order --to plans               # 新しい plan ファイル .claude/plans/<slug>.md（/goal・Codex 直接 向け）
+/order --to plans               # 新しい plan ファイル .claude/plans/<slug>.md（/plan-run・Codex 直接 向け）
 /order --to issue               # GitHub Issue（/loop-issue・TAKT 向け）
 /order --from-plans {slug} --to issue   # plan ファイルを Issue に引き渡す
 /order --from-issue {N} --to plans      # Issue を新しい plan ファイルに引き渡す
@@ -70,6 +70,15 @@
 発注書案をそのまま表示し、AskUserQuestion で「承認 / 修正 / 中止」を選ばせる。修正は発注書案への差分編集で
 行い、対話に差し戻さない。出力先が plans なら slug も同じ提示で承認を得る。
 
+出力先が plans のときは、承認を 2 つに分けて「承認してこのまま実行 / 承認（書くだけ）/ 修正 / 中止」を示す
+（ADR-20261218-079）。
+
+- **承認してこのまま実行**: Step 2 で plan ファイルを書き、書き込みに成功してから `/plan-run <slug>` の手順へ進む
+  （Skill で `plan-run` を呼ぶ。利用者にコマンドやパスを貼らせない）
+- **承認（書くだけ）**: Step 2 で書き、Step 4 の案内で終える。実行は始めない
+- 出力先が Issue のとき、Open Questions が残っているときは「承認してこのまま実行」を示さない
+- `--to` が無く出力先が決まっていないときは、先に出力先を選んでもらってから提示する
+
 ### Step 2: 1 か所に書く
 
 `--to` が無ければ AskUserQuestion で出力先を選ぶ。
@@ -113,10 +122,11 @@ AC は対話で確定した内容を転記し、どちらの出力先でも聞�
 ### Step 4: 報告
 
 書き先（`.claude/plans/<slug>.md` か Issue #N）と、次に使うエンジンのコマンドをエンジンごとに 1 行ずつ案内する。
+「承認してこのまま実行」で `/plan-run` へ進むときは、書き先だけを伝えて plan ファイル系の案内を省く。
 
 | エンジン   | 次のコマンド                        |
 | ---------- | ----------------------------------- |
-| /goal      | `/goal` で plan ファイルを回す      |
+| /plan-run  | `/plan-run {slug}`（`/goal` でも可） |
 | Codex 直接 | `/handoff`                          |
 | loop-issue | `/loop-issue {N}`                   |
 | TAKT       | `takt add '#{N}'`                   |

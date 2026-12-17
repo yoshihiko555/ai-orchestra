@@ -21,16 +21,16 @@
 
 ## 書き分け
 
-| 作業中に出てきたもの                                                 | 書く場所                                                                                                                                                                        | auto-memory                |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| 進行状態（何が終わった、PR 待ち、次にやること）                      | `/goal`・Codex 直接は plan ファイル、`/loop-issue`・TAKT は Issue とエンジンの状態、`/issue-fix` は会話と git（詳細は git-workflow パッケージの `development-workflow` ルール） | 書かない                   |
-| そのタスクの範囲での決定                                             | `/goal`・Codex 直接は plan ファイルの `## Decisions`。plan ファイルを持たないエンジン（`/loop-issue`・TAKT・`/issue-fix`）は Issue のコメントか PR 本文                         | 書かない                   |
-| リポジトリ全体・複数タスクに効き、タスクが終わっても参照する設計判断 | ADR（`docs/adr/`）                                                                                                                                                              | 書かない                   |
-| そのタスクの中だけで効く気づき                                       | `/goal`・Codex 直接は plan ファイルの `## Notes`。plan ファイルを持たないエンジンは Issue のコメントか PR 本文                                                                  | 書かない                   |
-| 作業中に得た落とし穴と回避策（Claude Code 固有・全 CLI 共通の両方）  | fail-logs を導入していれば `lessons_cli.py add` で教訓候補にする（下の「教訓候補と昇格」）。導入していなければ auto-memory（feedback / project）に書き、棚卸しで昇格する        | fail-logs があれば書かない |
-| 次のタスクにも効く、Claude Code の作業の仕方・ユーザーの好み         | auto-memory（feedback / user）                                                                                                                                                  | 書く                       |
-| ブランチをまたいで、長期的に有効な事実・外部の制約・参照先           | auto-memory（project / reference）                                                                                                                                              | 書く                       |
-| Codex / Antigravity にも必要な規約・落とし穴                         | fail-logs を導入していれば教訓候補にし、`/lessons` で `AGENTS.md` の記述欄へ昇格する。導入していなければ、まず auto-memory。棚卸しで `AGENTS.md` の記述欄へ昇格                 | 昇格したら消す             |
+| 作業中に出てきたもの                                                 | 書く場所                                                                                                                                                                                       | auto-memory                |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 進行状態（何が終わった、PR 待ち、次にやること）                      | `/plan-run`（`/goal`）・Codex 直接は plan ファイル、`/loop-issue`・TAKT は Issue とエンジンの状態、`/issue-fix` は会話と git（詳細は git-workflow パッケージの `development-workflow` ルール） | 書かない                   |
+| そのタスクの範囲での決定                                             | `/plan-run`（`/goal`）・Codex 直接は plan ファイルの `## Decisions`。plan ファイルを持たないエンジン（`/loop-issue`・TAKT・`/issue-fix`）は Issue のコメントか PR 本文                         | 書かない                   |
+| リポジトリ全体・複数タスクに効き、タスクが終わっても参照する設計判断 | ADR（`docs/adr/`）                                                                                                                                                                             | 書かない                   |
+| そのタスクの中だけで効く気づき                                       | `/plan-run`（`/goal`）・Codex 直接は plan ファイルの `## Notes`。plan ファイルを持たないエンジンは Issue のコメントか PR 本文                                                                  | 書かない                   |
+| 作業中に得た落とし穴と回避策（Claude Code 固有・全 CLI 共通の両方）  | fail-logs を導入していれば `lessons_cli.py add` で教訓候補にする（下の「教訓候補と昇格」）。導入していなければ auto-memory（feedback / project）に書き、棚卸しで昇格する                       | fail-logs があれば書かない |
+| 次のタスクにも効く、Claude Code の作業の仕方・ユーザーの好み         | auto-memory（feedback / user）                                                                                                                                                                 | 書く                       |
+| ブランチをまたいで、長期的に有効な事実・外部の制約・参照先           | auto-memory（project / reference）                                                                                                                                                             | 書く                       |
+| Codex / Antigravity にも必要な規約・落とし穴                         | fail-logs を導入していれば教訓候補にし、`/lessons` で `AGENTS.md` の記述欄へ昇格する。導入していなければ、まず auto-memory。棚卸しで `AGENTS.md` の記述欄へ昇格                                | 昇格したら消す             |
 
 - plan ファイルの `## Decisions` は worktree と一緒に（または `/task-state close` で）消える。タスクが終わった後も参照する判断は ADR にも残す
 - plan ファイルを持たないエンジンで作業しているときに、記録のために plan ファイルを新しく作らない
