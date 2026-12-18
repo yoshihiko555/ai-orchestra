@@ -92,3 +92,4 @@ AI Orchestra プロジェクトの意思決定記録。
 | [ADR-20261215-077](./ADR-20261215-077.md) | llm agent のまとめの要求でも道具の定義を変えず、`tool_choice` で道具を止める | accepted | 2026-12-15 |
 | [ADR-20261215-078](./ADR-20261215-078.md) | Anthropic の API プロファイルで effort を選べるようにする | accepted | 2026-12-15 |
 | [ADR-20261218-079](./ADR-20261218-079.md) | plan の完了を Stop hook で判定し、`/plan-run` で plan ファイルを回す | accepted | 2026-12-18 |
+| [ADR-20261218-080](./ADR-20261218-080.md) | 工程の手順の中身は mattpocock-skills をエージェント定義の `skills:` で読み込み、移植しない | proposed | 2026-12-18 |
