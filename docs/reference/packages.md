@@ -58,6 +58,7 @@ AI Orchestra の全パッケージ一覧と詳細。`packages/*/agents` と `pac
 | 種別   | 名前                         | 説明                                                                                                                                                                                                |
 | ------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | hook   | `load-task-state.py`         | SessionStart: plan ファイル（`.claude/plans/*.md`）からタスク状態を読み込みサマリーを出力                                                                                                           |
+| hook   | `plan-run-stop.py`           | Stop: `/plan-run` の印があるセッションで plan ファイルを読み、未完了で進んでいれば続行させる。完了で印を消す |
 | hook   | `set-plan-gate.py`           | PostToolUse(Agent/Task): プランゲートを設定                                                                                                                                                         |
 | hook   | `check-plan-gate.py`         | PreToolUse(Agent/Task): プランゲートの確認                                                                                                                                                          |
 | hook   | `clear-plan-gate.py`         | UserPromptSubmit: プランゲートのクリア                                                                                                                                                              |
@@ -69,6 +70,7 @@ AI Orchestra の全パッケージ一覧と詳細。`packages/*/agents` と `pac
 | util   | `log_common.py`              | ログ関連ユーティリティ                                                                                                                                                                              |
 | util   | `context_store.py`           | コンテキスト共有ストア                                                                                                                                                                              |
 | skill  | `task-state`                 | plan ファイル（`.claude/plans/<slug>.md`）の作成・更新・片付け                                                                                                                                      |
+| skill  | `plan-run`                   | plan ファイルを完了まで回す（印を置く・担当へ渡す・AC の verify）。`stop` で止める |
 | skill  | `design`                     | 要件定義・設計ドキュメント作成                                                                                                                                                                      |
 | skill  | `handoff`                    | plan ファイルの発注書と状態から Codex CLI 向けの引き継ぎファイルを生成                                                                                                                              |
 | skill  | `grasp-view`                 | 計画・差分・PR/Issue を図解 HTML にして説明                                                                                                                                                         |

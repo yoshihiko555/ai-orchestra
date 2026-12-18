@@ -1,0 +1,20 @@
+# plan-run スキルのファセット構成定義
+name: plan-run
+description: plan ファイルを完了まで回す（完了は Stop hook が plan ファイルを読んで判定する）
+
+frontmatter:
+  name: plan-run
+  description: |
+    plan ファイル（.claude/plans/<slug>.md）を、タスクと受け入れ条件がすべて完了するまで回す。
+    セッションの印を置き、担当のあるタスクを実装エージェントへ渡し、plan の状態を更新し、
+    AC の verify を実行する。完了したかは Stop hook が plan ファイルを読んで判定する。
+    「plan を回して」「plan を実行して」「このまま実行して」といった依頼や /plan-run で使用する。
+    止めるときは /plan-run stop。
+  argument-hint: "[slug|stop]"
+  metadata:
+    short-description: plan ファイルを完了まで回す
+
+policies:
+  - dialog-rules
+
+instruction: plan-run

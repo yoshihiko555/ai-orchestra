@@ -91,3 +91,4 @@ AI Orchestra プロジェクトの意思決定記録。
 | [ADR-20261215-076](./ADR-20261215-076.md) | LP-2 の Maker に、壊れたタスクや環境を報告する経路を持たせる（報告用のディレクトリへの Write） | accepted | 2026-12-15 |
 | [ADR-20261215-077](./ADR-20261215-077.md) | llm agent のまとめの要求でも道具の定義を変えず、`tool_choice` で道具を止める | accepted | 2026-12-15 |
 | [ADR-20261215-078](./ADR-20261215-078.md) | Anthropic の API プロファイルで effort を選べるようにする | accepted | 2026-12-15 |
+| [ADR-20261218-079](./ADR-20261218-079.md) | plan の完了を Stop hook で判定し、`/plan-run` で plan ファイルを回す | accepted | 2026-12-18 |

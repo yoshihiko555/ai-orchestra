@@ -1,12 +1,13 @@
 # order 評価セット（スキルフロー）
 
-**対象スキル群**: `order`（正本: `facets/instructions/order.md`）と、その出力先の `issue-create`（AC 確定済み経路）・`task-memory-usage` ルール（plan ファイル `.claude/plans/<slug>.md`）・配布ルール `development-workflow`
+**対象スキル群**: `order`（正本: `facets/instructions/order.md`）と、plan を回す `plan-run`（正本: `facets/instructions/plan-run.md`）、その出力先の `issue-create`（AC 確定済み経路）・`task-memory-usage` ルール（plan ファイル `.claude/plans/<slug>.md`）・配布ルール `development-workflow`
 **単位**: スキルフロー（対話の結論 → 発注書 → 実行エンジンへの引き渡し）
 **作成日**: 2026-09-26
+**改訂**: 2026-12-18（ADR-20261218-079: `/order` の承認に「このまま実行」を足し、plan を回す `/plan-run` の観点 EV-18〜EV-23 を新設。EV-06 と EV-11 を改めた。2026-12-18 人間レビュー済み）
 **改訂**: 2026-11-29（EV-15 を、担当を解決 CLI で決めることと、実装と一緒に書くテストを実装のタスクに含めることに改め、EV-17（CLI が使えないとき）を新設。ADR-20261129-073。人間レビュー待ち（PR #570））
 **改訂**: 2026-11-29（EV-15 で、テストかどうかを解決 CLI の 4 列目で見分けることにした。`implementation_routing.paths` で担当が決まったテストは `source` が `paths` になり、テストと見分けられずにタスクが割れていたため。ADR-20261129-073。2026-11-29 人間レビュー済み。同日、テストだけのタスクでテストの行の担当が複数になるときもタスクを分けることを追記。2026-11-29 人間レビュー済み）
-**最終レビュー日**: 2026-11-29（EV-15・EV-16（実装の振り分け、ADR-20261129-072）を新設し、2026-11-29 人間レビュー済み。前回 2026-11-10: Issue #521 で旧 `.claude/Plans.md` の扱いを廃止したのに合わせ、EV-08 から「旧 `.claude/Plans.md` には書かない」を外した。2026-11-10 人間レビュー済み。前回 2026-10-27: ADR-20261027-059 で Plans.md を Project ごとの plan ファイル `.claude/plans/<slug>.md` に分割したのに合わせ、表の行 3・4 と EV-07〜10 / 12 を plan ファイル前提に改め、slug の決め方（EV-14）を新設。2026-10-27 人間レビュー済み。同日、/review の指摘で EV-10 に削除前の slug・ファイル種別の確認を追記（2026-10-27 人間レビュー済み）。前回 2026-09-28: Step 4 の報告に `/grasp-view` → `/grasp-check` の案内（EV-13）を追加。2026-09-28 人間レビュー済み。前回 2026-09-28: ADR-20260928-058 で引き渡し時のアーカイブを廃止し、EV-10 と引き渡し表の行 4 を「Plans.md から取り除く」に改めた。2026-09-28 人間レビュー済み。前回 2026-09-26: 初版。ADR-20260926-056 §決定 1・3 に基づく先行作成。design-flow の旧 EV-14 / 15 / 17 / 18 / 19 / 21 の移管先）
-**情報源**: docs/adr/ADR-20260926-056.md, docs/adr/ADR-20260928-058.md, docs/adr/ADR-20261027-059.md, facets/instructions/order.md, facets/instructions/development-workflow.md, facets/instructions/issue-create.md, .claude/rules/task-memory-usage.md, docs/evaluation/skills/design-flow.md
+**最終レビュー日**: 2026-12-18（ADR-20261218-079 に合わせて EV-18〜EV-23 を新設し、EV-06 と EV-11 を改めた。2026-12-18 人間レビュー済み）。前回 2026-11-29（EV-15・EV-16（実装の振り分け、ADR-20261129-072）を新設し、2026-11-29 人間レビュー済み。前回 2026-11-10: Issue #521 で旧 `.claude/Plans.md` の扱いを廃止したのに合わせ、EV-08 から「旧 `.claude/Plans.md` には書かない」を外した。2026-11-10 人間レビュー済み。前回 2026-10-27: ADR-20261027-059 で Plans.md を Project ごとの plan ファイル `.claude/plans/<slug>.md` に分割したのに合わせ、表の行 3・4 と EV-07〜10 / 12 を plan ファイル前提に改め、slug の決め方（EV-14）を新設。2026-10-27 人間レビュー済み。同日、/review の指摘で EV-10 に削除前の slug・ファイル種別の確認を追記（2026-10-27 人間レビュー済み）。前回 2026-09-28: Step 4 の報告に `/grasp-view` → `/grasp-check` の案内（EV-13）を追加。2026-09-28 人間レビュー済み。前回 2026-09-28: ADR-20260928-058 で引き渡し時のアーカイブを廃止し、EV-10 と引き渡し表の行 4 を「Plans.md から取り除く」に改めた。2026-09-28 人間レビュー済み。前回 2026-09-26: 初版。ADR-20260926-056 §決定 1・3 に基づく先行作成。design-flow の旧 EV-14 / 15 / 17 / 18 / 19 / 21 の移管先）
+**情報源**: docs/adr/ADR-20260926-056.md, docs/adr/ADR-20260928-058.md, docs/adr/ADR-20261027-059.md, facets/instructions/order.md, facets/instructions/development-workflow.md, facets/instructions/issue-create.md, .claude/rules/task-memory-usage.md, docs/evaluation/skills/design-flow.md, docs/adr/ADR-20261218-079.md
 
 > **パッケージ評価セットとの違い**: スキルは Markdown 指示書であり pytest で強制できない。
 > この評価セットは「振る舞い仕様書」として機能し、テストコードとの突合（`evaluation-set-policy`
@@ -16,12 +17,12 @@
 
 `/order` は、対話（grill-me 等）で確定した計画を発注書の内容モデル（Goal / Context / Out of Scope /
 Constraints / Open Questions + Phase ごとの Acceptance Criteria と Tasks）に固めて 1 回だけ提示し、承認後に
-実行エンジンの発注書として **1 か所** に書く。出力先は plan ファイル（`.claude/plans/<slug>.md`。`/goal` / Codex 直接）か GitHub Issue
+実行エンジンの発注書として **1 か所** に書く。出力先は plan ファイル（`.claude/plans/<slug>.md`。`/plan-run`（`/goal`）/ Codex 直接）か GitHub Issue
 （`/loop-issue` / TAKT）で、状態管理には関与しない（ADR-20260926-056 §決定 1・3）。
 
 ### Non-Goals
 
-- 実行エンジンの起動や進捗管理（`/goal` / `/loop-issue` / TAKT / `/handoff` の責務）
+- 実行エンジンの起動や進捗管理（`/goal` / `/loop-issue` / TAKT / `/handoff` の責務。`/plan-run` だけは、`/order` の承認から続けて始められる。EV-18）
 - 設計書の作成（`/design` の責務。`/order` は参照するだけ）
 - Issue 本文の書式やラベル付与の細部（`issue-create` の責務。`/order` は AC 確定済み経路で呼ぶだけ）
 
@@ -34,6 +35,7 @@ Constraints / Open Questions + Phase ごとの Acceptance Criteria と Tasks）�
 | 3        | order Step 2      | 承認済み発注書、出力先               | 新しい plan ファイル（Project + Phase + AC + Tasks）か Issue（AC 確定済み経路）に 1 回で書く                                       |
 | 4        | order Step 3      | 既存の plan ファイル / 既存 Issue    | `--from-plans`: Issue 化し、その plan ファイルを削除する。`--from-issue`: 新しい plan ファイルにし、Issue に引き渡しコメントを付けて close |
 | 5        | order Step 4      | 書き先                               | 次に使うエンジンのコマンドを 1 行で案内。条件に当てはまる発注書では `/grasp-view` → `/grasp-check` も 1 行で案内                   |
+| 6        | plan-run          | plan ファイル（slug）                | 印を置き、plan を回す。Stop hook（core EV-69〜74）が未完了なら続行させ、完了で印を消す。`stop` で印を消す                          |
 
 ## 3. 評価観点
 
@@ -51,15 +53,24 @@ Constraints / Open Questions + Phase ごとの Acceptance Criteria と Tasks）�
 
 ### 提示と書き出し
 
-- [ ] EV-06（正常 / must）: 発注書案は AskUserQuestion で 1 回提示し、承認 / 修正 / 中止を選ばせる。修正は発注書案への差分編集で行い、対話に差し戻さない — 根拠: ADR-056 §決定 1 の 2, dialog-rules / 検証: 実行観察
+- [ ] EV-06（正常 / must）: 発注書案は AskUserQuestion で 1 回提示し、承認 / 修正 / 中止を選ばせる。出力先が plans のときは、承認を「承認してこのまま実行 / 承認（書くだけ）」の 2 つに分けて示す（EV-18）。修正は発注書案への差分編集で行い、対話に差し戻さない（2026-12-18: 承認の 2 分けを追記。ADR-20261218-079。2026-12-18 人間レビュー済み） — 根拠: ADR-056 §決定 1 の 2, dialog-rules, ADR-20261218-079「決定」8 / 検証: 実行観察
 - [ ] EV-07（正常 / must）: AC は対話で確定した内容を転記し、plan ファイル・Issue のどちらに書く場合も聞き直さない（`issue-create` は AC 確定済み経路で呼ぶ） — 根拠: ADR-056 §決定 3 / 検証: 実行観察
 - [ ] EV-08（正常 / must）: 出力先は plan ファイルか Issue のどちらか 1 か所。plan ファイルは 1 つの発注書につき新しいファイル `.claude/plans/<slug>.md` を 1 つ作り、`task-memory-usage` の書式で Project + Phase（と、そのファイル自身の Decisions / Notes）を 1 回で書く。既存の plan ファイルに Project を追記しない。`.claude/plans/` が無ければ作る — 根拠: ADR-056 §決定 1「発注書は 1 エンジン 1 か所」、ADR-20261027-059 / 検証: 実行観察
 - [ ] EV-09（異常 / must）: Issue 化（`--to issue` / `--from-plans`）の前に Open Questions が残っていれば解消をユーザーに求め、解消できない項目が残る場合は Issue 化せず plan ファイルに留める — 根拠: ADR-056 §決定 3 / 検証: 実行観察
 - [ ] EV-10（正常 / must）: `--from-plans <slug>` は対象の plan ファイルを Issue 本文に変換し、Issue の作成に成功したことを確かめてから、その plan ファイルを削除する。Issue の作成に失敗した場合はファイルを残す。削除の前に、slug が `[a-z0-9][a-z0-9-]*` に完全一致し、`.claude/plans/<slug>.md` が symlink でない通常ファイルであることを確かめ、満たさなければ削除しない。対象のファイルは slug で指定し、省略時は未完了のファイルが 1 つならそれ、複数なら AskUserQuestion で選ばせ、0 なら案内して終える（`task-memory-usage` の対象ファイルの決め方） — 根拠: ADR-056 §決定 1「エンジンをまたぐときは片方だけ残す」、ADR-20260928-058、ADR-20261027-059 / 検証: 実行観察
 - [ ] EV-12（正常 / must）: `--from-issue N --to plans` は Issue 本文を新しい plan ファイルの Project に変換し、ファイルの書き込みに成功してから、Issue に引き渡しコメント（plan ファイルのパスを含む）を付けて close する（Issue と plan ファイルの両方を正本にしない）。書き込みやコメント・close の途中で失敗した場合は、どこまで済んだかを報告し、Issue を close しないまま残す。slug は EV-14 と同じ規則で提案し、本文は聞き直さず slug だけ承認を得る。`--from-plans` / `--from-issue` は Step 0〜2 を行わず引き渡しだけを実行する — 根拠: ADR-056 §決定 1「逆方向も同様に変換して片方だけ残す」 / 検証: 実行観察
-- [ ] EV-11（正常 / should）: 完了報告で、書き先と次に使うエンジンのコマンド（`/goal` はそのまま、`/loop-issue N`、`takt add '#N'`、`/handoff`）をエンジンごとに 1 行ずつ案内する — 根拠: development-workflow.md / 検証: 実行観察
+- [ ] EV-11（正常 / should）: 完了報告で、書き先と次に使うエンジンのコマンド（`/plan-run <slug>`（既定。`/goal` でも回せる）、`/loop-issue N`、`takt add '#N'`、`/handoff`）をエンジンごとに 1 行ずつ案内する。「このまま実行」を選んで `/plan-run` へ進むときは、plan ファイル系の案内を省いてよい（2026-12-18: 既定を `/plan-run` に改めた。ADR-20261218-079。2026-12-18 人間レビュー済み） — 根拠: development-workflow.md, ADR-20261218-079「決定」8 / 検証: 実行観察
 - [ ] EV-13（正常 / must）: 完了報告で、発注書が Issue に出したもの、またはアーキテクチャ・API・データモデル・認証・設定キーに触るものであれば、実装前に `/grasp-view` → `/grasp-check` を実行できることを 1 行で案内する。案内は警告だけで、Step 1 の提示や書き出しを変えない（詳細は `docs/evaluation/skills/grasp-check.md` EV-25 / EV-26） — 根拠: 2026-09-28 の設計相談での合意事項 / 検証: 実行観察
 - [ ] EV-14（境界 / must）: 新しい plan ファイルの slug は Project 名から `[a-z0-9][a-z0-9-]*`（ASCII 小文字・数字・ハイフン）で提案し、Step 1 の提示に含めて承認を得る。同じ slug のファイルが既にあれば、そのまま上書きせず、使われていない slug を提案したうえで「別の slug にする / 上書きする」を AskUserQuestion で確認する（上書きは利用者が選んだときだけ） — 根拠: ADR-20261027-059 / 検証: 実行観察
+
+### plan の実行（`/plan-run`）
+
+- [ ] EV-18（正常 / must）: 出力先が plans で「承認してこのまま実行」が選ばれたら、plan ファイルの書き込みに成功してから `/plan-run <slug>` の手順へ進む（利用者にコマンドやパスを貼らせない）。「承認（書くだけ）」のときは実行を始めず、Step 4 の案内で終える。出力先が Issue のとき、Open Questions が残るときは「このまま実行」を示さない（2026-12-18 新設。ADR-20261218-079。2026-12-18 人間レビュー済み） — 根拠: ADR-20261218-079「決定」8 / 検証: 実行観察
+- [ ] EV-19（正常 / must）: `/plan-run [slug]` は、対象の plan を決め（slug 省略時は `task-memory-usage` の「対象ファイルの決め方」）、`.claude/plans/<slug>.md` が symlink でない通常ファイルであることを確かめてから、印（`.claude/state/plan-run/<CLAUDE_CODE_SESSION_ID>.json`。slug だけを持つ JSON）を置いて実行を始める。既に印があれば置き直す（進みの記録を消し、Stop hook の催促をやり直せるようにする）。印を置いたことと止め方（`/plan-run stop`）を 1 行で伝える（2026-12-18 新設。ADR-20261218-079。2026-12-18 人間レビュー済み） — 根拠: ADR-20261218-079「決定」2・7 / 検証: 実行観察
+- [ ] EV-20（正常 / must）: `/plan-run` の実行中は、`担当` のあるタスクをその担当に Agent で渡し、メインはタスクの切り出し・結果の確認・plan ファイルの `cc:` マーカーの更新・AC の verify の実行とチェックを行う（EV-16 の `/goal` と同じ分担）。verify は実行して pass を確かめたものだけ `[x]` にする。commit・push は利用者の承認なしに行わない（2026-12-18 新設。ADR-20261218-079。2026-12-18 人間レビュー済み） — 根拠: ADR-20261218-079「決定」7、ADR-20261129-072 / 検証: 実行観察
+- [ ] EV-21（異常 / must）: 人の判断・確認が要って進められないタスクは `cc:blocked` にして理由を書き、何を待っているかを伝えて止まる（Stop hook の催促に対して、進められない作業を無理に進めない）。`/plan-run stop` は印を消し、plan ファイルは変えない。印が無いときの `stop` はエラーにしない（2026-12-18 新設。ADR-20261218-079。2026-12-18 人間レビュー済み） — 根拠: ADR-20261218-079「決定」3・4・7 / 検証: 実行観察
+- [ ] EV-22（境界 / must）: `CLAUDE_CODE_SESSION_ID` が取れない環境（Stop hook が無い Codex CLI を含む）では、印を置かず、hook の後押しが無いことを伝えたうえで同じ手順で plan を回す。印のパスに使う値は英数字と `-` `_` だけであることを確かめる（2026-12-18 新設。ADR-20261218-079。2026-12-18 人間レビュー済み） — 根拠: ADR-20261218-079「決定」7 / 検証: PR レビュー（`facets/instructions/plan-run.md` の文言）
+- [ ] EV-23（正常 / must）: `task-memory-usage` と `development-workflow` は、plan ファイルを回す既定を `/plan-run` とし、`/goal` でも回せると定める。完了の判定は、`/plan-run` では Stop hook が plan ファイルを読んで行うと書く（2026-12-18 新設。ADR-20261218-079。2026-12-18 人間レビュー済み） — 根拠: ADR-20261218-079「決定」8 / 検証: PR レビュー時の突合
 
 ## 4. 検証方法
 
