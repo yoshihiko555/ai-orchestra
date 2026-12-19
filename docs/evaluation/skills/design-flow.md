@@ -3,8 +3,8 @@
 **対象スキル群**: `design` と、その下流の発注書スキル `/order`（ADR-20260926-056 で新設）。`preflight` / `startproject` は同 ADR で廃止済み（正本: `facets/instructions/design.md`, `facets/knowledge/design-review.md` ほか knowledge 6 本）
 **単位**: スキルフロー（設計 → タスク分解 → 実装の一連の振る舞い）
 **作成日**: 2026-07-04
-**最終レビュー日**: 2026-11-10（表の行 3 の出力先を「plan ファイルか Issue」に改めた（文言のみ）。2026-11-10 人間レビュー済み。前回 2026-10-27: ADR-20261027-059 に合わせ EV-07 のタスク化先を「plan ファイル」に改めた（文言のみ）。2026-10-27 人間レビュー済み。前回 2026-09-26: ADR-20260926-056 §決定 6 の 5: `preflight` / `startproject` の実ファイル削除に伴い EV-14〜EV-23 を欠番化し、移管先を「廃止した観点」に残す。前回: 同日、廃止決定に伴い EV-14〜EV-21 を廃止予定とし、新フロー用に EV-25・EV-26 を追加。`/order` 自体の観点は `docs/evaluation/skills/order.md`）
-**情報源**: docs/adr/ADR-20260926-056.md, facets/instructions/design.md, facets/knowledge/design-review.md, .claude/rules/skill-review-policy.md, .claude/rules/codd-frontmatter-policy.md, PR #144
+**最終レビュー日**: 2026-12-18（ADR-20261218-080 に合わせて EV-27 を新設（plan `external-skills`）。2026-12-18 人間レビュー済み）。前回 2026-11-10（表の行 3 の出力先を「plan ファイルか Issue」に改めた（文言のみ）。2026-11-10 人間レビュー済み。前回 2026-10-27: ADR-20261027-059 に合わせ EV-07 のタスク化先を「plan ファイル」に改めた（文言のみ）。2026-10-27 人間レビュー済み。前回 2026-09-26: ADR-20260926-056 §決定 6 の 5: `preflight` / `startproject` の実ファイル削除に伴い EV-14〜EV-23 を欠番化し、移管先を「廃止した観点」に残す。前回: 同日、廃止決定に伴い EV-14〜EV-21 を廃止予定とし、新フロー用に EV-25・EV-26 を追加。`/order` 自体の観点は `docs/evaluation/skills/order.md`）
+**情報源**: docs/adr/ADR-20261218-080.md（外部スキル。EV-27）, docs/adr/ADR-20260926-056.md, facets/instructions/design.md, facets/knowledge/design-review.md, .claude/rules/skill-review-policy.md, .claude/rules/codd-frontmatter-policy.md, PR #144
 
 > **パッケージ評価セットとの違い**: スキルは Markdown 指示書であり pytest で強制できない。
 > この評価セットは「振る舞い仕様書」として機能し、テストコードとの突合（`evaluation-set-policy`
@@ -64,6 +64,10 @@
 
 - [ ] EV-25（正常 / must）: `/design` 先行・対話（grill-me 等）起点のどちらの入り方でも、設計成果物（`docs/`）が `/order`の Context として発注書に載り、実行エンジンの入力として機能する — 根拠: ADR-20260926-056 §決定 1・3 / 検証: 実行観察（`/order` 新設済み。実行観察で検証）
 - [ ] EV-26（境界 / must）: 設計書が存在しないプロジェクトでも `/order` と各実行エンジンはエラーなく動作する（設計連携はオプショナル。Context の設計書参照は「存在すれば載せる」） — 根拠: ADR-20260926-056 §決定 3 / 検証: 実行観察（実行観察で検証）
+
+### 外部スキル（ADR-20261218-080）
+
+- [ ] EV-27（正常 / should）: `/design` は、用語と ADR を扱うときに `mattpocock-skills:domain-modeling` が使えれば呼ぶ。使えないときは今までどおり進む。外部スキルの指示とこのリポジトリの規約が食い違うときはリポジトリの規約に従う（ADR は `docs/adr/` の既存の形式と codd フロントマターで書き、外部スキルの番号付きの形式では書かない） — 根拠: ADR-20261218-080 の「決定」1・3 / 検証: スキル改修 PR のレビュー時の突合と実行観察
 
 ## 4. 検証方法
 

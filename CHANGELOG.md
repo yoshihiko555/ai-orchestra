@@ -8,7 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **plan ファイルを完了まで回す `/plan-run` を追加（ADR-20261218-079）**: `/order` の承認で「承認してこのまま実行」を選ぶか、`/plan-run [slug]` で始める。core の Stop hook が plan ファイルを読み、未完了で進んでいれば続行させ、完了・残りが全部 `cc:blocked`・進んでいないときは止まる。止めるには `/plan-run stop`。`/plan-run` を使わないセッションの振る舞いは変わらず、組み込みの `/goal` でも引き続き回せる。
+- **plan ファイルを完了まで回す `/plan-run` を追加（ADR-20261218-079）**: `/order` の承認で「承認してこのまま実行」を選ぶか、`/plan-run [slug]` で始める。core の Stop hook が plan ファイルを読み、未完了で進んでいれば続行させ、完了・残りが全部 `cc:blocked`・進んでいないときは止まる。止めるには `/plan-run stop`。`/plan-run` を使わないセッションの振る舞いは変わらず、組み込みの `/goal` でも引き続き回せる。AC の verify を `[x]` にするときは、通った出力（変更前に失敗していた出力があれば並べて）を報告に貼る。
+
+### Changed
+
+- **mattpocock-skills を入れると、デバッグ・テスト・実装・レビュー・設計のエージェントがその手順を読み込むようにした（ADR-20261218-080）**: エージェント定義の `skills:` で指定し、プラグインが無くても動く。定義に足した手順（debugger は再現を先に作る、code-reviewer は指摘に軸を書く、Codex に書かせるエージェントは依頼文にテストの規律を書く）はプラグインの有無にかかわらず効く。自作の `/tdd` から行カバレッジ 80% の目標を外した。
 
 ## [0.3.11] - 2026-12-16
 

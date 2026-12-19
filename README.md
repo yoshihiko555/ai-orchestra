@@ -463,6 +463,8 @@ UserPromptSubmit のエージェント提案は、プロジェクトに `.claude
 `/order` は plan ファイルのタスクに、hook と同じ関数で解く CLI（`packages/agent-routing/scripts/resolve_impl_agent.py`）で決めた `担当: <agent>` を書き、`/plan-run`（`/goal`）はその担当に渡す。実装と一緒に書くテストは実装のタスクに含める（ADR-20261129-073）。既定で有効で、止めるには `cli-tools.local.yaml` で `implementation_routing.enabled: false` にする。担当の決め方と緩め方は [implementation_routing セクション](docs/reference/configuration.md#implementation_routing-セクション) を参照。
 CLI はパス・担当・判定理由・テスト判定の 4 列を TSV で出す。担当があり、パスが `test_patterns` に当たる行の 4 列目は `test`、それ以外は `-`。ファイルパスと `--project` には、半角スペースを含む印字可能な文字を使える。
 
+Claude Code のプラグイン mattpocock-skills を入れると、次のエージェントは起動時にその手順の本文を読み込む（エージェント定義の `skills:`。ADR-20261218-080）。`debugger` は `diagnosing-bugs`、`tester` と実装エージェント 6 つは `tdd`、`code-reviewer` は `code-review`、`architect`・`architecture-reviewer` は `codebase-design`、`data-modeler` は `domain-modeling`。`/design` も、用語と ADR を扱うときに `domain-modeling` を呼ぶ。ルーティングと `/review` の重要度の形は変わらない。プラグインが無くても、本文が入らないだけで動く。定義の本文に足した手順は、プラグインの有無にかかわらず効く（`debugger` は再現の手段を先に作る、`code-reviewer` は指摘に軸（Standards / Spec）を書く、Codex に書かせるエージェントはテストの規律（境界を先に書く、実装を追認するテストを書かない、1 つのテストずつ進める）を Codex への依頼文に書く）。
+
 `spec-reviewer` と `/reverse` の `reverse-coordinator` は既定で Antigravity CLI（agy）を使い、実装・設計書やリポジトリの概観に必要な該当箇所を集めます（2026-12-02 の比較評価で採用）。裏取りと判定は Claude 自身が行います。`.local.yaml` で `tool: api` と `api_profile: repo-reader` を選ぶと、API の agent で集めます。
 `spec-reviewer` と `reverse-coordinator` は、キー未設定・プロバイダ無効・SDK未導入の場合は理由付きで `claude-direct` に戻り、Claude だけで調査を完結させます。
 
