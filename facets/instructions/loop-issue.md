@@ -280,7 +280,7 @@ artifact や audit を直接編集しない。
 
 1. `code-reviewer` をベースラインとして必ず含める。
 2. `git -C "<params.worktree_path>" diff --stat <base>..HEAD` の **ファイルパスだけ**を
-   `.claude/rules/skill-review-policy.md` のパスパターンへ照合する。
+   `issue-fix` スキルの「スキル内レビューのレビュアー選定」のパスパターンへ照合する。
 3. 必要なら専門レビュアーを追加し、合計最大 2 名にする。
 4. diff の追加行・内容によるスキャンは行わない。
 5. 合格条件は `critical == 0` かつ `high == 0`。Medium / Low だけなら LLM 層は合格とする。

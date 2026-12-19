@@ -1,3 +1,8 @@
+---
+paths:
+  - CHANGELOG.md
+---
+
 # Changelog Writing Policy
 
 **CHANGELOG.md のエントリは orchex 利用者の体験に直結する変更だけを、簡潔に記載する。**

@@ -36,8 +36,8 @@ questions:
   - facet_builder.py の _build_one は target が claude 以外かつ rule の場合に旧 rule を掃除して None を返す
   evidence:
   - path: scripts/lib/facet_builder.py
-    start_line: 322
-    end_line: 329
+    start_line: 329
+    end_line: 336
     contains: if target != "claude"
 - id: L-05
   category: location
@@ -76,8 +76,8 @@ questions:
   - local を先に走査して seen_names に記録し、配布元で同じ stem をスキップするので local が優先する
   evidence:
   - path: scripts/lib/facet_builder.py
-    start_line: 541
-    end_line: 579
+    start_line: 548
+    end_line: 586
     contains: 'if stem in seen_names:'
 - id: F-04
   category: flow

@@ -1,0 +1,17 @@
+# api-system スキルのファセット構成定義
+name: api-system
+description: Claude Code ↔ orchex llm (API) collaboration
+
+frontmatter:
+  name: api-system
+  description: |
+    Call LLM APIs through `orchex llm ask` / `orchex llm agent` when the hook-injected
+    `[Resolved Routing]` says `tool: api`. Covers choosing ask or agent, waiting for long runs,
+    reporting partial results, verifying citations, and handling exit codes.
+    Explicit triggers: "orchex llm", "api profile", "tool: api".
+  metadata:
+    short-description: orchex llm (API) delegation procedure
+
+policies: []
+
+instruction: api-system

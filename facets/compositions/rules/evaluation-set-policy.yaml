@@ -3,6 +3,13 @@ name: evaluation-set-policy
 description: 評価セット（docs/evaluation/）との突合をテスト改修の完了条件とする運用ルール
 type: rule
 
+# 一致するファイルを扱うときだけ読み込ませる（ADR-20261219-081）
+frontmatter:
+  paths:
+    - "tests/**"
+    - "packages/*/tests/**"
+    - "docs/evaluation/**"
+
 policies: []
 
 instruction: evaluation-set-policy

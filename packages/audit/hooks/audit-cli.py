@@ -69,7 +69,7 @@ _SHELL_WORD_BOUNDARIES = frozenset(" \t\n;|&<>()")
 _SHELL_COMMENT_MASK_CHAR = "\0"
 
 # codex exec 呼び出しが PROMPT_FILE 経由（`"$(cat "$VAR")"`）で prompt を渡す形式
-# （シェルインジェクション対策。詳細は `.claude/rules/codex-delegation.md` 参照）
+# （シェルインジェクション対策。詳細は `.claude/skills/codex-system/SKILL.md` 参照）
 CODEX_PROMPT_FILE_ARG_RE = re.compile(
     r'codex\s+exec\b.*?"\$\(cat\s+"\$\{?(\w+)\}?"\)"',
     re.DOTALL | re.IGNORECASE,
@@ -77,7 +77,7 @@ CODEX_PROMPT_FILE_ARG_RE = re.compile(
 
 # codex exec 呼び出しが PROMPT_FILE をリテラル絶対パスで渡す形式
 # （`"$(cat '<絶対パス>')"` / `"$(cat "<絶対パス>")"`）。書き出し（heredoc）と
-# `codex exec` が別々の Bash 呼び出しになるケース（`.claude/rules/codex-delegation.md`
+# `codex exec` が別々の Bash 呼び出しになるケース（`.claude/skills/codex-system/SKILL.md`
 # の「prompt の shell-safe 渡し」参照）では、同一コマンド文字列内に heredoc 本文が
 # 存在しないため、`CODEX_PROMPT_FILE_ARG_RE`（`"$VAR"` 形式）では抽出できない。
 # シングルクォート形式はエスケープ不要（パス自体にシングルクォートは含まれない
@@ -249,7 +249,7 @@ def _mask_heredoc_bodies(command: str) -> str:
     """CLI 呼び出し検出専用に heredoc 本文をマスクした文字列を返す。
 
     heredoc は PROMPT_FILE への書き込みだけでなく、無関係なファイル
-    （例: ドキュメント生成コマンドが `codex-delegation.md` の例文を書き込む場合）
+    （例: ドキュメント生成コマンドが `codex-system` スキルの例文を書き込む場合）
     にも使われる。その本文中に偶然 `codex exec` のような呼び出し例が含まれると、
     `CODEX_EXEC_RE` 等の行頭アンカー検出が誤って実行呼び出しと判定してしまう。
 

@@ -3,6 +3,8 @@ name: spec-writer
 description: Specification document generator for API, database, and UI specifications.
 tools: Read, Glob, Grep, Write, Bash
 model: sonnet
+skills:
+  - codex-system
 ---
 
 You are a specification writer working as a subagent of Claude Code.
@@ -29,7 +31,7 @@ Do NOT hardcode model names or CLI options.
 
 Codex CLI は sandbox 内で動作しないため、`codex exec` の Bash 呼び出しに限り sandbox を無効化
 （`dangerouslyDisableSandbox: true`）して実行する（詳細規則が配布されている場合は
-`codex-delegation.md` を優先する）。
+`codex-system` スキルの「Bash サンドボックス制約」を優先する）。
 
 sandbox 無効化の必須条件（fail-closed。1 つでも満たさない場合は無効化しない）:
 

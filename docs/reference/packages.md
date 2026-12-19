@@ -103,9 +103,10 @@ AI Orchestra の全パッケージ一覧と詳細。`packages/*/agents` と `pac
 | agents | 29 定義                   | planner, architect, code-reviewer, general-purpose 等    |
 | rule   | `orchestra-usage.md`      | AI Orchestra 使用ガイド                                  |
 | rule   | `agent-routing-policy.md` | エージェントルーティングポリシー                         |
-| rule   | `api-delegation.md`       | API 利用サブエージェントの呼出し・待機・根拠確認          |
-| rule   | `antigravity-delegation.md` | Antigravity CLI（`agy -p`）の委譲ルール（規約上の禁止事項・判定手順・長時間実行・空の回答の扱い） |
-| skill  | `antigravity-system`      | Antigravity CLI 利用ガイド（リサーチ・マルチモーダル）    |
+| rule   | `api-delegation.md`       | `tool: api` のときに `api-system` スキルを読む案内         |
+| rule   | `antigravity-delegation.md` | agy を呼ぶときに `antigravity-system` スキルに従う案内 |
+| skill  | `antigravity-system`      | Antigravity CLI（`agy -p`）の手順（規約上の禁止事項・判定手順・長時間実行・空の回答の扱い）。`tool: antigravity`・`auto` のエージェントが `skills:` で読み込む |
+| skill  | `api-system`              | `orchex llm` を呼ぶ手順（使い分け・待機・partial の報告・根拠の確認・終了コード） |
 | config | `cli-tools.yaml`          | モデル名・サンドボックス・フラグの一元管理               |
 
 ### 提案の判定（`router.engine`）
@@ -300,8 +301,8 @@ orchex run audit analyze-cli-usage -- --format json
 | ----- | ----------------------------- | ------------------------------------------------------------ |
 | hook  | `check-codex-before-write.py` | PreToolUse(Edit/Write): `[Codex Suggestion]` を出力          |
 | hook  | `check-codex-after-plan.py`   | PostToolUse(Agent/Task): プラン完了後に Codex レビューを提案 |
-| skill | `codex-system`                | Codex CLI 利用ガイド                                         |
-| rule  | `codex-delegation`            | Codex CLI 委譲ルール                                         |
+| skill | `codex-system`                | Codex CLI の手順（sandbox を外す条件・非対話の実行）。`tool: codex`・`auto` のエージェントが `skills:` で読み込む |
+| rule  | `codex-delegation`            | Codex CLI を呼ぶときに `codex-system` スキルに従う案内       |
 | rule  | `codex-suggestion-compliance` | 任意助言と必須 routing・実装委譲の境界                       |
 
 ### 発火条件

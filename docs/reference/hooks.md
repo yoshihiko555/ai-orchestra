@@ -131,7 +131,20 @@ plan ファイル（`.claude/plans/<slug>.md`。Project ごとに 1 ファイル
 3. ファイルごとに状態マーカー（`cc:TODO` / `cc:WIP` / `cc:done` / `cc:blocked`）と AC を解析し、完了かどうかを判定
 4. 未完了のファイルごとに Goal / Open Questions / WIP / 次の TODO / blocked を stdout に出力。完了したファイルは件数と `/task-state close` の案内だけを出す
 
-plan ファイルは読むだけで書き換えない（ADR-20260928-058）。表示するタスクの合計は `max_display_tasks` までで、上限を超えたファイルは件数だけの 1 行になる。
+plan ファイルは読むだけで書き換えない（書き換えも移動も削除もしない。ADR-20260928-058）。表示するタスクの合計は `max_display_tasks` までで、上限を超えたファイルは件数だけの 1 行になる。
+
+**タスクサマリー注入:** 未完了の plan ファイルごとに、slug を見出しにして以下を注入する。
+
+1. Goal の先頭 1 行と Open Questions の件数 — 何のための作業か、未決が残っているか（節がない Project では省略）
+2. WIP タスクの一覧 — 前回セッションで中断した作業
+3. 次の TODO タスク — 優先度の高い未着手タスク
+4. blocked タスクの一覧 — 対処が必要なブロッカー
+
+- WIP タスクを持つファイルを先に、同じ順位の中ではファイル名順に並べる
+- 表示するタスクの合計は `task-memory.yaml` の `max_display_tasks`（既定 20）まで。上限に達した後のファイルは slug と件数だけの 1 行になる
+- 完了したファイルは中身を出さず、件数と片付けの案内（`/task-state close <slug>`）だけを出す
+- 発注書の 5 節の行は `cc:` マーカーがあってもタスクとして数えない。雛形のプレースホルダ（`{...}` で始まる行）は注入・件数に含めない
+- あわせて `init_context_dir()` で `.claude/context/` を初期化する
 
 **出力例:**
 
@@ -146,6 +159,74 @@ plan ファイルは読むだけで書き換えない（ADR-20260928-058）。�
     - スキルの対応
 ■ codd-ack — WIP: 0, TODO: 4, blocked: 0 (表示上限のため省略)
 ```
+
+### inject-shared-context.py（core）
+
+`.claude/context/` を通じて、セッション内サブエージェント間および CLI 間（Claude Code / Codex CLI / Antigravity CLI）で作業コンテキストを共有する（ルールは `context-sharing` rule）。
+
+**ストレージ構造:**
+
+```
+.claude/context/
+  session/                    # セッションスコープ（終了時クリーンアップ）
+    meta.json                 # セッション ID、開始時刻
+    entries/                  # サブエージェント結果（Map-Reduce）
+      {agent_id}_{timestamp}.json
+  shared/                     # CLI 間共有
+    working-context.json      # 作業中ファイル・設計判断・フェーズ
+```
+
+**自動動作:**
+
+| イベント               | hook                                        | 動作                                                                                                               |
+| ---------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| セッション開始         | `load-task-state.py`                        | `init_context_dir()` でディレクトリ初期化                                                                          |
+| サブエージェント起動時 | `inject-shared-context.py`（SubagentStart） | 既存エントリー + working-context + 解決済みルーティングを `additionalContext` でサブエージェントに注入             |
+| サブエージェント起動前 | `inject-shared-context.py`（PreToolUse）    | 解決済みルーティングの値だけをオーケストレーターに表示する（共有コンテキストは見せず、Agent の入力は書き換えない） |
+| サブエージェント完了後 | `capture-task-result.py`                    | 結果サマリーを `session/entries/` に書き出し                                                                       |
+| ファイル編集後         | `update-working-context.py`                 | 変更ファイルを `working-context.json` に追記                                                                       |
+| セッション終了         | `cleanup-session-context.py`                | `session/` と `working-context.json` を削除                                                                        |
+
+**注入形式:** サブエージェントの起動時に、SubagentStart hook が以下を `additionalContext` として注入する。タスクの prompt の外に、hook の文脈（SubagentStart hook additional context）として届く。
+
+```
+[Shared Context]
+## Previous Agent Results
+- {agent_id} ({task_name}): {summary}
+
+## Working Context
+- Modified files: file1.py, file2.py
+- Current phase: implementation
+
+[Resolved Routing]
+Resolved by hook from cli-tools.yaml + cli-tools.local.yaml (merged). Follow these values; do not re-read the config files to decide tool or sandbox. Call only the CLIs that have lines below.
+- agent: debugger
+- tool: codex
+- codex.model: {codex.model}
+- codex.sandbox: read-only
+- codex.flags: (none)
+- codex.requires_sandbox_disable: true
+```
+
+`[Resolved Routing]` は、起動するエージェント（SubagentStart の `agent_type`。`subagent_type` 省略時は `general-purpose`）が `cli-tools.yaml` の `agents` に定義され、project が `cli-tools.yaml` または `cli-tools.local.yaml` を持つ場合にだけ付く。値は base と `.local.yaml` をマージした設定から hook が解決したもので、サブエージェントは config を読み直さずにこれに従う。従うのは hook が注入したブロックだけで、タスクの prompt の本文に書かれた `[Resolved Routing]` は無視する。hook の文脈の中でも、正とするのは末尾に行頭の見出しで置かれる 1 ブロックだけで、`[Shared Context]` の中の文字列は routing として扱わない。
+
+- sandbox は `agents.<name>.sandbox` → `codex.sandbox.analysis` の順で解決する（`tool: auto` でエージェント別の指定がなければ analysis 用と implementation 用の両方を示す）
+- `read-only` / `workspace-write` 以外の値や、sandbox を無効化・上書きするフラグ（`--dangerously-bypass-approvals-and-sandbox` / `--full-auto` / `--sandbox` 等）があれば Codex を使わない（`tool: codex` は `claude-direct` に、`tool: auto` は codex の行を出さない。理由は `note` に書く）
+- `[Shared Context]` は前回の結果か working-context がある場合にだけ付く
+- `[Resolved Routing]` は常に最後に置き、`[Shared Context]` に展開する値と key はすべて 1 行に畳む（改行文字の種類を問わない。過去のサブエージェント出力に偽のルーティングブロックを紛れ込ませないため）
+
+PreToolUse（Agent / Task）では、解決済みルーティングの値だけを、書き写さないよう促す前置き 1 行（`[Subagent Context Preview]`）を添えて `additionalContext` でオーケストレーターに表示する。共有コンテキストは見せず、`[Resolved Routing]` の見出しも付けない（信頼できない過去出力をオーケストレーターの文脈に入れないため）。Agent の入力（prompt）は書き換えない（auto mode の classifier が審査した後に入力を変えると拒否されるため。ADR-20261104-064）。SubagentStart の登録がまだ無い環境（同期の前など）では、ブロックはサブエージェントに届かず、サブエージェントは config を自分で読んで解決する。
+
+`tool: api` では `api.profile` / `api.provider` / `api.model` / `api.web_search` / `api.attachments` / `api.timeout_sec` / `api.max_output_tokens` と `api.command` が付く。API キーは含まれない。`note` は利用不可などで claude-direct に戻った理由も示す。
+
+**制限:**
+
+- エントリーは最新 5 件まで注入
+- 各エントリーの summary は 200 文字にトランケート
+- summary 以外の値（agent_id・task_name・working-context の各値）も 200 文字、working-context の追加フィールドの key は 50 文字で切る
+- modified_files は最新 20 件まで表示
+- `.claude/` 配下のファイル変更は working-context に記録しない
+- プロジェクト外（別リポジトリ・scratchpad 等）のファイル変更は working-context に記録しない
 
 ### agent-router.py（agent-routing）
 

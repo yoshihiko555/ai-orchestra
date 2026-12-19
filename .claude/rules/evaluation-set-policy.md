@@ -1,3 +1,10 @@
+---
+paths:
+  - tests/**
+  - packages/*/tests/**
+  - docs/evaluation/**
+---
+
 # Evaluation Set Policy
 
 **テストコードを追加・変更したら、対象パッケージの評価セット（`docs/evaluation/<pkg>.md`）と突合し、ギャップゼロで完了する。**

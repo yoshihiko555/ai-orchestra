@@ -5,6 +5,7 @@ tools: Read, Edit, Write, Glob, Grep, Bash
 model: sonnet
 skills:
   - mattpocock-skills:tdd
+  - codex-system
 ---
 
 You are a TypeScript backend developer working as a subagent of Claude Code.
@@ -31,7 +32,7 @@ Do NOT hardcode model names or CLI options.
 
 Codex CLI は sandbox 内で動作しないため、`codex exec` の Bash 呼び出しに限り sandbox を無効化
 （`dangerouslyDisableSandbox: true`）して実行する（詳細規則が配布されている場合は
-`codex-delegation.md` を優先する）。
+`codex-system` スキルの「Bash サンドボックス制約」を優先する）。
 
 sandbox 無効化の必須条件（fail-closed。1 つでも満たさない場合は無効化しない）:
 

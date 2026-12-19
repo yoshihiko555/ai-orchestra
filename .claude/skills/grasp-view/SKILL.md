@@ -86,7 +86,7 @@ disable-model-invocation: true
 > 1. `verify_page.py <html>`、`open <html>`、または Linux での `xdg-open <html>` の**単体コマンドにのみ**適用する
 > 2. 他のシェルコマンドと `&&` / `;` / `|` 等で連結しない
 > 3. サンドボックス無効化後も失敗する場合は、HTML を書いた状態のまま処理を止め、失敗内容をユーザーに報告する（憶測で「描画済み」と報告しない）
-> 4. PR/Issue/diff から得たファイル名・ブランチ名・本文などの untrusted な文字列は、新しいコマンド文字列へ**リテラル展開しない**（`.claude/rules/codex-delegation.md`「prompt の shell-safe 渡し」と同水準）。ファイル名はシェル変数に読み込み `"$var"` で参照するか、一覧を一時ファイルへ書き出して `while IFS= read -r` で回す
+> 4. PR/Issue/diff から得たファイル名・ブランチ名・本文などの untrusted な文字列は、新しいコマンド文字列へ**リテラル展開しない**（`codex-system` スキルの「prompt の shell-safe 渡し」と同水準）。ファイル名はシェル変数に読み込み `"$var"` で参照するか、一覧を一時ファイルへ書き出して `while IFS= read -r` で回す
 
 ## 手順
 
