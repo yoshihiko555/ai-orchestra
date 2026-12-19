@@ -102,6 +102,7 @@ frontmatter の `skills:` の `mattpocock-skills:tdd` は、プラグインが�
   1. Write down the seams (the public interfaces the tests go through) before writing any test.
   2. Do not write tests that only confirm the implementation: no tests coupled to internals (mocking internal collaborators, testing private functions, checking through a side channel) and no expected values computed the same way the code computes them.
   3. Work in vertical slices: one failing test, then the minimal code to pass it, then repeat. Do not write all the tests first.
+- tester はテストを書く役割なので、依頼文に「Do not modify production code unless the request says to. If a test needs production code that does not exist yet, report it instead of writing it.」も書く。`claude-direct` のときも同じ
 - `tdd` は境界（seam）を利用者に確かめてから書くよう求めるが、サブエージェントでは確かめない。呼び出し元の依頼、plan のタスクと受け入れ条件から境界を決め、決めた境界を報告に書く
 - `tdd` の指示がこの定義や呼び出し元の指示（ルーティング、書き込みの担当、報告の形）と食い違うときは、この定義と呼び出し元の指示に従う
 
