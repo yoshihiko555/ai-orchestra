@@ -15,7 +15,7 @@
     "hooks/jev_router.py",
     "hooks/route_config.py"
   ],
-  "skills": ["antigravity-system"],
+  "skills": ["antigravity-system", "api-system"],
   "agents": [
     "agents/adversarial-reviewer.md",
     "agents/ai-architect.md",

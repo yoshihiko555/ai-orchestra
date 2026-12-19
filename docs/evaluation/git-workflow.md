@@ -1,12 +1,13 @@
 # git-workflow 評価セット
 
+**改訂**: 2026-12-19（rule を常に要る指示だけにし、手順をスキル・`paths:` の rule・docs へ移す決定（ADR-20261219-081）に合わせて EV-36 を新設（plan `slim-rules`）。2026-12-19 人間レビュー済み）
 **改訂**: 2026-11-27（旧 CLI の廃止に対応。人間レビュー待ち（本 PR））
 **改訂**: 2026-11-30（EV-18 の委譲の基準を、変更の箇所数から `implementation_routing` の行数の基準に改めた。プロンプト監査の指摘 9。2026-11-30 人間レビュー済み）
 
 **パッケージ**: `packages/git-workflow`
 **類型**: スキル型（単独）
 **作成日**: 2026-07-03
-**最終レビュー日**: 2026-11-30（EV-18 の委譲の基準を行数の基準に改訂。2026-11-30 人間レビュー済み）。前回 2026-07-04（人間レビュー完了・指摘なし。評価観点の変更なし。テストギャップは Issue #132 で追跡）／EV-20〜EV-29（`pr_review_threads.py` 追加分、2026-07-14）は実装前の先行作成につき未レビュー（人間レビュー待ち）／EV-33〜EV-35（`issue-create` の受け入れ条件必須化、2026-07-23）は未レビュー（人間レビュー待ち）／EV-18（ルーティングを hook 注入に委ねる形へ改訂、2026-09-25）は未レビュー（人間レビュー待ち）／EV-03 の根拠・EV-14・EV-17 の根拠と `issue-fix` の責務行（ADR-20260926-056: Phase 4 のレビューを `/review`、PR 作成を `/pr-create` へ委譲、2026-09-26）は 2026-09-27 に人間レビュー済み
+**最終レビュー日**: 2026-12-19（ADR-20261219-081・082 に合わせて EV-36 を新設（plan `slim-rules`）。2026-12-19 人間レビュー済み）。前回 2026-11-30（EV-18 の委譲の基準を行数の基準に改訂。2026-11-30 人間レビュー済み）。前回 2026-07-04（人間レビュー完了・指摘なし。評価観点の変更なし。テストギャップは Issue #132 で追跡）／EV-20〜EV-29（`pr_review_threads.py` 追加分、2026-07-14）は実装前の先行作成につき未レビュー（人間レビュー待ち）／EV-33〜EV-35（`issue-create` の受け入れ条件必須化、2026-07-23）は未レビュー（人間レビュー待ち）／EV-18（ルーティングを hook 注入に委ねる形へ改訂、2026-09-25）は未レビュー（人間レビュー待ち）／EV-03 の根拠・EV-14・EV-17 の根拠と `issue-fix` の責務行（ADR-20260926-056: Phase 4 のレビューを `/review`、PR 作成を `/pr-create` へ委譲、2026-09-26）は 2026-09-27 に人間レビュー済み
 **情報源**: docs/reference/packages.md, packages/git-workflow/manifest.json, facets/instructions/issue-create.md, facets/instructions/issue-fix.md, facets/instructions/pr-create.md, facets/policies/pr-standards.md, packages/git-workflow/scripts/resolve_base_branch.py, packages/git-workflow/config/sandbox-requirements.json, `.claude/Plans.md`（Project: review-respond スキル、Phase 2「pr_review_threads.py」の仕様・Decisions）, packages/loop-harness/lib/pr_review_wait.py（`verify_origin`/`classify_severity`/`_parse_reviewer_allowlist` の再利用元・fail-closed 挙動の踏襲元）
 
 > **類型分類について**: タスク開始時の想定は「主: スキル型 + 副: hook 型」だったが、`packages/git-workflow/manifest.json` の `"hooks": {}` は空であり、本パッケージに hook コンポーネントは存在しない。よって類型は **スキル型（単独）** に修正した。`scripts/resolve_base_branch.py` は独立 CLI ではなく 3 スキルが共通利用する内部ユーティリティであり、CLI ツール型（README 定義: 「lib + scripts で提供されるコマンド」）の要件である独立コマンド性を満たさないため副類型としない。
@@ -54,6 +55,7 @@ git-workflow パッケージは、GitHub Issue の作成（`issue-create`）、I
 - [ ] EV-33（正常 / must）[2026-07-23 追加]: `issue-create` は種類（`bug`/`feature`/`task`）を問わず受け入れ条件を必須項目として扱い、Step 3 で `AskUserQuestion` によりヒアリングする。`/order` から種類・タイトル・完成済み本文・`verify` / `judge` 付きの受け入れ条件を受け取った場合は Step 2 のテンプレート構成とヒアリングを省略してそのまま使う（`/order` 連携モード、ADR-20260926-056 §決定 3。Step 4 / 5 の検査は維持）。条件は機械検証可能なものを `— verify: \`コマンド\``、主観的なものを `— judge: 判定基準`として書き分け、未チェック`- [ ]`で本文に記載する。ユーザーが条件を提示できない場合も、候補を提示して合意を取ってから確定し、空欄のまま先に進まない — 根拠: facets/instructions/issue-create.md（Step 3, 各テンプレート）,`.claude/rules/task-memory-usage.md`（受け入れ条件の記法）
 - [ ] EV-34（異常 / must）[2026-07-23 追加]: `issue-create` は受け入れ条件が 0 件、または受け入れ条件に未置換の `{...}` 形式のプレースホルダが残っている状態では `gh issue create` を実行せず Step 3 に戻る（`## 環境` の `{自動検出}` 等、受け入れ条件以外のプレースホルダは検査対象外）。このゲートは、ユーザーが当該 Issue について受け入れ条件の省略を明示的に指示した場合に限り免除され、AI の判断では免除されない — 根拠: facets/instructions/issue-create.md（Step 4 の AC 検査, Step 5 のゲート）
 - [ ] EV-35（正常 / must）[2026-07-23 追加]: `issue-fix` Phase 3-2 は Issue 本文の受け入れ条件のうち `— verify:` 付きの条件について、コマンドを実際に実行して pass を確認してから完了扱いにする（未実行のままチェック済みにしない）。検証対象は Phase 1（1-3）でユーザーと合意した受け入れ条件とする — 根拠: facets/instructions/issue-fix.md（Phase 1-3, Phase 3-2）
+- [ ] EV-36（境界 / must）[2026-12-19 追加（ADR-20261219-081）。2026-12-19 人間レビュー済み]: changelog-policy は `paths:` 付きの rule として配り、`CHANGELOG.md` を読んだときだけ読み込まれる。development-workflow は常に読み込まれる rule のまま名前を残す — 根拠: ADR-20261219-081「決定」1・2 — 検証方法: 生成された rule の先頭の frontmatter（grep）と、実機の `/context`（manual）
 
 ### `pr_review_threads.py`（`/review-respond` スキルが利用する内部スクリプト）
 

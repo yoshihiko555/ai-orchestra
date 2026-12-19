@@ -4173,8 +4173,9 @@ def _apply_wait_external_review_param_overrides(
     return dataclasses.replace(config, **overrides)
 
 
-# code J3: mirrors `.claude/rules/skill-review-policy.md`'s "パスパターンによる追加選定"
-# table. Order matters: `_skill_review_policy_reviewers` walks this in order and stops at the
+# code J3: mirrors the path-pattern table in the issue-fix skill's "スキル内レビューのレビュアー選定"
+# section (`.claude/skills/issue-fix/SKILL.md`; moved from the skill-review-policy rule,
+# ADR-20261219-081). Order matters: `_skill_review_policy_reviewers` walks this in order and stops at the
 # first match, matching the policy's stated priority (security > code(baseline) > performance
 # > ux) for the one extra reviewer slot MAX_LLM_REVIEWERS leaves beyond the baseline.
 _REVIEWER_PATH_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -4215,7 +4216,8 @@ _REVIEWER_PRIORITY: tuple[str, ...] = (
 
 
 def _skill_review_policy_reviewers(changed_paths: Sequence[str]) -> list[str]:
-    """Select up to MAX_LLM_REVIEWERS reviewers per skill-review-policy's path-pattern table.
+    """Select up to MAX_LLM_REVIEWERS reviewers per the issue-fix skill's path-pattern table
+    ("スキル内レビューのレビュアー選定", ADR-20261219-081).
 
     `code-reviewer` is always the baseline (first element). At most one additional reviewer is
     added: the highest-`_REVIEWER_PRIORITY` reviewer whose pattern matches any changed path.
@@ -4269,7 +4271,7 @@ def _select_reviewers(
     code J3: previously ignored `selection` entirely and always returned only `code-reviewer`,
     silently downgrading loop definitions that request `selection: skill-review-policy` (e.g.
     the packaged issue-loop) to a single reviewer -- missing Critical/High findings in the
-    domains skill-review-policy's path-pattern table would otherwise route to a specialist
+    domains the issue-fix skill's path-pattern table would otherwise route to a specialist
     reviewer. An unrecognized `selection` value is now rejected (`DefinitionValidationError`)
     rather than silently downgraded, per review round 6 J3's explicit ask.
     """

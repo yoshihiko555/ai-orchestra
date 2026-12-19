@@ -3,6 +3,12 @@ name: codd-frontmatter-policy
 description: CODD フロントマター記法の運用ルール
 type: rule
 
+# 一致するファイルを扱うときだけ読み込ませる（ADR-20261219-081）
+frontmatter:
+  paths:
+    - "docs/**/*.md"
+    - "templates/context/*.md"
+
 policies: []
 
 instruction: codd-frontmatter-policy

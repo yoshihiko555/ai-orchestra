@@ -109,7 +109,7 @@ antigravity:
 | `model_allowlist`          | list   | `agy models` の ID   | slug 妥当性チェック用（無効な slug は agy が exit 1 で止める）           |
 | `flags`                    | string | `""`                 | agy に常時付与するフラグ                                                 |
 
-agy は Claude Code の sandbox の中で実行する（`requires_sandbox_disable` は持たない。通信先の許可は antigravity-delegation rule を参照）。
+agy は Claude Code の sandbox の中で実行する（`requires_sandbox_disable` は持たない。通信先の許可は `antigravity-system` スキルを参照）。
 `agy` が未導入・使えない・空の回答のときも、エージェントは `claude-direct` に戻る。モデルは `scripts/set-model.py antigravity <model>`（`task model:antigravity`）で切り替えられる。
 
 ### subagent セクション

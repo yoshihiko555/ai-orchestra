@@ -62,7 +62,7 @@ class FacetBuilder:
         composition["type"] = comp_type
 
         frontmatter = composition.get("frontmatter")
-        if comp_type == "skill":
+        if comp_type == "skill" or (comp_type == "rule" and "frontmatter" in composition):
             if not isinstance(frontmatter, dict) or not frontmatter:
                 print(f"エラー: composition.frontmatter が不正です: {path}", file=sys.stderr)
                 sys.exit(1)
@@ -240,10 +240,17 @@ class FacetBuilder:
         if instruction:
             sections.append(instruction)
 
-        if not sections:
-            return ""
+        body = "\n\n---\n\n".join(sections) + "\n" if sections else ""
+        frontmatter = composition.get("frontmatter")
+        if not frontmatter:
+            return body
 
-        return "\n\n---\n\n".join(sections) + "\n"
+        frontmatter_yaml = yaml.safe_dump(frontmatter, allow_unicode=True, sort_keys=False).strip()
+        frontmatter_block = f"---\n{frontmatter_yaml}\n---\n"
+        if not body:
+            return frontmatter_block
+
+        return f"{frontmatter_block}\n{body}"
 
     def _build_output_path(
         self,
@@ -635,6 +642,10 @@ class FacetBuilder:
             if content.startswith("---"):
                 end_idx = content.index("---", 3)
                 content = content[end_idx + 3 :].lstrip("\n")
+        elif comp_type == "rule" and "frontmatter" in composition and content.startswith("---\n"):
+            _, closing_delimiter, body = content.partition("\n---\n")
+            if closing_delimiter:
+                content = body.lstrip("\n")
 
         sections = content.split("\n\n---\n\n")
 

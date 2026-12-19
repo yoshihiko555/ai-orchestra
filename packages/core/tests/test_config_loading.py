@@ -50,7 +50,7 @@ def _read_cli_tools_yaml_raw() -> dict:
     return hook_common.deep_merge(base, local) if local else base
 
 
-# agents.<name>.tool が取りうる実行先の語彙（config-loading / codex-delegation ルール準拠）
+# agents.<name>.tool が取りうる実行先の語彙（config-loading ルール・codex-system スキル準拠）
 VALID_AGENT_TOOLS = frozenset({"codex", "antigravity", "claude-direct", "auto", "api"})
 
 

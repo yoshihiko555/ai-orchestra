@@ -1,6 +1,6 @@
 # codex-delegation ルールのファセット構成定義
 name: codex-delegation
-description: Codex CLI 委譲ルール
+description: Codex CLI を呼ぶときは codex-system スキルに従う、という案内
 type: rule
 
 policies: []

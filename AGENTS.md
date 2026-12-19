@@ -129,7 +129,7 @@ tests/                       # unit / e2e tests
   - **相談**: Claude Code からの `codex exec`（`--sandbox read-only`）。ファイルを編集せず、分析と推奨を返す
   - **委譲実装**: Claude Code の実装エージェント（tester / backend-python-dev 等）からの `codex exec`（`--sandbox workspace-write`）。委譲された範囲でファイル編集・コマンド実行・テストを行う。commit はせず、plan ファイルは呼び出し元が更新する
   - **発注書実装**: 引き継ぎファイル（`.claude/handoffs/*.md`）を渡した新規セッション、TAKT のタスク、直接起動。発注書の範囲でファイル編集・コマンド実行・テストを行い、commit は発注書に明記がある場合だけ行う。状態は、引き継ぎファイルなら plan ファイル（`.claude/plans/<slug>.md`）の `cc:` マーカーと Acceptance Criteria、TAKT なら TAKT のレポートに残す（plan ファイルは作らない）
-- **Antigravity CLI**: AGENTS.md を読む調査の委譲先。改変していない `agy` を headless で呼ぶ（手順は `antigravity-delegation` rule）
+- **Antigravity CLI**: AGENTS.md を読む調査の委譲先。改変していない `agy` を headless で呼ぶ（手順は `antigravity-system` スキル）
 - 設計判断が必要になったら呼び出し元に判断を委ねる（どのエージェントに回すかはルーティングに従う）
 
 ### 参照順序

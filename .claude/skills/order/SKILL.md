@@ -61,7 +61,7 @@ metadata:
 **対話（grill-me 等）で確定した計画を、実行エンジンの発注書として 1 か所に書き出す。**
 
 対象と流れの正本は ADR-20260926-056（§決定 1・3）と `development-workflow` ルール。発注書の書式は
-`task-memory-usage` ルール（plan ファイル `.claude/plans/<slug>.md`。ADR-20261027-059）。
+`task-state` スキル（plan ファイル `.claude/plans/<slug>.md`。ADR-20261027-059）。
 
 ## Usage
 
@@ -142,8 +142,8 @@ metadata:
 
 `--to` が無ければ AskUserQuestion で出力先を選ぶ。
 
-- **plans**: 新しいファイル `.claude/plans/<slug>.md` に `task-memory-usage` ルールの書式で `## Project:` + 5 節 +
-  Phase（AC と Tasks）+ `## Decisions` / `## Notes` を 1 回で書く（書式は `task-memory-usage` ルールの「plan ファイルのフォーマット」に従う）。
+- **plans**: 新しいファイル `.claude/plans/<slug>.md` に `task-state` スキルの書式で `## Project:` + 5 節 +
+  Phase（AC と Tasks）+ `## Decisions` / `## Notes` を 1 回で書く（書式は `task-state` スキルの「plan ファイルのフォーマット」に従う）。
   1 つの発注書につき 1 ファイルで、既存の plan ファイルには追記しない。`.claude/plans/` が無ければ作る。書く直前に
   同じ名前のファイルがあれば上書きせず、使われていない slug を示して「別の slug にする / 上書きする」を
   AskUserQuestion で確認する（上書きは利用者が選んだときだけ）。

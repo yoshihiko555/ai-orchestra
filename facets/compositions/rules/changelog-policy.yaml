@@ -3,6 +3,11 @@ name: changelog-policy
 description: CHANGELOG.md エントリの記述ポリシー（利用者向け変更のみ・簡潔に）
 type: rule
 
+# 一致するファイルを扱うときだけ読み込ませる（ADR-20261219-081）
+frontmatter:
+  paths:
+    - "CHANGELOG.md"
+
 # 参照するポリシー（facets/policies/ から解決）
 policies:
   - changelog-writing

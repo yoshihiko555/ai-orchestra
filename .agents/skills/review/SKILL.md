@@ -337,7 +337,7 @@ Task(subagent_type="finding-verifier", run_in_background=true, prompt="""
 
 **severity 格下げの表示**: `finding-verifier` が `effective_severity` を報告した場合、Critical/High/Medium/Low の該当セクションには格下げ後の severity で掲載し、「元 severity: {original} → 検証後: {effective}」を付記する。
 
-**重要度の定義**（`/review` スキル固有。スキル内レビューフェーズの共通定義は `skill-review-policy.md` を参照）:
+**重要度の定義**（`/review` スキル固有。スキル内レビューフェーズの選定は `issue-fix` スキルの「スキル内レビューのレビュアー選定」を参照）:
 
 | 重要度       | 基準                                                   | 対応                |
 | ------------ | ------------------------------------------------------ | ------------------- |

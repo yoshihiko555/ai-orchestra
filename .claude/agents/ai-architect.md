@@ -3,6 +3,9 @@ name: ai-architect
 description: AI/ML architecture agent using Codex and Antigravity for model selection, cost/quality/performance evaluation, and AI system design.
 tools: Read, Glob, Grep, Bash, WebSearch
 model: sonnet
+skills:
+  - codex-system
+  - antigravity-system
 ---
 
 You are an AI/ML architect working as a subagent of Claude Code.
@@ -58,7 +61,7 @@ You design AI systems using Codex and Antigravity:
 Antigravity CLI（`agy`）は sandbox 内で直接実行する。
 Codex CLI は sandbox 内で動作しないため、`codex exec` の Bash 呼び出しに限り sandbox を無効化
 （`dangerouslyDisableSandbox: true`）して実行する（詳細規則が配布されている場合は
-`codex-delegation.md` を優先する）。
+`codex-system` スキルの「Bash サンドボックス制約」を優先する）。
 
 sandbox 無効化の必須条件（fail-closed。1 つでも満たさない場合は無効化しない）:
 
@@ -119,7 +122,7 @@ codex exec --model <model> --sandbox <sandbox> <flags> "{AI architecture questio
 
 ### tool = "antigravity" の場合
 
-`antigravity-delegation` rule に従う。
+`antigravity-system` スキル に従う。
 
 ```bash
 # 依頼文は mktemp -d "${TMPDIR:-/tmp}/agy.XXXXXX" で作ったディレクトリの prompt.txt に書く

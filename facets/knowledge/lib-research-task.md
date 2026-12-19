@@ -1,7 +1,7 @@
 # Library Research Task for Antigravity
 
 When delegating library research to Antigravity, use this prompt template.
-Run it as described in `antigravity-delegation.md` (stdin sealed with `< /dev/null`, `--print-timeout 30m`, output to a file, wait for completion).
+Run it as described in the antigravity-system skill (stdin sealed with `< /dev/null`, `--print-timeout 30m`, output to a file, wait for completion).
 
 ## Prompt Template
 
@@ -93,7 +93,7 @@ IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --p
    ```
 
 2. **Check the result**
-   - An empty answer is a failure even when the exit code is 0 (see `antigravity-delegation.md`)
+   - An empty answer is a failure even when the exit code is 0 (see the antigravity-system skill)
 
 3. **Save output to docs**
    - Claude saves Antigravity's output to `.claude/docs/libraries/{library}.md`

@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **毎回読み込まれる rule を軽くした（ADR-20261219-081・082）**: 外部 CLI（Codex・agy・API）の呼び方の手順を rule から `codex-system`・`antigravity-system`・新しい `api-system` スキルへ移し、外部 CLI を呼ぶエージェントには `skills:` で前もって読み込むようにした。codd・評価セット・CHANGELOG の rule は、関係するファイルを扱うときだけ読み込まれる。plan ファイルの書式や教訓候補の足し方などの手順も各スキルへ移した。rule のファイル名は変えていないので、名前での参照はそのまま使える。
+- **rule の composition に `frontmatter` を書けるようにした**: `paths:` などを書くと、生成する rule の先頭に出す。書かない rule の出力は変わらない。
 - **mattpocock-skills を入れると、デバッグ・テスト・実装・レビュー・設計のエージェントがその手順を読み込むようにした（ADR-20261218-080）**: エージェント定義の `skills:` で指定し、プラグインが無くても動く。定義に足した手順（debugger は再現を先に作る、code-reviewer は指摘に軸を書く、Codex に書かせるエージェントは依頼文にテストの規律を書く）はプラグインの有無にかかわらず効く。自作の `/tdd` から行カバレッジ 80% の目標を外した。
 
 ## [0.3.11] - 2026-12-16
