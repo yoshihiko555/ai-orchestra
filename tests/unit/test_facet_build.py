@@ -662,6 +662,32 @@ instruction: |
         assert builder.extract_one("my-rule", "claude", project_dir) == instruction_path
         assert instruction_path.read_text(encoding="utf-8") == instruction
 
+    def test_extract_rule_without_closing_frontmatter_returns_none(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        orchestra_dir = tmp_path / "orchestra"
+        project_dir = tmp_path / "project"
+        project_dir.mkdir(parents=True)
+        _setup_facet_sources(orchestra_dir)
+        (orchestra_dir / "facets" / "compositions" / "my-rule.yaml").write_text(
+            'name: my-rule\ntype: rule\nfrontmatter:\n  paths: ["scripts/**"]\ninstruction: my-rule\n',
+            encoding="utf-8",
+        )
+        instruction_path = orchestra_dir / "facets" / "instructions" / "my-rule.md"
+        instruction_path.parent.mkdir()
+        instruction_path.write_text("rule-body\n", encoding="utf-8")
+
+        builder = FacetBuilder(orchestra_dir)
+        rule_path = builder.build_one("my-rule", "claude", project_dir)
+        assert rule_path is not None
+        rule_path.write_text("---\ndescription: broken\nno closing here\n", encoding="utf-8")
+        sentinel = "temporary instruction\n"
+        instruction_path.write_text(sentinel, encoding="utf-8")
+
+        assert builder.extract_one("my-rule", "claude", project_dir) is None
+        assert instruction_path.read_text(encoding="utf-8") == sentinel
+        assert "エラー" in capsys.readouterr().err
+
     def test_build_all_no_duplicate_when_same_name_in_both(self, tmp_path: Path) -> None:
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"

@@ -1,5 +1,6 @@
 # orchex CLI（orchestra-manager）評価セット
 
+**改訂**: 2026-12-20（ブランチ全体の /review の指摘に合わせて EV-74 を改めた（plan `slim-rules`）。人間レビュー待ち（本 PR））
 **改訂**: 2026-12-19（rule を常に要る指示だけにし、手順をスキル・`paths:` の rule・docs へ移す決定（ADR-20261219-081）に合わせて EV-74 を新設（plan `slim-rules`）。2026-12-19 人間レビュー済み）
 **改訂**: 2026-11-27（旧 CLI の廃止に対応。LLM 読み取り道具の EV-49〜52 を追加。人間レビュー待ち（本 PR））
 
@@ -70,7 +71,7 @@ orchex CLI（`scripts/orchestra-manager.py`、配布後は `orchex` / `ai-orches
 - [ ] EV-24（異常 / must）: sync の stale ファイル削除は、配布物として同期しなくなったファイルのみを対象とし、`*.local.*` および facet 管理下のファイル・参照は削除しない — 根拠: 実装挙動
 - [ ] EV-64（正常・異常 / should）: set-model で antigravity のモデルを切り替えられる — `scripts/set-model.py antigravity <model>`（`task model:antigravity MODEL=<model>`、`taskfiles/model.yml`）は正本 `cli-tools.yaml` の `antigravity.model` と、存在する同期先の写し・説明を、変更案をすべて計算してから書き換える。`--dry-run` は書き込まない。モデル名はシェル・YAML に埋め込めない値を拒否する。`antigravity.model_allowlist` に無いモデルは、`--add-to-allowlist`（task の `ADD_ALLOWLIST=1`）が無い限り拒否する。空文字は許す（`--model` を省略する意味）。`show` は `antigravity.model` と `.local.yaml` の上書きを表示する。codex のモデル切り替えと `*.local.yaml` の保持は変えない — 根拠: ADR-20261201-074、旧版の `scripts/set-model.py`（`bf1b055a45^`）。旧版の評価セットに該当する観点は無かったため、優先度は新規に should とした — 自動テスト範囲: `tests/unit/test_set_model.py` の `test_antigravity_*`（`test_antigravity_unknown_model_requires_explicit_allowlist_addition`・`test_antigravity_dry_run_prints_diff_without_writes`・`test_antigravity_update_keeps_local_override`・`test_antigravity_empty_model_keeps_allowlists` ほか）、`test_invalid_model_writes_nothing`、`test_show_reports_antigravity_local_override`
 - [ ] EV-65（異常 / must）: set-model のモデル名と YAML の保持 — `scripts/set-model.py` は、先頭が英数字でないモデル名（`-` で始まる等）を書き込まずに拒否する（hook の検査と同じ。core 評価セット EV-66。antigravity の空文字は EV-64 のとおり許す）。どの CLI の値を書き換えるときも、行末のコメント（`  # …`）と字下げを残して値だけを置き換える。`model_allowlist` の項目に行末コメントがあっても値だけで照合し、すでにあるモデルを重複して足さない — 根拠: PR1（#580）の /review の Low 指摘 — 自動テスト範囲: `tests/unit/test_set_model.py`（本 PR で追加）
-- [ ] EV-74（正常 / must）[2026-12-19 追加（ADR-20261219-081）。2026-12-19 人間レビュー済み]: rule の frontmatter — `facet build` は、rule の composition に frontmatter（`paths:` など）が書かれていれば、生成する `.claude/rules/<name>.md` の先頭に YAML の frontmatter として出す。書かれていない rule の出力は変えない（後方互換）。`facet extract` は frontmatter 付きの rule を扱える — 根拠: ADR-20261219-081「影響」（`paths:` の rule を配るための生成の拡張） — 自動テスト範囲: `tests/unit/test_facet_build.py`（plan `slim-rules` で追加）
+- [ ] EV-74（正常 / must）[2026-12-19 追加（ADR-20261219-081）。2026-12-19 人間レビュー済み。2026-12-20 改訂（/review の指摘。plan `slim-rules`）。人間レビュー待ち（本 PR）]: rule の frontmatter — `facet build` は、rule の composition に frontmatter（`paths:` など）が書かれていれば、生成する `.claude/rules/<name>.md` の先頭に YAML の frontmatter として出す。書かれていない rule の出力は変えない（後方互換）。`facet extract` は frontmatter 付きの rule を扱える。生成物の先頭が `---` で閉じの `---` が無い（壊れた）ときは、frontmatter を instruction に書き戻さずエラーにする — 根拠: ADR-20261219-081「影響」（`paths:` の rule を配るための生成の拡張） — 自動テスト範囲: `tests/unit/test_facet_build.py`（plan `slim-rules` で追加）
 
 ## 4. 類型別観点
 

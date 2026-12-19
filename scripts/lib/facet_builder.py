@@ -644,8 +644,13 @@ class FacetBuilder:
                 content = content[end_idx + 3 :].lstrip("\n")
         elif comp_type == "rule" and "frontmatter" in composition and content.startswith("---\n"):
             _, closing_delimiter, body = content.partition("\n---\n")
-            if closing_delimiter:
-                content = body.lstrip("\n")
+            if not closing_delimiter:
+                print(
+                    f"エラー: frontmatter の閉じが見つかりません: {generated_path}",
+                    file=sys.stderr,
+                )
+                return None
+            content = body.lstrip("\n")
 
         sections = content.split("\n\n---\n\n")
 

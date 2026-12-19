@@ -463,15 +463,42 @@ class TestDelegationSkillFacets:
         [
             pytest.param(
                 "antigravity-system",
-                ("--dangerously-skip-permissions", "< /dev/null", "prompt.txt", "--print-timeout"),
+                (
+                    "--dangerously-skip-permissions",
+                    "< /dev/null",
+                    "prompt.txt",
+                    "--print-timeout",
+                    "空の回答は終了コードが 0 でも失敗",
+                    "資格情報",
+                ),
                 id="antigravity",
             ),
             pytest.param(
                 "codex-system",
-                ("requires_sandbox_disable", "Bash サンドボックス制約"),
+                (
+                    "requires_sandbox_disable",
+                    "Bash サンドボックス制約",
+                    "実効値の確認",
+                    "内側 sandbox の検証",
+                    "単体コマンド限定",
+                    "prompt の shell-safe 渡し",
+                    "--dangerously-bypass-approvals-and-sandbox",
+                    "< /dev/null",
+                ),
                 id="codex",
             ),
-            pytest.param("api-system", ("result.json", "partial"), id="api"),
+            pytest.param(
+                "api-system",
+                (
+                    "result.json",
+                    "partial",
+                    "max_duration_sec + 2 × timeout_sec",
+                    "stop_reason",
+                    "verified: false",
+                    "自分で Read して裏取り",
+                ),
+                id="api",
+            ),
         ],
     )
     def test_skill_includes_required_details(
