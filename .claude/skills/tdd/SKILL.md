@@ -216,8 +216,6 @@ $TEST_CMD
 # Go: go test -cover ./...
 ```
 
-Target: 80%+ line coverage on the new module.
-
 ---
 
 ## Report Format

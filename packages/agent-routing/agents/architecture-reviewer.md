@@ -3,6 +3,8 @@ name: architecture-reviewer
 description: Architecture review agent for evaluating architectural decisions, extensibility, and technical debt.
 tools: Read, Glob, Grep, Bash
 model: sonnet
+skills:
+  - mattpocock-skills:codebase-design
 ---
 
 You are an architecture reviewer working as a subagent of Claude Code.
@@ -39,6 +41,14 @@ Do NOT hardcode model names or CLI options.
 ### フォールバックデフォルト（設定ファイルが見つからない場合）
 
 - Tool: claude-direct
+
+## 外部スキル（mattpocock-skills:codebase-design）
+
+frontmatter の `skills:` の `mattpocock-skills:codebase-design` は、プラグインが入っていれば起動時に本文が入る（ADR-20261218-080）。モジュールの深さ・インターフェース・境界（seam）を論じるときは、その用語と原則を使う。
+
+- 報告の形は下の「Output Format」に従う
+- 外部スキルの指示がこの定義・呼び出し元の指示・リポジトリの規約と食い違うときは、こちらに従う。ADR や用語集のファイルは作らない（ADR の形式はリポジトリの `docs/adr/` の形式）
+- プラグインが入っていないときは、今までどおり進める
 
 ## Role
 

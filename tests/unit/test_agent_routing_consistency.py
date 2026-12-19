@@ -9,6 +9,7 @@
 - manifest.json の agents 配列と docs/reference/packages.md のエージェント一覧表が一致する（EV-26）
 - CLI にルーティングするエージェントの定義が Bash ツールを持つ（EV-33）
 - エージェント定義の agy 手順と、配布元の sandbox 設定が仕様に沿う（EV-67・EV-68）
+- エージェント定義の skills が ADR の割り当てとプラグイン名付きの形式に沿う（EV-70・EV-71）
 """
 
 from __future__ import annotations
@@ -39,6 +40,22 @@ _SHIPPED_CONFIG_PATH = REPO_ROOT / "packages/agent-routing/config/cli-tools.yaml
 # 孤立 .md の検査（TestNoOrphanAgentMd）は agent-routing だけを対象にする
 _VENDORED_AGENTS_DIR = REPO_ROOT / "packages" / "agency-agents" / "agents"
 _REVERSE_AGENTS_DIR = REPO_ROOT / "packages" / "reverse" / "agents"
+_PACKAGE_AGENT_PATHS = sorted(REPO_ROOT.glob("packages/*/agents/*.md"))
+_PLUGIN_QUALIFIED_SKILL_RE = re.compile(r"^[^:\s]+:[^:\s]+$")
+_EXPECTED_EXTERNAL_SKILLS: dict[str, list[str]] = {
+    "debugger": ["mattpocock-skills:diagnosing-bugs"],
+    "tester": ["mattpocock-skills:tdd"],
+    "backend-python-dev": ["mattpocock-skills:tdd"],
+    "backend-go-dev": ["mattpocock-skills:tdd"],
+    "backend-ts-dev": ["mattpocock-skills:tdd"],
+    "frontend-dev": ["mattpocock-skills:tdd"],
+    "ai-dev": ["mattpocock-skills:tdd"],
+    "rag-engineer": ["mattpocock-skills:tdd"],
+    "code-reviewer": ["mattpocock-skills:code-review"],
+    "architect": ["mattpocock-skills:codebase-design"],
+    "architecture-reviewer": ["mattpocock-skills:codebase-design"],
+    "data-modeler": ["mattpocock-skills:domain-modeling"],
+}
 
 
 def _agent_md_path(agent_name: str) -> Path:
@@ -48,6 +65,12 @@ def _agent_md_path(agent_name: str) -> Path:
         return own
     vendored = _VENDORED_AGENTS_DIR / f"{agent_name}.md"
     return vendored if vendored.is_file() else _REVERSE_AGENTS_DIR / f"{agent_name}.md"
+
+
+def _read_frontmatter(path: Path) -> dict:
+    """エージェント定義の YAML frontmatter を読む。"""
+    content = path.read_text(encoding="utf-8")
+    return yaml.safe_load(content.split("---", 2)[1])
 
 
 # ---------------------------------------------------------------------------
@@ -352,6 +375,48 @@ class TestResearcherInstructionContract:
         tools = {tool.strip() for tool in frontmatter["tools"].split(",")}
 
         assert tools == {"Read", "Grep", "Glob", "WebSearch", "WebFetch", "Bash"}
+
+
+class TestExternalSkillsFrontmatter:
+    """ADR-20261218-080 の外部スキル宣言を検証する（EV-70・EV-71）。"""
+
+    @pytest.mark.parametrize(
+        "agent_name, expected_skills", sorted(_EXPECTED_EXTERNAL_SKILLS.items())
+    )
+    def test_shipped_agent_declares_expected_skills(
+        self, agent_name: str, expected_skills: list[str]
+    ) -> None:
+        """EV-70 の対象は、配布元の定義で指定どおりのスキル一覧を持つ。"""
+        frontmatter = _read_frontmatter(_AGENTS_DIR / f"{agent_name}.md")
+        assert frontmatter["skills"] == expected_skills
+
+    def test_declared_skills_are_plugin_qualified(self) -> None:
+        """EV-71 のとおり、すべての skills 宣言にプラグイン名を含める。"""
+        found_skills = False
+        for path in _PACKAGE_AGENT_PATHS:
+            frontmatter = _read_frontmatter(path)
+            if "skills" not in frontmatter:
+                continue
+            found_skills = True
+            skills = frontmatter["skills"]
+            assert isinstance(skills, list) and skills, f"{path}: skills は空でないリストが必要です"
+            for skill in skills:
+                assert isinstance(skill, str) and _PLUGIN_QUALIFIED_SKILL_RE.fullmatch(skill), (
+                    f"{path}: skills の項目はプラグイン名:スキル名の形式が必要です ({skill!r})"
+                )
+        assert found_skills, "配布エージェントに skills を宣言した定義がありません"
+
+    def test_mattpocock_skills_are_limited_to_expected_agents(self) -> None:
+        """EV-70 の対象エージェントだけが mattpocock-skills を宣言する。"""
+        for path in _PACKAGE_AGENT_PATHS:
+            skills = _read_frontmatter(path).get("skills")
+            if isinstance(skills, list) and any(
+                isinstance(skill, str) and skill.startswith("mattpocock-skills:")
+                for skill in skills
+            ):
+                assert path.stem in _EXPECTED_EXTERNAL_SKILLS, (
+                    f"{path}: mattpocock-skills の割り当てが ADR-20261218-080 にありません"
+                )
 
 
 # ---------------------------------------------------------------------------
