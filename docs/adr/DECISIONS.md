@@ -93,3 +93,6 @@ AI Orchestra プロジェクトの意思決定記録。
 | [ADR-20261215-078](./ADR-20261215-078.md) | Anthropic の API プロファイルで effort を選べるようにする | accepted | 2026-12-15 |
 | [ADR-20261218-079](./ADR-20261218-079.md) | plan の完了を Stop hook で判定し、`/plan-run` で plan ファイルを回す | accepted | 2026-12-18 |
 | [ADR-20261218-080](./ADR-20261218-080.md) | 工程の手順の中身は mattpocock-skills をエージェント定義の `skills:` で読み込み、移植しない | accepted | 2026-12-18 |
+| [ADR-20261219-081](./ADR-20261219-081.md) | 常に要る指示だけを rule に置き、手順はスキル・条件付きの rule・docs へ移す | accepted | 2026-12-19 |
+| [ADR-20261219-082](./ADR-20261219-082.md) | orchex が配るスキルは、エージェント定義の `skills:` に名前だけで書く | accepted | 2026-12-19 |
+| [ADR-20261220-083](./ADR-20261220-083.md) | 記憶の棚卸しの手順は、memory-layers の rule に残す | accepted | 2026-12-20 |

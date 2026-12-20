@@ -79,7 +79,7 @@ Resolve these values:
   unreadable style fails the actual command, not just this description.
 
 This agent calls `codex exec` directly; it does NOT participate in per-agent
-routing (`agents.*.tool` in cli-tools.yaml) or the normal codex-delegation path.
+routing (`agents.*.tool` in cli-tools.yaml) or the normal codex-system skill path.
 It DOES, however, respect the global kill-switch `codex.enabled` — see Step 0
 below. If the Codex CLI is unavailable or errors out, you cannot generate a real
 AI image: report that image generation is unavailable and stop (do NOT draw a
@@ -100,7 +100,7 @@ wording.
 
 - **Layer 1 — Claude Code Bash sandbox**: only the `codex exec` call (Step 3,
   Call 2) **MUST** run with `dangerouslyDisableSandbox: true`, and that Bash call
-  contains `codex exec` and nothing else (codex-delegation rule, Bash sandbox
+  contains `codex exec` and nothing else (codex-system skill, Bash sandbox
   condition 3). Reason: Codex spins up an in-process app-server to call
   `image_gen`, and the Claude Code Bash sandbox blocks that process/socket spawn
   with `Operation not permitted`. Every other Bash command in this workflow (path
@@ -281,7 +281,7 @@ limit), do NOT draw a fallback with Pillow, PIL, ImageMagick, matplotlib or any 
 code-drawn placeholder; report the failure explicitly instead."
 
 # Shell variables do not survive into the next Bash call, so hand FULL_PROMPT to
-# Step 3 through a file in a fresh per-run directory (codex-delegation rule, Bash
+# Step 3 through a file in a fresh per-run directory (codex-system skill, Bash
 # sandbox condition 4). Pass mktemp a template: a bare `mktemp -d` fails under
 # the sandbox.
 RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/imggen.XXXXXX") || { echo "ERROR: could not create a run directory"; exit 1; }
@@ -330,7 +330,7 @@ Shell variables do not persist between Bash calls, so each call starts from
 literals: `RUN_DIR` printed by Step 2, and `IMAGE_MODEL` / `IMG_FEATURE` printed
 by Call 1. Never put prompt building, variable assignments, cleanup, or any other
 command into Call 2, and never join it to another command with `&&`, `;`, `|` or
-`||` (codex-delegation rule, Bash sandbox conditions 3 and 4).
+`||` (codex-system skill, Bash sandbox conditions 3 and 4).
 
 #### Call 1 — Prepare the run (normal sandbox)
 

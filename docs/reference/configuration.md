@@ -109,7 +109,7 @@ antigravity:
 | `model_allowlist`          | list   | `agy models` の ID   | slug 妥当性チェック用（無効な slug は agy が exit 1 で止める）           |
 | `flags`                    | string | `""`                 | agy に常時付与するフラグ                                                 |
 
-agy は Claude Code の sandbox の中で実行する（`requires_sandbox_disable` は持たない。通信先の許可は antigravity-delegation rule を参照）。
+agy は Claude Code の sandbox の中で実行する（`requires_sandbox_disable` は持たない。通信先の許可は `antigravity-system` スキルを参照）。
 `agy` が未導入・使えない・空の回答のときも、エージェントは `claude-direct` に戻る。モデルは `scripts/set-model.py antigravity <model>`（`task model:antigravity`）で切り替えられる。
 
 ### subagent セクション
@@ -345,12 +345,12 @@ Gemini の400に含まれる `ErrorInfo.reason=API_KEY_INVALID` も認証エラ�
 
 ### 読み取り道具で探索するエージェント
 
-API を呼ぶ全サブエージェントは [api-delegation rule](../../facets/instructions/api-delegation.md) に従う。
+API を呼ぶ全サブエージェントは [`api-system` スキル](../../facets/instructions/api-system.md) に従う（`api-delegation` rule はその案内。ADR-20261219-081）。
 一回の検索・添付付きの問い合わせは ask、リポジトリの読取探索は agent を使う。
 長時間の agent は毎回新しい出力先を作り、Bash がバックグラウンドへ移しても `exit` を条件に待ってから
 `result.json` を読む。待機期限は `max_duration_sec + 2 × timeout_sec`（既定 1140 秒）。
 期限までに exit がなければ失敗とする。partial の報告の冒頭には stop_reason と turns を必ず書き、
-未確認根拠と重要な主張は Read で裏取りする。コマンド例と終了コード別の対応は上記 rule を参照。
+未確認根拠と重要な主張は Read で裏取りする。コマンド例と終了コード別の対応は上記スキルを参照。
 開発者向けの [比較評価の手順](../evaluation/repo-understanding/README.md) は実 API 不要の check と集計テストも提供する。
 
 `orchex llm agent --profile repo-reader [--project DIR] [--output DIR] "質問"` で、

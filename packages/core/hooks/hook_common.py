@@ -39,14 +39,14 @@ DEFAULT_CODEX_SANDBOX_ANALYSIS = "read-only"
 DEFAULT_CODEX_SANDBOX_IMPLEMENTATION = "workspace-write"
 ALLOWED_CODEX_SANDBOXES = ("read-only", "workspace-write")
 DEFAULT_CODEX_FLAGS = ""
-# `.claude/rules/codex-delegation.md` の「Bash サンドボックス制約」条件 2 に
+# `.claude/skills/codex-system/SKILL.md` の「Bash サンドボックス制約」条件 2 に
 # 基づく fail-closed 判定。`--full-auto` も実 CLI で read-only を
 # workspace-write に拡張するため、codex.flags に含まれる場合は Codex を無効化する。
 CODEX_BYPASS_FLAGS = ("--dangerously-bypass-approvals-and-sandbox", "--yolo", "--full-auto")
 # シェルへ未引用のまま渡される codex.flags / codex.model の許可文字集合。
 # 引用符・$・バッククォート・バックスラッシュ・; | & < > ( ) ・改行を含め、
 # Bash のワード分割/クォート除去で Python 側の str.split() 判定を欺けそうな
-# 文字を一切許可しない（.claude/rules/codex-delegation.md の
+# 文字を一切許可しない（.claude/skills/codex-system/SKILL.md の
 # 「Bash サンドボックス制約」条件 2）。
 _CODEX_FLAGS_SAFE_PATTERN = re.compile(r"[A-Za-z0-9_.,:/@+=\- ]*")
 _CODEX_MODEL_SAFE_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.,:/@+=\-]*")
@@ -386,7 +386,7 @@ def _resolve_codex_section(
         )
         is_valid = False
 
-    # `.claude/rules/codex-delegation.md` の「Bash サンドボックス制約」条件 2 により、
+    # `.claude/skills/codex-system/SKILL.md` の「Bash サンドボックス制約」条件 2 により、
     # 解決済み sandbox を後段の flags で上書きできる経路も fail-closed にする。
     if isinstance(flags, str):
         override_token = find_codex_sandbox_override(flags)

@@ -38,13 +38,13 @@ CLI ツールの利用可否と設定は `cli-tools.yaml` で一元管理する�
 
 ### ルーティング規則
 
-| `agents.{name}.tool` | 動作                                                                                                         |
-| -------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `codex`              | Codex CLI を使用                                                                                             |
-| `antigravity`        | Antigravity CLI（`agy`）を使用（旧値 `gemini` は読み替えず claude-direct）                                   |
-| `claude-direct`      | 外部 CLI を呼ばず Claude で処理                                                                              |
-| `auto`               | タスク種別に応じて選択（深い推論 → Codex、調査 → Antigravity、単純作業 → Claude）                            |
-| `api`                | `api_profile` のプロファイルで `orchex llm` を呼ぶ。利用不可時は claude-direct（手順は api-delegation 参照） |
+| `agents.{name}.tool` | 動作                                                                                                             |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `codex`              | Codex CLI を使用                                                                                                 |
+| `antigravity`        | Antigravity CLI（`agy`）を使用（旧値 `gemini` は読み替えず claude-direct）                                       |
+| `claude-direct`      | 外部 CLI を呼ばず Claude で処理                                                                                  |
+| `auto`               | タスク種別に応じて選択（深い推論 → Codex、調査 → Antigravity、単純作業 → Claude）                                |
+| `api`                | `api_profile` のプロファイルで `orchex llm` を呼ぶ。利用不可時は claude-direct（手順は `api-system` スキル参照） |
 
 ## サンドボックス実行
 
@@ -52,7 +52,7 @@ Antigravity CLI（`agy`）は sandbox 内で直接実行する（stdin は `< /d
 Codex CLI は sandbox 内で動作しないため、base + `.local.yaml` マージ後の実効値で
 `codex.requires_sandbox_disable` が `true`（既定値）の場合に限り、呼び出し側で sandbox を
 無効化して実行する。`false` に上書きされた環境では sandbox 内で実行する
-（安全条件の詳細は `codex-delegation.md` 参照）。
+（安全条件の詳細は `codex-system` スキルの「Bash サンドボックス制約」参照）。
 エラー時は `claude-direct` にフォールバックする。
 
 ---
@@ -538,7 +538,7 @@ artifact や audit を直接編集しない。
 
 1. `code-reviewer` をベースラインとして必ず含める。
 2. `git -C "<params.worktree_path>" diff --stat <base>..HEAD` の **ファイルパスだけ**を
-   `.claude/rules/skill-review-policy.md` のパスパターンへ照合する。
+   `issue-fix` スキルの「スキル内レビューのレビュアー選定」のパスパターンへ照合する。
 3. 必要なら専門レビュアーを追加し、合計最大 2 名にする。
 4. diff の追加行・内容によるスキャンは行わない。
 5. 合格条件は `critical == 0` かつ `high == 0`。Medium / Low だけなら LLM 層は合格とする。

@@ -66,7 +66,7 @@ codex exec --model <model> --sandbox <sandbox> <flags> "{performance review ques
 
 ### tool = "antigravity" の場合
 
-読み取り専用の分析・レビューに使う。`antigravity-delegation` rule に従う。
+読み取り専用の分析・レビューに使う。`antigravity-system` スキル に従う。
 
 ```bash
 # 依頼文は mktemp -d "${TMPDIR:-/tmp}/agy.XXXXXX" で作ったディレクトリの prompt.txt に書く

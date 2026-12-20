@@ -10,6 +10,7 @@
 - CLI にルーティングするエージェントの定義が Bash ツールを持つ（EV-33）
 - エージェント定義の agy 手順と、配布元の sandbox 設定が仕様に沿う（EV-67・EV-68）
 - エージェント定義の skills が ADR の割り当てとプラグイン名付きの形式に沿う（EV-70・EV-71）
+- 配布元の routing と委譲スキルの宣言が一致し、ソースファセットに手順と案内がある（EV-75・EV-76、codex-suggestions の EV-28）
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ _REAL_CONFIG = hook_common.load_package_config("agent-routing", "cli-tools.yaml"
 _AGENTS_IN_CONFIG = set(_REAL_CONFIG.get("agents", {}).keys())
 _AGENTS_DIR = REPO_ROOT / "packages" / "agent-routing" / "agents"
 _SHIPPED_CONFIG_PATH = REPO_ROOT / "packages/agent-routing/config/cli-tools.yaml"
+_SHIPPED_AGENT_ROUTING = yaml.safe_load(_SHIPPED_CONFIG_PATH.read_text(encoding="utf-8"))["agents"]
+_INSTRUCTIONS_DIR = REPO_ROOT / "facets/instructions"
 # agency-agents（upstream から取り込んだエージェント）も cli-tools.yaml でルーティングする。
 # ルーティング設定の無い取り込みエージェントは vendor スクリプトが警告するだけなので、
 # 孤立 .md の検査（TestNoOrphanAgentMd）は agent-routing だけを対象にする
@@ -297,7 +300,7 @@ class TestAgentAgyProcedures:
             "agy.XXXXXX",
             "prompt.txt",
             "--print-timeout",
-            "antigravity-delegation",
+            "antigravity-system",
         ):
             assert required in body, f"{agent_path.name} の agy 手順に {required} がありません"
 
@@ -386,12 +389,16 @@ class TestExternalSkillsFrontmatter:
     def test_shipped_agent_declares_expected_skills(
         self, agent_name: str, expected_skills: list[str]
     ) -> None:
-        """EV-70 の対象は、配布元の定義で指定どおりのスキル一覧を持つ。"""
-        frontmatter = _read_frontmatter(_AGENTS_DIR / f"{agent_name}.md")
-        assert frontmatter["skills"] == expected_skills
+        """EV-70 の対象は、配布元の定義で指定どおりの mattpocock-skills を持つ。"""
+        skills = _read_frontmatter(_AGENTS_DIR / f"{agent_name}.md")["skills"]
+        assert [
+            skill
+            for skill in skills
+            if isinstance(skill, str) and skill.startswith("mattpocock-skills:")
+        ] == expected_skills
 
     def test_declared_skills_are_plugin_qualified(self) -> None:
-        """EV-71 のとおり、すべての skills 宣言にプラグイン名を含める。"""
+        """EV-71 のとおり、配布する 2 つのスキルだけを名前のみで宣言できる。"""
         found_skills = False
         for path in _PACKAGE_AGENT_PATHS:
             frontmatter = _read_frontmatter(path)
@@ -401,8 +408,12 @@ class TestExternalSkillsFrontmatter:
             skills = frontmatter["skills"]
             assert isinstance(skills, list) and skills, f"{path}: skills は空でないリストが必要です"
             for skill in skills:
-                assert isinstance(skill, str) and _PLUGIN_QUALIFIED_SKILL_RE.fullmatch(skill), (
-                    f"{path}: skills の項目はプラグイン名:スキル名の形式が必要です ({skill!r})"
+                assert isinstance(skill, str) and (
+                    skill in {"codex-system", "antigravity-system"}
+                    or _PLUGIN_QUALIFIED_SKILL_RE.fullmatch(skill)
+                ), (
+                    f"{path}: skills の項目は codex-system、antigravity-system、"
+                    f"プラグイン名:スキル名のいずれかが必要です ({skill!r})"
                 )
         assert found_skills, "配布エージェントに skills を宣言した定義がありません"
 
@@ -417,6 +428,104 @@ class TestExternalSkillsFrontmatter:
                 assert path.stem in _EXPECTED_EXTERNAL_SKILLS, (
                     f"{path}: mattpocock-skills の割り当てが ADR-20261218-080 にありません"
                 )
+
+
+class TestDelegationSkillsFrontmatter:
+    """配布元の routing に応じて委譲スキルを宣言する（EV-75）。"""
+
+    @pytest.mark.parametrize(
+        "agent_path",
+        [path for path in _PACKAGE_AGENT_PATHS if path.stem in _SHIPPED_AGENT_ROUTING],
+        ids=lambda path: path.stem,
+    )
+    def test_shipped_agent_declares_delegation_skills_for_base_tool(self, agent_path: Path) -> None:
+        tool = _SHIPPED_AGENT_ROUTING[agent_path.stem]["tool"]
+        expected_skills = {
+            "codex": {"codex-system"},
+            "antigravity": {"antigravity-system"},
+            "auto": {"codex-system", "antigravity-system"},
+        }.get(tool, set())
+        skills = _read_frontmatter(agent_path).get("skills", [])
+        delegation_skills = {
+            skill for skill in skills if skill in ("codex-system", "antigravity-system")
+        }
+
+        assert delegation_skills == expected_skills, (
+            f"{agent_path}: tool={tool!r} の委譲スキルが仕様と異なります"
+        )
+
+
+class TestDelegationSkillFacets:
+    """委譲スキルの正本に必要な手順がある（EV-76・EV-28）。"""
+
+    @pytest.mark.parametrize(
+        "skill_name, required_details",
+        [
+            pytest.param(
+                "antigravity-system",
+                (
+                    "--dangerously-skip-permissions",
+                    "< /dev/null",
+                    "prompt.txt",
+                    "--print-timeout",
+                    "空の回答は終了コードが 0 でも失敗",
+                    "資格情報",
+                ),
+                id="antigravity",
+            ),
+            pytest.param(
+                "codex-system",
+                (
+                    "requires_sandbox_disable",
+                    "Bash サンドボックス制約",
+                    "実効値の確認",
+                    "内側 sandbox の検証",
+                    "単体コマンド限定",
+                    "prompt の shell-safe 渡し",
+                    "--dangerously-bypass-approvals-and-sandbox",
+                    "< /dev/null",
+                ),
+                id="codex",
+            ),
+            pytest.param(
+                "api-system",
+                (
+                    "result.json",
+                    "partial",
+                    "max_duration_sec + 2 × timeout_sec",
+                    "stop_reason",
+                    "verified: false",
+                    "自分で Read して裏取り",
+                ),
+                id="api",
+            ),
+        ],
+    )
+    def test_skill_includes_required_details(
+        self, skill_name: str, required_details: tuple[str, ...]
+    ) -> None:
+        path = _INSTRUCTIONS_DIR / f"{skill_name}.md"
+        content = path.read_text(encoding="utf-8")
+        for required in required_details:
+            assert required in content, f"{path.name} に {required!r} がありません"
+
+
+class TestDelegationRuleFacets:
+    """委譲ルールの正本は対応するスキルを案内する（EV-76・EV-28）。"""
+
+    @pytest.mark.parametrize(
+        "rule_name, skill_name",
+        [
+            ("antigravity-delegation", "antigravity-system"),
+            ("codex-delegation", "codex-system"),
+            ("api-delegation", "api-system"),
+        ],
+    )
+    def test_rule_references_its_skill(self, rule_name: str, skill_name: str) -> None:
+        path = _INSTRUCTIONS_DIR / f"{rule_name}.md"
+        assert skill_name in path.read_text(encoding="utf-8"), (
+            f"{path.name} に {skill_name} の案内がありません"
+        )
 
 
 # ---------------------------------------------------------------------------

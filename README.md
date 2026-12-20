@@ -107,7 +107,7 @@ v1 のデータ（lessons・metrics・pending・locks）は自動では消しま
 
 - **Hooks**: `$AI_ORCHESTRA_DIR` 環境変数で直接参照（シンボリックリンク不要）
 - **Agents/Config**: SessionStart hook (`sync-orchestra.py`) で `$AI_ORCHESTRA_DIR` から `.claude/` に差分コピー
-- **Skills/Rules**: `facets/` の composition 定義から `facet build` で SKILL.md / ルール .md を自動生成
+- **Skills/Rules**: `facets/` の composition 定義から `facet build` で SKILL.md / ルール .md を自動生成。rule はメインのセッションと全サブエージェントに毎回読み込まれるので、常に守る指示だけを置き、呼ぶときだけ要る手順はスキル、hook の仕組みの説明は `docs/reference/` に置く（ADR-20261219-081）。外部 CLI を呼ぶエージェントは、`codex-system`・`antigravity-system` を `skills:` で前もって読み込む（ADR-20261219-082）
 - **CLI Scripts**: `$AI_ORCHESTRA_DIR/packages/{pkg}/scripts/` を直接実行
 
 `$AI_ORCHESTRA_DIR` は「配布元リポジトリへのポインタ」であり、hook は起動のたびにこのパスを直接実行する。  
@@ -396,7 +396,7 @@ facets/compositions/**/*.yaml ← 組み立て定義（skills/ と rules/ に分
 .claude/skills/{name}/SKILL.md       ← 生成物（Claude Code 用）
 .claude/skills/{name}/references/    ← 知識ファイル（knowledge から配布）
 .claude/skills/{name}/scripts/       ← スクリプト（scripts から配布）
-.claude/rules/{name}.md              ← 生成物（Claude Code 用）
+.claude/rules/{name}.md              ← 生成物（Claude Code 用。composition の frontmatter に paths: を書くと、一致するファイルを扱うときだけ読み込まれる）
 .agents/skills/{name}/SKILL.md       ← 生成物（Codex CLI 用）
 ```
 
@@ -468,7 +468,7 @@ Claude Code のプラグイン mattpocock-skills を入れると、次のエー�
 `spec-reviewer` と `/reverse` の `reverse-coordinator` は既定で Antigravity CLI（agy）を使い、実装・設計書やリポジトリの概観に必要な該当箇所を集めます（2026-12-02 の比較評価で採用）。裏取りと判定は Claude 自身が行います。`.local.yaml` で `tool: api` と `api_profile: repo-reader` を選ぶと、API の agent で集めます。
 `spec-reviewer` と `reverse-coordinator` は、キー未設定・プロバイダ無効・SDK未導入の場合は理由付きで `claude-direct` に戻り、Claude だけで調査を完結させます。
 
-`researcher` は既定で `tool: antigravity` とし、Antigravity CLI（`agy -p`）で Web・ドキュメント・リポジトリを調べます（ADR-20261201-074）。`agy` が未導入・使えない・空の回答のとき、または `antigravity.enabled: false`（`cli-tools.local.yaml`）のときは、理由付きで `claude-direct` に戻り、Claude 自身が Read / Grep / Glob / WebSearch / WebFetch で調査します。API で調べたいときは `cli-tools.local.yaml` で `agents.researcher.tool: api`（`api_profile: research`。Web・添付は `orchex llm ask`、リポジトリは `orchex llm agent`）にします。Antigravity の利用は、改変していない `agy` を `agy -p` で呼ぶ形に限ります（規約上の条件と手順は `antigravity-delegation` ルール）。
+`researcher` は既定で `tool: antigravity` とし、Antigravity CLI（`agy -p`）で Web・ドキュメント・リポジトリを調べます（ADR-20261201-074）。`agy` が未導入・使えない・空の回答のとき、または `antigravity.enabled: false`（`cli-tools.local.yaml`）のときは、理由付きで `claude-direct` に戻り、Claude 自身が Read / Grep / Glob / WebSearch / WebFetch で調査します。API で調べたいときは `cli-tools.local.yaml` で `agents.researcher.tool: api`（`api_profile: research`。Web・添付は `orchex llm ask`、リポジトリは `orchex llm agent`）にします。Antigravity の利用は、改変していない `agy` を `agy -p` で呼ぶ形に限ります（規約上の条件と手順は `antigravity-system` スキル）。
 
 meta-harness の `routing-config` 候補でも `agents.*.tool: api` を指定できます。`api_profile` は既存の設定を引き継ぎ、プロファイルを解決できない場合は `claude-direct` に戻ります。
 
@@ -545,8 +545,8 @@ Git の許可一覧、既定・追加の拒否パターン、symlink 解決後�
 根拠判定のための走査は読取記録を増やしません。
 `TOOL_DEFINITIONS` はプロバイダ非依存の JSON Schema です。道具と各引数の説明に使い方を記載しています。
 これらは `orchex llm agent` のエージェントループとプロファイルへ接続されています。
-API を呼ぶ全サブエージェントは、共通 rule
-[`api-delegation`](facets/instructions/api-delegation.md) の使い分け・待機・本文より先の状態確認・partial の報告・根拠の裏取りに従います。状態を確かめる前に結果を報告しません。
+API を呼ぶサブエージェントは、
+[`api-system`](facets/instructions/api-system.md) スキルの使い分け・待機・本文より先の状態確認・partial の報告・根拠の裏取りに従います（`api-delegation` rule が、呼ぶ前にこのスキルを読むよう案内します）。状態を確かめる前に結果を報告しません。
 リポジトリ把握を Claude 自身の探索と比較する
 [20 問の評価セットと手順](docs/evaluation/repo-understanding/README.md)も用意しています。
 check と集計テストは API 不要です。実評価は人の了承後にだけ行います。
@@ -578,6 +578,7 @@ after-plan hook の発火条件と既存の advisory は変更しません。詳
 | `/issue-fix`          | Issue ベースの計画→実装→テスト→レビューフロー                 |
 | `/codex-system`       | `cli-tools.yaml` に基づく Codex 利用ガイド（config-driven）   |
 | `/antigravity-system` | Antigravity CLI（agy）でのリサーチ・マルチモーダル処理        |
+| `/api-system`         | `orchex llm`（API）を呼ぶ手順（`tool: api` のとき）            |
 | `/order`              | 対話の結論を発注書（plan ファイル / Issue）に書き出す         |
 | `/design`             | 設計テンプレート                                              |
 | `/design-tracker`     | 設計記録                                                      |

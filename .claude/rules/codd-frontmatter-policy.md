@@ -1,3 +1,9 @@
+---
+paths:
+  - docs/**/*.md
+  - templates/context/*.md
+---
+
 # CODD Frontmatter Policy
 
 **CODD 管理下のドキュメントが守るフロントマター記法ルール。**

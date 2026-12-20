@@ -335,6 +335,84 @@ instruction: my-instruction
         assert "---" not in content
         assert "policy-body" in content
 
+    def test_rule_type_generates_with_frontmatter(self, tmp_path: Path) -> None:
+        orchestra_dir = tmp_path / "orchestra"
+        project_dir = tmp_path / "project"
+        project_dir.mkdir(parents=True)
+        _setup_facet_sources(orchestra_dir)
+        comp = """\
+name: my-rule
+type: rule
+frontmatter:
+  paths: ["scripts/**"]
+policies:
+  - code-quality
+"""
+        (orchestra_dir / "facets" / "compositions" / "my-rule.yaml").write_text(
+            comp, encoding="utf-8"
+        )
+
+        builder = FacetBuilder(orchestra_dir)
+        output_path = builder.build_one("my-rule", "claude", project_dir)
+
+        content = output_path.read_text(encoding="utf-8")
+        assert content.startswith("---\npaths:")
+        assert "scripts/**" in content
+        assert content.endswith("\n---\n\n# Code Quality\n\npolicy-body\n")
+
+    @pytest.mark.parametrize(
+        ("composition_fields", "expected"),
+        [
+            pytest.param(
+                "policies:\n  - code-quality\n",
+                b"# Code Quality\n\npolicy-body\n",
+                id="policy-only",
+            ),
+            pytest.param("", b"", id="empty"),
+            pytest.param(
+                'frontmatter:\n  paths: ["scripts/**"]\n',
+                b"---\npaths:\n- scripts/**\n---\n",
+                id="frontmatter-only",
+            ),
+        ],
+    )
+    def test_rule_type_generates_exact_content(
+        self, tmp_path: Path, composition_fields: str, expected: bytes
+    ) -> None:
+        orchestra_dir = tmp_path / "orchestra"
+        project_dir = tmp_path / "project"
+        project_dir.mkdir(parents=True)
+        _setup_facet_sources(orchestra_dir)
+        (orchestra_dir / "facets" / "compositions" / "my-rule.yaml").write_text(
+            f"name: my-rule\ntype: rule\n{composition_fields}", encoding="utf-8"
+        )
+        builder = FacetBuilder(orchestra_dir)
+        output_path = builder.build_one("my-rule", "claude", project_dir)
+
+        assert output_path.read_bytes() == expected
+
+    @pytest.mark.parametrize("frontmatter", ["[]", "{}", "null"])
+    def test_rule_type_rejects_invalid_frontmatter(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], frontmatter: str
+    ) -> None:
+        orchestra_dir = tmp_path / "orchestra"
+        project_dir = tmp_path / "project"
+        project_dir.mkdir(parents=True)
+        _setup_facet_sources(orchestra_dir)
+        composition_path = orchestra_dir / "facets" / "compositions" / "my-rule.yaml"
+        composition_path.write_text(
+            f"name: my-rule\ntype: rule\nfrontmatter: {frontmatter}\n", encoding="utf-8"
+        )
+
+        builder = FacetBuilder(orchestra_dir)
+        with pytest.raises(SystemExit) as exc_info:
+            builder.build_one("my-rule", "claude", project_dir)
+
+        assert exc_info.value.code == 1
+        assert capsys.readouterr().err == (
+            f"エラー: composition.frontmatter が不正です: {composition_path}\n"
+        )
+
     def test_rule_type_output_path_is_rules_directory(self, tmp_path: Path) -> None:
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
@@ -546,6 +624,69 @@ instruction: |
         assert "# Rule Instruction" in extracted
         # Policy content should not be in extracted instruction
         assert "policy-body" not in extracted
+
+    @pytest.mark.parametrize(
+        ("frontmatter", "instruction"),
+        [
+            pytest.param(
+                'frontmatter:\n  paths: ["scripts/---/**"]\n',
+                "# Rule Instruction\n\nrule-body\n",
+                id="with-frontmatter",
+            ),
+            pytest.param(
+                "",
+                "---\nexample: unchanged\n---\n\n# Rule Instruction\n\nrule-body\n",
+                id="without-frontmatter",
+            ),
+        ],
+    )
+    def test_extract_rule_round_trip(
+        self, tmp_path: Path, frontmatter: str, instruction: str
+    ) -> None:
+        orchestra_dir = tmp_path / "orchestra"
+        project_dir = tmp_path / "project"
+        project_dir.mkdir(parents=True)
+        _setup_facet_sources(orchestra_dir)
+        (orchestra_dir / "facets" / "compositions" / "my-rule.yaml").write_text(
+            f"name: my-rule\ntype: rule\n{frontmatter}instruction: my-rule\n",
+            encoding="utf-8",
+        )
+        instruction_path = orchestra_dir / "facets" / "instructions" / "my-rule.md"
+        instruction_path.parent.mkdir()
+        instruction_path.write_text(instruction, encoding="utf-8")
+
+        builder = FacetBuilder(orchestra_dir)
+        builder.build_one("my-rule", "claude", project_dir)
+        instruction_path.write_text("temporary instruction\n", encoding="utf-8")
+
+        assert builder.extract_one("my-rule", "claude", project_dir) == instruction_path
+        assert instruction_path.read_text(encoding="utf-8") == instruction
+
+    def test_extract_rule_without_closing_frontmatter_returns_none(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        orchestra_dir = tmp_path / "orchestra"
+        project_dir = tmp_path / "project"
+        project_dir.mkdir(parents=True)
+        _setup_facet_sources(orchestra_dir)
+        (orchestra_dir / "facets" / "compositions" / "my-rule.yaml").write_text(
+            'name: my-rule\ntype: rule\nfrontmatter:\n  paths: ["scripts/**"]\ninstruction: my-rule\n',
+            encoding="utf-8",
+        )
+        instruction_path = orchestra_dir / "facets" / "instructions" / "my-rule.md"
+        instruction_path.parent.mkdir()
+        instruction_path.write_text("rule-body\n", encoding="utf-8")
+
+        builder = FacetBuilder(orchestra_dir)
+        rule_path = builder.build_one("my-rule", "claude", project_dir)
+        assert rule_path is not None
+        rule_path.write_text("---\ndescription: broken\nno closing here\n", encoding="utf-8")
+        sentinel = "temporary instruction\n"
+        instruction_path.write_text(sentinel, encoding="utf-8")
+
+        assert builder.extract_one("my-rule", "claude", project_dir) is None
+        assert instruction_path.read_text(encoding="utf-8") == sentinel
+        assert "エラー" in capsys.readouterr().err
 
     def test_build_all_no_duplicate_when_same_name_in_both(self, tmp_path: Path) -> None:
         orchestra_dir = tmp_path / "orchestra"

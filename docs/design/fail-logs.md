@@ -750,7 +750,7 @@ CLI を介さずライブラリを直接使う）。どちらも manifest の `s
   auto mode では許可の判定を分類器が行い、確認が人に届かないことがあるため、Bash の許可だけを承認とはみなさない。書き込みは
   worktree の差分・PR・Issue として残るので、事後に検出できる。README と
   `/lessons` に「`lessons_cli.py` は許可リストに入れてよいが、`lessons_admin.py` は入れない」と明記する。`/review-respond` と
-  memory-layers ルールは `lessons_cli.py` だけを使う。`lessons_admin.py` を許可リストに入れた環境では、注入されたエージェントが
+  教訓候補の足し方（memory-layers ルールが案内する lessons スキルの節。ADR-20261219-081）は `lessons_cli.py` だけを使う。`lessons_admin.py` を許可リストに入れた環境では、注入されたエージェントが
   状態の変更や Issue の作成をできてしまう（§12 の受け入れるリスク）。
 - **終了コード**（両方に共通）: 0 成功 / 1 その他の失敗（ロックを取れない・外部コマンドの失敗など）/ 2 伏せ字が使えない /
   3 spool に退避した・サンドボックスの外での実行が要る / 4 導入されていない・無効 / 5 入力の検査に失敗・確認が要る。呼び出し側（`/review-respond` 等）は 0 以外を警告 1 行にして、処理を続ける。
@@ -859,6 +859,7 @@ memory-layers ルールを改訂し、作業中に得た落とし穴と回避策
 候補にすると定める。根拠は CLI が `CLAUDE_CODE_SESSION_ID`（Claude Code 2.1.316 の Bash に存在することを 2026-11-03 に確認。
 公式には文書化されていない）から決める。無いときは `kind: agent` になり、再発回数に数えない（その候補は提示されず、
 `/lessons` の一覧にだけ出る。重大度 `critical` でも同じ）。利用者の好みと長期の事実は、引き続き auto-memory に書く。
+ADR-20261219-081 で、足し方の手順（`lessons_cli.py add` の例と注意）は lessons スキルへ移し、memory-layers ルールはそこを案内する。
 
 ---
 

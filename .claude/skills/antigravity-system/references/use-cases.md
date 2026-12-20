@@ -1,6 +1,6 @@
 # Antigravity CLI Use Cases
 
-All examples assume the rules in `antigravity-delegation.md`: seal stdin with `< /dev/null`, add `--print-timeout 30m`,
+All examples assume the rules in the antigravity-system skill: seal stdin with `< /dev/null`, add `--print-timeout 30m`,
 omit `--model` when `antigravity.model` is `(CLI default)`, and run long jobs with output redirected to a file.
 For repository reads, tell agy to use only the built-in tools (grep_search, find_by_name, list_dir, view_file) and not run_command.
 An empty answer is a failure even when the exit code is 0.
@@ -123,7 +123,7 @@ IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --a
 
 ### Saving to Files
 
-Redirect stdout to a file inside a fresh output directory (see the "long-running execution" procedure in `antigravity-delegation.md`), then check that the file is not empty before using it.
+Redirect stdout to a file inside a fresh output directory (see the "long-running execution" procedure in the antigravity-system skill), then check that the file is not empty before using it.
 
 ```bash
 agy -p "Generate comprehensive documentation for src/auth/

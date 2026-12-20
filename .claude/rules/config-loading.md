@@ -7,39 +7,11 @@
 CLI ツールの設定値（モデル名・フラグ等）を参照する際は、以下の順序で読み込む:
 
 1. `.claude/config/{package_name}/{name}.yaml` または `.json` — ベース設定（ai-orchestra から自動同期）
-2. `.claude/config/{package_name}/{name}.local.yaml` または `.local.json` — プロジェクト固有の上書き（存在する場合のみ）
+2. `.claude/config/{package_name}/{name}.local.yaml` または `.local.json` — プロジェクト固有の上書き（存在する場合のみ。手動作成）
 
 **ローカルファイルに定義されたキーはベースを上書きする。** 未定義のキーはベースの値がそのまま使われる。
 
-## 例: cli-tools.yaml
-
-ベース（自動同期される）:
-
-```yaml
-# .claude/config/agent-routing/cli-tools.yaml
-codex:
-  model: gpt-6.2-sol
-  sandbox:
-    analysis: read-only
-    implementation: workspace-write
-
-antigravity:
-  model: gemini-4-neon-high
-```
-
-プロジェクト固有の上書き:
-
-```yaml
-# .claude/config/agent-routing/cli-tools.local.yaml
-codex:
-  model: o3-pro
-```
-
-→ この場合の最終的な値:
-
-- `codex.model` = `o3-pro`（local で上書き）
-- `codex.sandbox.analysis` = `read-only`（ベースの値を継続使用）
-- `antigravity.model` = `gemini-4-neon-high`（ベースの値を継続使用）
+例: ベースの `codex.model` を `.local.yaml` の `codex: {model: o3-pro}` が上書きしても、`codex.sandbox.analysis` などの未定義のキーはベースの値を継続使用する。
 
 ## 対象ファイル
 
@@ -50,18 +22,7 @@ codex:
 | `audit-flags.json`       | audit         | 機能フラグ（route_audit, kpi_scorecard 等）                                                 |
 | `quality-gates.json`     | quality-gates | 機能フラグ（quality_gate, context_optimization, evaluation_set_check 等）・状態ディレクトリ |
 
-## 配置構造
-
-```
-.claude/config/
-  {package_name}/
-    {name}.yaml          # ベース設定（自動同期、YAML形式）
-    {name}.local.yaml    # プロジェクト固有の上書き（手動作成、同期対象外）
-    {name}.json          # ベース設定（自動同期、JSON形式）
-    {name}.local.json    # プロジェクト固有の上書き（手動作成、同期対象外）
-```
-
-**Note:** YAML と JSON の両方をサポート。ファイル形式はパッケージごとに異なる場合がある。
+YAML と JSON の両方をサポートする。ファイル形式はパッケージごとに異なる場合がある。
 
 ## 同期の仕組み
 

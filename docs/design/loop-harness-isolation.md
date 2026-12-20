@@ -6,6 +6,7 @@ codd:
   depends_on:
     - id: "req:loop-harness"
       relation: derives_from
+      synced: "fac11ab0cb2ca6f7ce30ef749adade1e1b36c936"
     - id: "design:loop-harness-cli"
       relation: refines
       synced: "21987f484d5489b1657d3b8f12398d65a1209fe8"

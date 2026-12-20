@@ -3,9 +3,6 @@ name: skill-review-policy
 description: スキルレビューポリシー
 type: rule
 
-output_contracts:
-  - tiered-review
-
 policies: []
 
 instruction: skill-review-policy

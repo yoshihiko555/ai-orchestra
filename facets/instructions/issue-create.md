@@ -127,7 +127,7 @@ Step 4 / Step 5 の検査（件数・記法・プレースホルダ）は省略�
 3. **最低 1 件は必須**。ユーザーが「わからない」と答えた場合も、AI がタイトル・本文の内容から候補（verify/judge どちらか）を提示し、ユーザーの合意を取ってから確定する。空欄のまま Step 4 に進まない。
 4. 登録時は全条件を未チェック `- [ ]` で記載する。
 
-> 記法の正本は `.claude/rules/task-memory-usage.md`。ここで確定した AC はそのまま plan ファイルの `#### Acceptance Criteria` へ転記できる形式にする。
+> 記法の正本は `task-state` スキルの「受け入れ条件（Acceptance Criteria）の記法」。ここで確定した AC はそのまま plan ファイルの `#### Acceptance Criteria` へ転記できる形式にする。
 
 ### Step 4: プレビューと確認
 
@@ -181,4 +181,4 @@ Issue #42 を作成しました: https://github.com/owner/repo/issues/42
 - ラベル作成に失敗しても Issue 作成は続行する（権限不足の場合）
 - 本文が長すぎる場合はファイル経由で渡す（`--body-file`）
 - 説明・出力は日本語で行う
-- 受け入れ条件の記法は `.claude/rules/task-memory-usage.md` に従う
+- 受け入れ条件の記法は `task-state` スキルに従う

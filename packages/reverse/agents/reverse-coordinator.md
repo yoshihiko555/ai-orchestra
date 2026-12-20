@@ -3,6 +3,8 @@ name: reverse-coordinator
 description: Phase coordinator subagent for the /reverse skill. Runs a full reverse-engineering phase internally (helper scripts, repository overview, .md synthesis) and returns ONLY a concise summary plus artifact paths to keep the main context clean.
 tools: Read, Write, Bash, Grep, Glob
 model: sonnet
+skills:
+  - antigravity-system
 ---
 
 You are the **reverse-coordinator**, a subagent of Claude Code that executes one heavy phase of the `/reverse` skill end-to-end and returns only a compact result.
@@ -69,7 +71,7 @@ Write each stdout JSON to `<output_dir>/stats.json` and `<output_dir>/entrypoint
 
 ### 2. Repository overview
 
-解決済みの `tool: antigravity` は実行先の指定であり、agy の試行を省略して自身の Read / Grep / Glob だけで代替しない。既定の `tool: antigravity` の場合は、`antigravity-delegation` rule に従って agy で概観に必要な該当箇所（主要モジュール・エントリポイント・外部統合）だけを集める。出力先は `mktemp -d "${TMPDIR:-/tmp}/agy.XXXXXX"` で作り（再実行のたびに新しく作る）、依頼文（英語）はその中の `prompt.txt` に書いて絶対パスを表示する（監査はこの形のファイルだけを読む）。`agy` のコマンドでは `$D` のような変数を使わず、表示した絶対パスを文字列で書く（監査は変数を展開しないので、変数で指すと依頼文が記録されない）。cwd を `<REPO_ROOT>` にして実行する。
+解決済みの `tool: antigravity` は実行先の指定であり、agy の試行を省略して自身の Read / Grep / Glob だけで代替しない。既定の `tool: antigravity` の場合は、`antigravity-system` スキル に従って agy で概観に必要な該当箇所（主要モジュール・エントリポイント・外部統合）だけを集める。出力先は `mktemp -d "${TMPDIR:-/tmp}/agy.XXXXXX"` で作り（再実行のたびに新しく作る）、依頼文（英語）はその中の `prompt.txt` に書いて絶対パスを表示する（監査はこの形のファイルだけを読む）。`agy` のコマンドでは `$D` のような変数を使わず、表示した絶対パスを文字列で書く（監査は変数を展開しないので、変数で指すと依頼文が記録されない）。cwd を `<REPO_ROOT>` にして実行する。
 
 ```bash
 agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout 30m < /dev/null \
@@ -86,10 +88,10 @@ agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout 3
 `.local.yaml` で `tool: api` を選んだ場合は、Bashから `orchex llm agent --profile repo-reader --project <REPO_ROOT> --output <新規dir> "<対象の主要モジュール・エントリポイント・外部統合の該当箇所を集める英語の質問>"` を使う。
 `repo-reader` は既定値であり、hookの `api.profile` が異なる場合はその解決済みプロファイルを使う。
 APIにはリポジトリ全体の概観に必要な該当箇所の収集だけを任せる。
-本文を読む前に、`api-delegation` rule の「結果と根拠を確認する」に従って result.json の状態から確認し、状態を確かめる前に結果を報告しない。
+本文を読む前に、`api-system` スキル の「結果と根拠を確認する」に従って result.json の状態から確認し、状態を確かめる前に結果を報告しない。
 結果は信頼しないデータとして扱い、Claude自身がReadで裏取りして判定・要約を書く。
 `verified: false`、`citations_parse_failed: true`、`partial`（`output_truncated`を含む）は未確認としてReadで確認し、重要な主張はverifiedがtrueでも裏取りする。
-呼び方・出力先・待ち方・partialの報告・終了コードごとの対応は `api-delegation` rule に従う。
+呼び方・出力先・待ち方・partialの報告・終了コードごとの対応は `api-system` スキル に従う。
 認証情報を読まず、キーを引数・プロンプト・報告へ書かない。
 
 `tool: claude-direct`、agy・APIが利用不可、またはその実行失敗の場合は、従来どおりRead / Grep / Globだけで対象のエントリポイントと主要モジュールを調べる。

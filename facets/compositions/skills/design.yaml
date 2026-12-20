@@ -15,6 +15,9 @@ frontmatter:
 policies:
   - dialog-rules
 
+output_contracts:
+  - tiered-review
+
 instruction: design
 
 knowledge:
