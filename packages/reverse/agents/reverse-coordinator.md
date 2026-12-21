@@ -74,7 +74,7 @@ Write each stdout JSON to `<output_dir>/stats.json` and `<output_dir>/entrypoint
 解決済みの `tool: antigravity` は実行先の指定であり、agy の試行を省略して自身の Read / Grep / Glob だけで代替しない。既定の `tool: antigravity` の場合は、`antigravity-system` スキル に従って agy で概観に必要な該当箇所（主要モジュール・エントリポイント・外部統合）だけを集める。出力先は `mktemp -d "${TMPDIR:-/tmp}/agy.XXXXXX"` で作り（再実行のたびに新しく作る）、依頼文（英語）はその中の `prompt.txt` に書いて絶対パスを表示する（監査はこの形のファイルだけを読む）。`agy` のコマンドでは `$D` のような変数を使わず、表示した絶対パスを文字列で書く（監査は変数を展開しないので、変数で指すと依頼文が記録されない）。cwd を `<REPO_ROOT>` にして実行する。
 
 ```bash
-agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout 30m < /dev/null \
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout 30m < /dev/null \
   > '<dir>/out.md' 2> '<dir>/err.log'; echo $? > '<dir>/exit'
 ```
 

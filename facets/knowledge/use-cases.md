@@ -13,7 +13,7 @@ Before implementing a new feature, use Antigravity when route resolution (`agent
 
 ```bash
 # General research
-agy -p "Research best practices for implementing OAuth2 in Python.
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Research best practices for implementing OAuth2 in Python.
 Include:
 - Recommended libraries (compare authlib vs python-oauth2 vs others)
 - Security considerations
@@ -23,7 +23,7 @@ Include:
 IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --print-timeout 30m < /dev/null 2>/dev/null
 
 # Framework-specific research
-agy -p "Research the latest FastAPI authentication patterns.
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Research the latest FastAPI authentication patterns.
 Focus on:
 - JWT vs session-based auth
 - Dependency injection patterns
@@ -38,7 +38,7 @@ Pass the repository with `--add-dir` for comprehensive codebase analysis.
 
 ```bash
 # Full repository analysis
-agy -p "Analyze this entire codebase and provide:
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Analyze this entire codebase and provide:
 1. Architecture diagram (describe in text)
 2. Module dependency graph
 3. Key abstractions and their purposes
@@ -48,7 +48,7 @@ Use only the built-in tools (grep_search, find_by_name, list_dir, view_file). Do
 IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --add-dir . --print-timeout 30m < /dev/null 2>/dev/null
 
 # Specific aspect analysis
-agy -p "Trace the data flow for user authentication:
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Trace the data flow for user authentication:
 - Entry points (API endpoints)
 - Middleware processing
 - Database interactions
@@ -62,12 +62,12 @@ IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --a
 
 ```bash
 # Latest documentation
-agy -p "Find and summarize the latest React 19 features and migration guide from official docs
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Find and summarize the latest React 19 features and migration guide from official docs
 
 IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --print-timeout 30m < /dev/null 2>/dev/null
 
 # Compare libraries
-agy -p "Compare these Python HTTP clients:
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Compare these Python HTTP clients:
 - httpx vs aiohttp vs requests
 - Performance benchmarks
 - Feature comparison
@@ -76,7 +76,7 @@ agy -p "Compare these Python HTTP clients:
 IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --print-timeout 30m < /dev/null 2>/dev/null
 
 # Troubleshooting
-agy -p "Research common causes and solutions for: {error message}
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Research common causes and solutions for: {error message}
 Search Stack Overflow, GitHub Issues, and official docs
 
 IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --print-timeout 30m < /dev/null 2>/dev/null
@@ -88,7 +88,7 @@ When the prompt includes untrusted text (error logs, issue bodies, web content),
 
 ```bash
 # Framework migration
-agy -p "Analyze our codebase for Django to FastAPI migration:
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Analyze our codebase for Django to FastAPI migration:
 - Identify all Django-specific patterns used
 - Map to FastAPI equivalents
 - Estimate migration complexity per module
@@ -98,7 +98,7 @@ Use only the built-in tools (grep_search, find_by_name, list_dir, view_file). Do
 IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --add-dir . --print-timeout 30m < /dev/null 2>/dev/null
 
 # Version upgrade
-agy -p "Research breaking changes from Python 3.11 to 3.13.
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Research breaking changes from Python 3.11 to 3.13.
 Cross-reference with our codebase to identify:
 - Deprecated features we use
 - New features we could adopt
@@ -126,7 +126,7 @@ IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --a
 Redirect stdout to a file inside a fresh output directory (see the "long-running execution" procedure in the antigravity-system skill), then check that the file is not empty before using it.
 
 ```bash
-agy -p "Generate comprehensive documentation for src/auth/
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Generate comprehensive documentation for src/auth/
 
 Use only the built-in tools (grep_search, find_by_name, list_dir, view_file). Do not use run_command.
 IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --add-dir src/auth --print-timeout 30m < /dev/null > '<dir>/out.md' 2> '<dir>/err.log'; echo $? > '<dir>/exit'

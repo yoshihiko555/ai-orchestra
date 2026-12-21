@@ -73,7 +73,7 @@ You analyze bugs and propose fixes (you have no Edit/Write tools; the caller app
 
 ```bash
 # エラー時は claude-direct にフォールバック
-codex exec --model <codex.model> --sandbox <codex.sandbox> <codex.flags> "{debugging question in English}" < /dev/null 2>/dev/null
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 codex exec --model <codex.model> --sandbox <codex.sandbox> <codex.flags> "{debugging question in English}" < /dev/null 2>/dev/null
 ```
 
 **禁止事項:**
@@ -92,7 +92,7 @@ codex exec --model <codex.model> --sandbox <codex.sandbox> <codex.flags> "{debug
 ```bash
 # 依頼文は mktemp -d "${TMPDIR:-/tmp}/agy.XXXXXX" で作ったディレクトリの prompt.txt に書く
 # （監査はこの形だけを読む。書き方は rule の「依頼文の渡し方」）
-agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout <秒>s < /dev/null
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout <秒>s < /dev/null
 ```
 
 - `< /dev/null` は必須（stdin が開いたままだと agy は EOF まで待つ）

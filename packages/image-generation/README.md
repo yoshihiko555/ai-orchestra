@@ -50,7 +50,7 @@ Codex の組み込み `image_gen` は ChatGPT 認証で動くため **`OPENAI_AP
 確定呼び出し（`$IMG_FEATURE` はフラグ名の実行時解決結果。次項参照）:
 
 ```bash
-codex exec --model gpt-6.2-sol \
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 codex exec --model gpt-6.2-sol \
   --sandbox workspace-write \
   -c sandbox_workspace_write.network_access=true \
   --enable "$IMG_FEATURE" \

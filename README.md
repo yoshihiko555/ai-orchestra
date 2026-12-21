@@ -472,6 +472,23 @@ Claude Code のプラグイン mattpocock-skills を入れると、次のエー�
 
 meta-harness の `routing-config` 候補でも `agents.*.tool: api` を指定できます。`api_profile` は既存の設定を引き継ぎ、プロファイルを解決できない場合は `claude-direct` に戻ります。
 
+#### 委譲コマンドの Bash 許可規則
+
+Claude Code のサブエージェントから委譲する `codex exec` と `agy -p` は、claude-mem のツール観測と終了時の要約を無効にする環境変数を、その呼び出しに限って渡します。手動で開く対話セッションや、`/handoff` から開く Codex セッションには、通常どおり利用者の claude-mem 設定が適用されます。 [claude-mem の設定資料](https://github.com/thedotmack/claude-mem/blob/main/docs/public/configuration.mdx#turning-off-the-tool-hooks)
+
+Bash の許可規則で委譲を自動承認している環境では、環境変数付きの呼び出しにも一致する許可規則が必要です。たとえば、すでに `Bash(codex exec:*)` と `Bash(agy -p *)` を許可している場合は、対応する次の規則を `permissions.allow` に追加してください。引数まで限定した規則を使っている場合は、その限定を保ったまま先頭の3変数を追加します。 [Claude Code の権限仕様](https://code.claude.com/docs/en/permissions#wrappers)
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 codex exec *)",
+      "Bash(CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p *)"
+    ]
+  }
+}
+```
+
 ### API キーで LLM を一回呼ぶ
 
 API 機能は optional extra です。基本インストールの依存は pyyaml のままです。

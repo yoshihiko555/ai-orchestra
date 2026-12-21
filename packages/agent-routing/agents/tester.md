@@ -76,7 +76,7 @@ CLI への書き込み依頼もせずに終了し、「このルーティング�
 
 ```bash
 # エラー時は claude-direct にフォールバック
-codex exec --model <codex.model> --sandbox <codex.sandbox> <codex.flags> "{task in English}" < /dev/null 2>/dev/null
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 codex exec --model <codex.model> --sandbox <codex.sandbox> <codex.flags> "{task in English}" < /dev/null 2>/dev/null
 ```
 
 **禁止事項:**

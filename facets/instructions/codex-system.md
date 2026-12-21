@@ -46,6 +46,11 @@
 
 ## 呼び出し方法
 
+Claude Code のサブエージェントが `codex exec` を呼ぶときは、例のとおり
+`CLAUDE_MEM_DISABLE_TOOL_HOOKS=1`・`CLAUDE_MEM_DISABLE_SUMMARY=1`・
+`CLAUDE_MEM_DISABLE_OBSERVATION=1` をコマンドの先頭に付ける。
+claude-mem のツールフックと終了時の要約を、この委譲の子プロセス内で止める。
+
 > **Bash サンドボックス制約**
 > Codex CLI（0.145 系以降）は起動時の in-process app-server 初期化が sandbox の OS 制限で
 > 失敗するため、sandbox 内では動作しない。`sandbox.excludedCommands` の `codex` 除外も
@@ -61,7 +66,8 @@
 >    のいずれかであり、`codex.flags` に `--dangerously-bypass-approvals-and-sandbox` 等の
 >    bypass 系フラグが含まれないこと（グローバル値の検証だけでは不足。内外両方の
 >    ファイルシステム境界を同時に失わないため）
-> 3. **単体コマンド限定**: `codex exec ...` 単体のコマンドにのみ適用し、他のシェルコマンドと
+> 3. **単体コマンド限定**: `codex exec ...` 単体のコマンドにのみ適用する。コマンドの先頭で
+>    claude-mem の3変数を渡すシェル代入は単体コマンドに含まれる。他のシェルコマンドと
 >    `&&` / `;` / `|` 等で連結しない（インジェクション発生時の被害拡大を防ぐため）
 > 4. **prompt の shell-safe 渡し**: Issue 本文・README・ログ等の信頼できない文字列を prompt に
 >    含める場合は、シェル文字列へ直接埋め込まず一時ファイルへ書き出して
@@ -96,7 +102,7 @@ echo "$PROMPT_FILE"
 2) Bash (disable the sandbox only when the codex-system skill's sandbox conditions allow it; run `codex exec`
    alone; write the printed path literally because shell variables do not survive
    between Bash calls):
-codex exec --model <codex.model> --sandbox <codex.sandbox> <codex.flags> "$(cat '<printed path>')" < /dev/null 2>/dev/null
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 codex exec --model <codex.model> --sandbox <codex.sandbox> <codex.flags> "$(cat '<printed path>')" < /dev/null 2>/dev/null
 
 Return concise summary (recommendation + rationale).
 """)
@@ -121,10 +127,10 @@ echo "$PROMPT_FILE"
 ```bash
 # 2 回目（`codex exec` 単体。表示されたパスを文字列で書く）
 # analysis
-codex exec --model <codex.model> --sandbox <codex.sandbox.analysis> <codex.flags> "$(cat '<表示されたパス>')" < /dev/null 2>/dev/null
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 codex exec --model <codex.model> --sandbox <codex.sandbox.analysis> <codex.flags> "$(cat '<表示されたパス>')" < /dev/null 2>/dev/null
 
 # implementation
-codex exec --model <codex.model> --sandbox <codex.sandbox.implementation> <codex.flags> "$(cat '<表示されたパス>')" < /dev/null 2>/dev/null
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 codex exec --model <codex.model> --sandbox <codex.sandbox.implementation> <codex.flags> "$(cat '<表示されたパス>')" < /dev/null 2>/dev/null
 ```
 
 ## Non-Interactive 実行（MUST）
@@ -148,7 +154,7 @@ Codex CLI はサブプロセスとして実行されるため、対話的な入�
 2. `2>/dev/null` を外して再実行し、stderr のエラーを確認する
    - 無効なモデル名（例: アカウントで未サポート）は **400 エラーをリトライし続けて無限ハングに見える**
 3. `codex.model` の値が現在のアカウントで有効か、最小コマンドで疎通確認する:
-   `codex exec --sandbox read-only "Reply with OK only" < /dev/null`
+   `CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 codex exec --sandbox read-only "Reply with OK only" < /dev/null`
 4. stderr に `failed to initialize in-process app-server client: Operation not permitted` が
    出る場合は sandbox 起因の起動失敗（ハングではなく即時 exit 1）。Claude Code の sandbox 内で
    実行していないか確認し、sandbox を無効化して再実行する（`sandbox.excludedCommands` の

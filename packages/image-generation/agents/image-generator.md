@@ -328,7 +328,7 @@ is two separate Bash calls:
 
 Shell variables do not persist between Bash calls, so each call starts from
 literals: `RUN_DIR` printed by Step 2, and `IMAGE_MODEL` / `IMG_FEATURE` printed
-by Call 1. Never put prompt building, variable assignments, cleanup, or any other
+by Call 1. Never put prompt building, standalone variable assignments, cleanup, or any other
 command into Call 2, and never join it to another command with `&&`, `;`, `|` or
 `||` (codex-system skill, Bash sandbox conditions 3 and 4).
 
@@ -399,7 +399,7 @@ Replace each `<...>` with the literal that Call 1 printed. Set Bash `timeout` to
 `180000`.
 
 ```bash
-codex exec \
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 codex exec \
   --model '<IMAGE_MODEL>' \
   --sandbox workspace-write \
   -c sandbox_workspace_write.network_access=true \
