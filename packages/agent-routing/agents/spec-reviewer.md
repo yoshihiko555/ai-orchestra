@@ -65,7 +65,7 @@ You verify spec compliance for:
 実装と設計書の該当箇所を集めるときは、`antigravity-system` スキル に従って agy を使う。出力先は `mktemp -d "${TMPDIR:-/tmp}/agy.XXXXXX"` で作り（再実行のたびに新しく作る）、依頼文（英語）はその中の `prompt.txt` に書いて絶対パスを表示する（監査はこの形のファイルだけを読む）。`agy` のコマンドでは `$D` のような変数を使わず、表示した絶対パスを文字列で書く（監査は変数を展開しないので、変数で指すと依頼文が記録されない）。spec-reviewer は Write ツールを持たないので、設計書・Issue など外から来た文字列を含む依頼文は、書くたびに決めたランダムな終端の heredoc（例: `<<'AGY_PROMPT_9f3c1a7e5b2d4c60'`）で書き、書く前に本文にその行が無いことを確かめる。
 
 ```bash
-agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout 30m < /dev/null \
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout 30m < /dev/null \
   > '<dir>/out.md' 2> '<dir>/err.log'; echo $? > '<dir>/exit'
 ```
 
@@ -98,7 +98,7 @@ APIが使えない場合や実行に失敗した場合は、Claude自身のRead 
 ### tool = "codex" の場合
 
 ```bash
-codex exec --model <model> --sandbox <sandbox> <flags> "{spec review question}" < /dev/null 2>/dev/null
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 codex exec --model <model> --sandbox <sandbox> <flags> "{spec review question}" < /dev/null 2>/dev/null
 ```
 
 

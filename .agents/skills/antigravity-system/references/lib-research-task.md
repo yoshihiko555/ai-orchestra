@@ -58,7 +58,7 @@ Output documentation content in Japanese.
 
 ```bash
 # Basic library research (fixed prompt, no untrusted text; otherwise pass via "$(cat '<dir>/prompt.txt')")
-agy -p "Research the library 'httpx' comprehensively.
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Research the library 'httpx' comprehensively.
 
 Use Google Search to find:
 - Official documentation
@@ -71,7 +71,7 @@ Use Google Search to find:
 IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --print-timeout 30m < /dev/null 2>/dev/null
 
 # Research with specific focus
-agy -p "Research 'pydantic' v2 with focus on:
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Research 'pydantic' v2 with focus on:
 - Migration from v1 to v2
 - Performance improvements
 - New validation patterns
@@ -87,7 +87,7 @@ IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --p
 1. **Run Antigravity research** (in a subagent; it can take 10-20 minutes)
 
    ```bash
-   agy -p "Research: {library}
+   CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Research: {library}
 
    IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --print-timeout 30m < /dev/null 2>/dev/null
    ```

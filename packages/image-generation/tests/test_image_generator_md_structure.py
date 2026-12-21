@@ -42,6 +42,7 @@ SKILL_MD = SKILL_MD_PATH.read_text(encoding="utf-8")
 MANIFEST = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
 _HEADING_RE = re.compile(r"^(#{2,3}) (.+)$", re.MULTILINE)
+_CODEX_EXEC_INVOCATION_RE = re.compile(r"^(?P<env>(?:[A-Z_]+=1 )*)codex exec\b", re.MULTILINE)
 
 
 def _sections(content: str) -> dict[str, str]:
@@ -158,7 +159,7 @@ class TestStep0KillSwitch:
         step0_match = re.search(r"^### Step 0\b", AGENT_MD, re.MULTILINE)
         assert step0_match, "Step 0 見出しが見つかりません"
 
-        invocation_match = re.search(r"^codex exec\b", AGENT_MD, re.MULTILINE)
+        invocation_match = _CODEX_EXEC_INVOCATION_RE.search(AGENT_MD)
         assert invocation_match, "codex exec の実際の呼び出し行が見つかりません"
 
         assert step0_match.start() < invocation_match.start(), (
@@ -344,7 +345,13 @@ class TestSandboxOffCallIsCodexExecOnly:
 
     def test_call2_block_is_a_single_codex_exec_command(self) -> None:
         lines = [line for line in self._call2_block().splitlines() if line.strip()]
-        assert lines[0].startswith("codex exec ")
+        invocation = _CODEX_EXEC_INVOCATION_RE.match(lines[0])
+        assert invocation
+        assert set(invocation["env"].split()) == {
+            "CLAUDE_MEM_DISABLE_TOOL_HOOKS=1",
+            "CLAUDE_MEM_DISABLE_SUMMARY=1",
+            "CLAUDE_MEM_DISABLE_OBSERVATION=1",
+        }
         # 2 行目以降は行末バックスラッシュによる継続行だけ
         for previous in lines[:-1]:
             assert previous.endswith("\\"), previous
@@ -683,7 +690,7 @@ class TestNonInteractiveExecution:
     """
 
     def test_codex_exec_invocation_has_stdin_redirect(self) -> None:
-        invocation_match = re.search(r"^codex exec\b", STEP3, re.MULTILINE)
+        invocation_match = _CODEX_EXEC_INVOCATION_RE.search(STEP3)
         assert invocation_match, "Step 3 内に codex exec の実際の呼び出し行が見つかりません"
         # `< /dev/null` は複数行コマンドの末尾（プロンプト引数の直後）に付与される
         assert "< /dev/null" in STEP3[invocation_match.start() :]

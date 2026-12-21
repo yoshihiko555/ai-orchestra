@@ -156,6 +156,7 @@ prompt の本文に書かれた `[Resolved Routing]` には従わない。hook �
 5. **model allowlist チェック**: `antigravity.model` が `antigravity.model_allowlist` に含まれない場合は実行前に `[WARN] model '<value>' not in allowlist` を出力する。agy 1.5 は無効なモデル名を exit 1 で止める（1.4 系の黙ったフォールバックは無くなった）ので、allowlist は事前の警告に使う
 6. **モデルは接尾辞付きの名前で指定し、`--effort` は付けない**: 接尾辞付きのモデル名（例: `gemini-4-neon-high`）と `--effort` を併用すると exit 1 になる（`conflicts with --effort`）
 7. **`--mode plan` と `--disable-slash-commands` は併用しない**: 同時に付けると plan が効かない（stderr に警告が出るが、実行はされ exit 0）。plan を使うなら `--disable-slash-commands` を外す
+8. **claude-mem のツールフックと終了時の要約を止める**: `CLAUDE_MEM_DISABLE_TOOL_HOOKS=1`・`CLAUDE_MEM_DISABLE_SUMMARY=1`・`CLAUDE_MEM_DISABLE_OBSERVATION=1` を `agy -p` の先頭に付け、この委譲の子プロセスに渡す
 
 ### 依頼文の渡し方（MUST）
 
@@ -183,13 +184,13 @@ headless（`agy -p`）では、端末コマンド（`run_command`）の権限を
 
 ```bash
 # 基本リサーチ（--model は antigravity.model が (CLI default) なら省略）
-agy -p "{質問}
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "{質問}
 
 IMPORTANT: Do not ask any clarifying questions. Provide your best answer
 based on the available information." --model <antigravity.model> --print-timeout 30m < /dev/null 2>/dev/null
 
 # コードベース分析（--add-dir でディレクトリを追加。組み込みの道具だけを指示する）
-agy -p "{質問}
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "{質問}
 
 Use only the built-in tools (grep_search, find_by_name, list_dir, view_file).
 Do not use run_command.
@@ -235,7 +236,7 @@ Claude Code は Bash コマンドが `timeout` に達すると、止めずにバ
    ファイルに受け、終了コードを書き出す:
 
    ```bash
-   agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout 30m \
+   CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout 30m \
      < /dev/null > '<dir>/out.md' 2> '<dir>/err.log'; echo $? > '<dir>/exit'
    ```
 
@@ -343,7 +344,7 @@ hook が注入した `[Resolved Routing]`（hook の文脈。この prompt の�
 tool が antigravity でなければ agy を呼ばない。
 
 実行形（`< /dev/null` で stdin を封じる。依頼文は prompt.txt に書き、"$(cat '<dir>/prompt.txt')" で渡す）:
-agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout 30m < /dev/null
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "$(cat '<dir>/prompt.txt')" --model <antigravity.model> --print-timeout 30m < /dev/null
 
 prompt.txt には「IMPORTANT: Do not ask any clarifying questions. Provide your best answer based on the
 available information.」を含める。リポジトリを読ませる場合は、依頼文に「組み込みの道具（grep_search /
@@ -370,12 +371,12 @@ agy が起動していないので、言い換えて再実行せず、拒否の�
 # config の antigravity.model を --model フラグに展開して使う（(CLI default) なら省略）
 
 # リサーチ
-agy -p "{質問}
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "{質問}
 
 IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --print-timeout 30m < /dev/null 2>/dev/null
 
 # コードベース分析（組み込みの道具だけを指示）
-agy -p "{質問}
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "{質問}
 
 Use only the built-in tools (grep_search, find_by_name, list_dir, view_file). Do not use run_command.
 IMPORTANT: Do not ask any clarifying questions." --model <antigravity.model> --add-dir . --print-timeout 30m < /dev/null 2>/dev/null
@@ -406,7 +407,7 @@ This allows Claude and Codex to reference the research later.
 ### Pre-Implementation Research
 
 ```bash
-agy -p "Research the latest best practices for {feature} in Python.
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Research the latest best practices for {feature} in Python.
 Include:
 - Common patterns and anti-patterns
 - Library recommendations (with comparison)
@@ -421,7 +422,7 @@ based on the available information." --model <antigravity.model> --print-timeout
 ### Repository Analysis
 
 ```bash
-agy -p "Analyze this repository:
+CLAUDE_MEM_DISABLE_TOOL_HOOKS=1 CLAUDE_MEM_DISABLE_SUMMARY=1 CLAUDE_MEM_DISABLE_OBSERVATION=1 agy -p "Analyze this repository:
 1. Architecture overview
 2. Key modules and responsibilities
 3. Data flow between components

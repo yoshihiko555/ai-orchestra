@@ -510,6 +510,40 @@ class TestDelegationSkillFacets:
             assert required in content, f"{path.name} に {required!r} がありません"
 
 
+class TestDelegationMemoryFlags:
+    """外部 CLI の委譲例が claude-mem の停止フラグを子プロセスへ渡す（EV-77）。"""
+
+    def test_non_interactive_examples_prefix_memory_flags(self) -> None:
+        invocation = re.compile(
+            r"^[ \t]*`?(?P<assignments>(?:[A-Za-z_]\w*=\S+[ \t]+)*)"
+            r"(?P<cli>codex exec|agy (?:-p|--print|--prompt))(?=[ \t])",
+            re.MULTILINE,
+        )
+        required_flags = {
+            "CLAUDE_MEM_DISABLE_TOOL_HOOKS",
+            "CLAUDE_MEM_DISABLE_SUMMARY",
+            "CLAUDE_MEM_DISABLE_OBSERVATION",
+        }
+        examples = (
+            *_AGENTS_DIR.glob("*.md"),
+            *_REVERSE_AGENTS_DIR.glob("*.md"),
+            _INSTRUCTIONS_DIR / "codex-system.md",
+            _INSTRUCTIONS_DIR / "antigravity-system.md",
+            REPO_ROOT / "facets/knowledge/lib-research-task.md",
+            REPO_ROOT / "facets/knowledge/use-cases.md",
+        )
+        found_clis = set()
+        for path in examples:
+            for match in invocation.finditer(path.read_text(encoding="utf-8")):
+                found_clis.add(match["cli"].split()[0])
+                env = dict(assignment.split("=", 1) for assignment in match["assignments"].split())
+                missing = {flag for flag in required_flags if env.get(flag) != "1"}
+                assert not missing, (
+                    f"{path.relative_to(REPO_ROOT)}: {match[0].strip()} に {missing} が不足"
+                )
+        assert found_clis == {"codex", "agy"}
+
+
 class TestDelegationRuleFacets:
     """委譲ルールの正本は対応するスキルを案内する（EV-76・EV-28）。"""
 
