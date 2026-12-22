@@ -24,15 +24,15 @@ for _candidate in (
         sys.path.insert(0, _candidate)
 
 try:
-    import lessons_context as ctx  # noqa: E402
-    import lessons_model as model  # noqa: E402
-    import lessons_store as store_lib  # noqa: E402
-    import masking  # noqa: E402
-    from hook_common import read_hook_input, safe_hook_execution, sanitized_git_env  # noqa: E402
-    from sanitize import frame, one_line  # noqa: E402
+    import lessons_context as ctx
+    import lessons_model as model
+    import lessons_store as store_lib
+    import masking
+    from hook_common import read_hook_input, safe_hook_execution, sanitized_git_env
+    from sanitize import frame, one_line
 
     _AVAILABLE = True
-except Exception:  # noqa: BLE001 - 部品が欠けてもセッションの開始を止めない（無出力で戻る）
+except Exception:  # 部品が欠けてもセッションの開始を止めない（無出力で戻る）
     _AVAILABLE = False
 
 PRESENT_STATE_FILE = "lessons-present.json"

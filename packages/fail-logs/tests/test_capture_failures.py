@@ -103,7 +103,7 @@ def test_records_bash_nonzero_failure(monkeypatch, tmp_path) -> None:
     assert rec["data"]["tool"] == "Bash"
 
 
-# EV-04: failure record が branch を含む audit v1 互換スキーマに従うことを検証する。
+# EV-04
 def test_record_matches_audit_v1_schema(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     _run_hook(
@@ -369,7 +369,6 @@ def test_masks_azure_sas_token(monkeypatch, tmp_path) -> None:
 
 
 def test_invalid_max_excerpt_chars_falls_back(monkeypatch, tmp_path) -> None:
-    # 型不正な config 値でもクラッシュせず（サイレントドロップせず）記録する
     project = _make_project(tmp_path)
     config_dir = project / ".claude" / "config" / "fail-logs"
     config_dir.mkdir(parents=True)
@@ -417,12 +416,10 @@ def test_traversal_logs_dir_falls_back_to_default(monkeypatch, tmp_path) -> None
         },
     )
 
-    # デフォルトの場所（project 配下）に記録される
     records = _read_log(project)
     assert len(records) == 1
     assert records[0]["data"]["failure_type"] == "tool_error"
 
-    # project_dir の外（tmp_path の外側）には failures.jsonl が作られない
     default_log_path = project / ".claude" / "logs" / "fail-logs" / "failures.jsonl"
     jsonl_files = [
         Path(root) / f
@@ -433,7 +430,7 @@ def test_traversal_logs_dir_falls_back_to_default(monkeypatch, tmp_path) -> None
     assert jsonl_files == [default_log_path]
 
 
-# EV-11: 失敗記録に成功した経路でも実プロセスが exit 0 になることを検証する。
+# EV-11
 def test_exit_is_always_zero_when_recording_succeeds(tmp_path) -> None:
     project = _make_project(tmp_path)
     result = _run_capture_subprocess(
@@ -451,7 +448,7 @@ def test_exit_is_always_zero_when_recording_succeeds(tmp_path) -> None:
     assert len(_read_log(project)) == 1
 
 
-# EV-12: 内部例外を safe_hook_execution が捕捉し exit 0 に変換することを検証する。
+# EV-12
 def test_internal_exception_still_exits_zero(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
 
@@ -482,7 +479,7 @@ def test_internal_exception_still_exits_zero(monkeypatch, tmp_path) -> None:
     assert _read_log(project) == []
 
 
-# EV-16: 同一失敗イベントも重複排除せず、新しい eid で毎回追記する。
+# EV-16
 def test_duplicate_event_is_appended_twice(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     payload = {
@@ -501,7 +498,7 @@ def test_duplicate_event_is_appended_twice(monkeypatch, tmp_path) -> None:
     assert records[0]["eid"] != records[1]["eid"]
 
 
-# EV-21: worktree からの記録を root worktree に集約し、解決不能時は従来位置へ戻す。
+# EV-21
 def test_worktree_failure_is_written_to_root_log(monkeypatch, tmp_path) -> None:
     worktree = _make_project(tmp_path / "worktree")
     root = _make_project(tmp_path / "root")
@@ -613,7 +610,7 @@ def test_custom_logs_dir_migrates_legacy_worktree_log(monkeypatch, tmp_path) -> 
     assert not (root / ".claude" / "logs" / "fail-logs" / "failures.jsonl").exists()
 
 
-# EV-17: failure record は発生元ブランチを含み、git 障害でも記録を継続する。
+# EV-17
 def test_record_includes_originating_branch(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path)
     monkeypatch.setattr(

@@ -27,7 +27,7 @@ def _user(text: str, uuid: str) -> dict:
     }
 
 
-# EV-56: 許可するルートの配下の通常ファイルだけを開く（外・symlink・相対パスは開かない）。
+# EV-56
 def test_open_transcript_constraints(tmp_path) -> None:
     root = tmp_path / "projects"
     inside = root / "p" / "s.jsonl"
@@ -46,7 +46,7 @@ def test_open_transcript_constraints(tmp_path) -> None:
     assert reader.open_transcript(None, [str(root)]) is None
 
 
-# EV-46: 前回の位置から読み、行の途中では終えない。上限を超えるときは末尾から、行の頭にそろえて読む。
+# EV-46
 def test_read_slice_offsets(tmp_path) -> None:
     path = tmp_path / "projects" / "p" / "s.jsonl"
     _write(path, [_user("one", "u1"), _user("two", "u2")])
@@ -64,7 +64,7 @@ def test_read_slice_offsets(tmp_path) -> None:
         os.close(fd)
 
 
-# EV-46: フォークで複写された親の行は、最後に既知の uuid と一致した行の次から読む。
+# EV-46
 def test_skip_copied_prefix() -> None:
     records = [_user("a", "u1"), _user("b", "u2"), _user("c", "u3")]
     assert [r["uuid"] for r in reader.skip_copied_prefix(records, {"u2"})] == ["u3"]
@@ -73,7 +73,7 @@ def test_skip_copied_prefix() -> None:
     assert reader.last_uuid(records) == "u3"
 
 
-# EV-45: 役割は記録の構造で決める（ツール結果・ツール呼び出し・テキスト）。
+# EV-45
 def test_classify_structural_roles() -> None:
     records = [
         _user("お願い", "u1"),
@@ -107,7 +107,7 @@ def test_classify_structural_roles() -> None:
     assert messages[0].human is True
 
 
-# EV-56（レビュー指摘）: ルートより上のディレクトリが symlink（~/.claude を dotfiles で管理する等）でも読める。
+# EV-56: ルートより上のディレクトリが symlink（~/.claude を dotfiles で管理する等）でも読める。
 def test_symlinked_root_directory_is_accepted(tmp_path) -> None:
     real_root = tmp_path / "real-config" / "projects"
     _write(real_root / "p" / "s.jsonl", [_user("hi", "u1")])

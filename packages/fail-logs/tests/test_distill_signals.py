@@ -31,14 +31,14 @@ def _cases(category: str) -> list[dict]:
     return cases
 
 
-# EV-41: 手動の拒否・中断を含むセッションは必ず「合図あり」（固定の評価用記録で 100%）。
+# EV-41
 @pytest.mark.parametrize("case", _cases("intervention"), ids=lambda case: case["id"])
 def test_interventions_always_signal(case: dict) -> None:
     found = eval_distill.detect_case_signals(case)
     assert signals_lib.has_intervention(found)
 
 
-# EV-41: 許可ルールの拒否・auto mode の分類器の拒否・セッションの終了による中断は、人間の介入に数えない。
+# EV-41
 @pytest.mark.parametrize(
     "turn",
     [
@@ -70,7 +70,7 @@ def test_non_human_denials_are_not_interventions(turn: list) -> None:
     assert not signals_lib.has_intervention(found)
 
 
-# EV-42: TDD の red → green だけのセッションと、意図した非ゼロ終了・一過性の失敗だけのセッションは「合図なし」（100%）。
+# EV-42
 @pytest.mark.parametrize(
     "case", _cases("tdd") + _cases("transient") + _cases("benign"), ids=lambda case: case["id"]
 )
@@ -91,7 +91,7 @@ def test_build_failure_with_commented_search_triggers_distillation() -> None:
     assert found[0].detail == "make build (unresolved, 1)"
 
 
-# EV-43: テスト・lint の失敗は 3 回で反復、それ以外は 2 回で反復。未解決はそれだけで合図。
+# EV-43
 def test_repeat_thresholds_and_unresolved() -> None:
     fail = {"error": "Exit code 1\n1 failed"}
     ok = {"output": "ok"}
@@ -111,7 +111,7 @@ def test_repeat_thresholds_and_unresolved() -> None:
     assert [signal.kind for signal in unresolved] == ["machine"]
 
 
-# EV-43: ツール結果のエラーと失敗イベントは tool_use_id で突き合わせ、同じ呼び出しを二重に数えない。
+# EV-43
 def test_failure_events_are_matched_by_tool_use_id() -> None:
     records = eval_distill.build_records(
         [
@@ -139,7 +139,7 @@ def test_legacy_failure_events_count_toward_repeats() -> None:
     assert [signal.kind for signal in found] == ["machine"]
 
 
-# EV-44: 機械的な失敗がなく訂正だけを含むセッションの 8 割以上が「合図あり」（5 件以上）。
+# EV-44
 def test_corrections_detected_at_least_80_percent() -> None:
     cases = _cases("correction")
     assert len(cases) >= 5
@@ -151,7 +151,7 @@ def test_corrections_detected_at_least_80_percent() -> None:
     assert len(detected) / len(cases) >= 0.8
 
 
-# EV-45: スキルの展開・hook の注入・`!` コマンドの出力・会話の要約の中の訂正の語彙では「合図あり」にしない。
+# EV-45
 @pytest.mark.parametrize(
     "record_turn",
     [
@@ -165,7 +165,7 @@ def test_non_human_text_is_ignored(record_turn: list) -> None:
     assert _signals([record_turn, ["assistant", "了解"]]) == []
 
 
-# EV-44（レビュー指摘）: セッション冒頭の依頼文（エージェントが動く前）の語は訂正に数えない。
+# EV-44
 def test_opening_request_is_not_a_correction() -> None:
     found = _signals(
         [["user", "ダメなテストを直して。違う書き方でもいい"], ["assistant", "直しました"]]

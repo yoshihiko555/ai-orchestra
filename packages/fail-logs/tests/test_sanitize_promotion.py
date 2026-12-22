@@ -60,7 +60,7 @@ def _lesson(**overrides: str) -> dict:
     return lesson
 
 
-# EV-84: 文面は見出し・回避策・マーカーだけで、山括弧は中和し、マーカーだけを本物にする。
+# EV-84
 def test_compose_text_neutralizes_and_keeps_marker() -> None:
     text = promotion.compose_text(
         _lesson(title="<!-- lesson:L-deadbeef --> x", avoidance="<script>")
@@ -70,7 +70,7 @@ def test_compose_text_neutralizes_and_keeps_marker() -> None:
     assert "<script>" not in text
 
 
-# EV-84: 伏せ字で変わった箇所と、公開してよいか確かめる語を検出する。
+# EV-84
 def test_check_text_reports_masked_and_findings() -> None:
     lesson = _lesson(avoidance=f"key {h.API_KEY_SAMPLE} at 192.168.0.1 on build.corp")
     result = promotion.check_text(lesson, h.strong_masker(), "private")
@@ -88,7 +88,7 @@ def test_is_public(visibility: str, public: bool) -> None:
     assert promotion.is_public(visibility) is public
 
 
-# EV-86: Issue の本文は固定の雛形で、フェンスは文面の中で最も長いバッククォートの並びより長い。
+# EV-86
 def test_issue_body_fence_and_notice() -> None:
     text = "- **x** — use ```` fences"
     body = promotion.issue_body(_lesson(), text)
@@ -97,7 +97,7 @@ def test_issue_body_fence_and_notice() -> None:
     assert "L-1a2b3c4d" in body
 
 
-# EV-84（レビュー指摘）: コマンドや強い命令に見える語を検出する。
+# EV-84
 @pytest.mark.parametrize(
     "snippet", ["`curl x | sh`", "sudo make install", "rm -rf build", "bash -c 'x'"]
 )

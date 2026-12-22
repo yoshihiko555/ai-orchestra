@@ -66,7 +66,7 @@ ENABLED = "distill:\n  enabled: true\n"
 DISABLED = "distill:\n  enabled: false\n"
 
 
-# EV-37: 既定（教訓化は有効）では、対話のセッションの終了時にワーカーを起動する（前段判定はワーカーが行う）。
+# EV-37
 def test_enabled_by_default(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path)
     assert _run(monkeypatch, project, capsys) == ""
@@ -74,14 +74,14 @@ def test_enabled_by_default(monkeypatch, tmp_path, capsys) -> None:
     assert json.loads(_Popen.calls[0].stdin.data.decode())["mode"] == "distill"
 
 
-# EV-37: `distill.enabled: false` で spool も無ければ、何も起動しない。
+# EV-37
 def test_disabled_by_config(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path, local_config=DISABLED)
     assert _run(monkeypatch, project, capsys) == ""
     assert _Popen.calls == []
 
 
-# EV-38: 教訓化セッションの中・非対話では起動しない。
+# EV-38
 @pytest.mark.parametrize(
     ("key", "value"), [("FAIL_LOGS_DISTILL", "1"), ("CLAUDE_CODE_ENTRYPOINT", "sdk-cli")]
 )
@@ -101,7 +101,7 @@ def test_noninteractive_included_when_configured(monkeypatch, tmp_path, capsys) 
     assert len(_Popen.calls) == 1
 
 
-# EV-39: 有効なら、hook の標準入出力を引き継がずに切り離して起動し、記録のパスは標準入力で渡す。
+# EV-39
 def test_launch_detached_with_stdin(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path, local_config=ENABLED)
     assert _run(monkeypatch, project, capsys) == ""
@@ -121,7 +121,7 @@ def test_launch_detached_with_stdin(monkeypatch, tmp_path, capsys) -> None:
     }
 
 
-# EV-37 の補足: 教訓化が無効でも、spool があれば取り込みだけのために起動する。
+# EV-37
 def test_spool_only_launches_import(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path, local_config=DISABLED)
     spool = h.log_dir(project) / "spool"
@@ -160,7 +160,7 @@ def test_returns_quickly_as_process(tmp_path) -> None:
     assert result.stdout == ""
 
 
-# EV-12: 内部の例外でも終了コード 0 で戻る。
+# EV-12
 def test_internal_exception_exits_zero(monkeypatch, tmp_path) -> None:
     project = h.make_project(tmp_path, local_config=ENABLED)
 

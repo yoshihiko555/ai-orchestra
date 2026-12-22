@@ -30,7 +30,7 @@ def test_last_simple_command_tokens() -> None:
     assert command_signature.last_simple_command_tokens("") == []
 
 
-# EV-33 / EV-34: 引用符の外の演算子だけで分け、最後の単純コマンドを採用する。
+# EV-33 / EV-34
 @pytest.mark.parametrize(
     ("command", "expected"),
     [
@@ -49,7 +49,7 @@ def test_last_simple_command_tokens_preserve_shell_words(command: str, expected:
     assert command_signature.last_simple_command_tokens(command) == expected
 
 
-# EV-34: リダイレクトの演算子と宛先は、コマンドのトークンに含めない。
+# EV-34
 @pytest.mark.parametrize(
     "redirect",
     [
@@ -77,7 +77,7 @@ def test_redirections_are_dropped_from_command_tokens(redirect: str) -> None:
     assert command_signature.last_simple_command_tokens(f"pytest {redirect}") == ["pytest"]
 
 
-# EV-33: 引用符やエスケープが閉じていない入力でも、予備の分割で処理を続ける。
+# EV-33
 @pytest.mark.parametrize("command", ['grep "unterminated', "grep trailing" + "\\"])
 def test_unparseable_shell_input_falls_back(command: str) -> None:
     assert command_signature.last_simple_command_tokens(command) == command.split()

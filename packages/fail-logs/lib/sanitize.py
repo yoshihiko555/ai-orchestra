@@ -10,7 +10,6 @@ from __future__ import annotations
 import re
 import unicodedata
 
-# 拒否する Unicode の一般カテゴリ（本文の改行だけは Cc でも許す）。
 REJECTED_CATEGORIES = frozenset({"Cc", "Cf", "Cn", "Zl", "Zp", "Co", "Cs"})
 ALLOWED_CONTROL_CHARS = frozenset({"\n"})
 

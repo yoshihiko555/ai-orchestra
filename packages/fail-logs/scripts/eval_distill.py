@@ -32,11 +32,11 @@ for _candidate in (
     if _candidate and os.path.isdir(_candidate) and _candidate not in sys.path:
         sys.path.insert(0, _candidate)
 
-import distill_prompt as prompt  # noqa: E402
-import distill_signals as signals_lib  # noqa: E402
-import distill_worker as worker  # noqa: E402
-import masking  # noqa: E402
-import transcript_reader as reader  # noqa: E402
+import distill_prompt as prompt
+import distill_signals as signals_lib
+import distill_worker as worker
+import masking
+import transcript_reader as reader
 
 CORPUS_DIR = Path(_package_dir) / "tests" / "fixtures" / "distill_corpus"
 REJECT_TEXT = signals_lib.DEFAULT_REJECT_MARKERS[0] + " The tool use was rejected."
@@ -53,9 +53,6 @@ THRESHOLDS = {
     "merge_same": ("merge_rate", ">=", 0.8),
     "merge_diff": ("merge_rate", "<=", 0.1),
 }
-
-
-# --- 記録の組み立て ---------------------------------------------------------------
 
 
 def _record(kind: str, content: object, **extra: object) -> dict:
@@ -122,9 +119,6 @@ def detect_case_signals(case: dict, cfg: dict | None = None) -> list[signals_lib
         build_records(case["turns"]), frozenset(settings["interrupt_markers"])
     )
     return signals_lib.detect(messages, [], worker._signal_config(settings, {}))
-
-
-# --- 評価 -----------------------------------------------------------------------
 
 
 def _run_llm(case: dict, cfg: dict, masker: masking.Masker) -> dict:

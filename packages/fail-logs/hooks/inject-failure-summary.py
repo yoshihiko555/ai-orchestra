@@ -28,7 +28,6 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
-# --- sys.path 設定（core/hooks と fail-logs/lib を解決してから import する）----
 _hook_dir = os.path.dirname(os.path.abspath(__file__))
 if _hook_dir not in sys.path:
     sys.path.insert(0, _hook_dir)
@@ -43,21 +42,20 @@ for _candidate in [
     if _candidate and os.path.isdir(_candidate) and _candidate not in sys.path:
         sys.path.insert(0, _candidate)
 
-from command_signature import is_expected_nonzero, signature_head  # noqa: E402
-from hook_common import (  # noqa: E402
+from command_signature import is_expected_nonzero, signature_head
+from hook_common import (
     load_package_config,
     read_hook_input,
     resolve_log_root,
     resolve_path_within,
     safe_hook_execution,
 )
-from log_migration import migrate_legacy_worktree_log  # noqa: E402
+from log_migration import migrate_legacy_worktree_log
 
 DEFAULT_LOGS_DIR = os.path.join(".claude", "logs", "fail-logs")
 LOG_FILE_NAME = "failures.jsonl"
 GIT_BUDGET_SECONDS = 3.5
 
-# summary 設定のデフォルト（ADR-20260630-027）
 DEFAULT_SUMMARY = {
     "enabled": True,
     "window_days": 7,
@@ -65,7 +63,8 @@ DEFAULT_SUMMARY = {
     "min_occurrences": 2,
     "top_signatures": 5,
     "show_examples": True,
-    # 以下は 2026-11-03 の追加（設計 §4 の 5〜8）。その他部にだけ効く。
+    # max_scan_bytes は従来部（テスト・lint）の集め直しにも効く。以下のほかのキーは
+    # その他部にだけ効く（設計 §4 の 5〜8）。
     "top_signatures_new": 3,
     "max_scan_bytes": 2 * 1024 * 1024,
     "expected_nonzero_commands": (
@@ -89,11 +88,9 @@ FAILURE_TOOL_ERROR = "tool_error"
 DETECTED_BY_EXIT_CODE = "exit_code"
 MAX_LABEL_PART_CHARS = 40
 
-# 見出し・抜粋の表示上限（コンテキスト消費を抑える）
 MAX_COMMAND_DISPLAY_CHARS = 120
 MAX_EXCERPT_DISPLAY_CHARS = 100
 
-# 末尾シーク読み出しのチャンクサイズ（バイト）
 TAIL_CHUNK_BYTES = 64 * 1024
 
 # migration と複数 worktree の O_APPEND による物理順のずれを吸収するため、
@@ -446,7 +443,7 @@ def aggregate(
             signatures[key] = {"count": 1, "data": data}
         else:
             entry["count"] += 1
-            # 末尾走査のため、後勝ちで最新の代表レコードを保持する
+            # records は古い順なので、後勝ちで最新の代表レコードを保持する
             entry["data"] = data
 
     return total, type_counts, signatures

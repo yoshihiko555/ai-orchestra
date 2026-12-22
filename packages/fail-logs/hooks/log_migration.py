@@ -15,7 +15,6 @@ import shutil
 import sys
 from typing import BinaryIO
 
-# --- sys.path 設定（core/hooks を解決してから import する）---------------------
 _hook_dir = os.path.dirname(os.path.abspath(__file__))
 if _hook_dir not in sys.path:
     sys.path.insert(0, _hook_dir)
@@ -34,8 +33,8 @@ for _candidate in reversed(
     if _candidate and os.path.isdir(_candidate) and _candidate not in sys.path:
         sys.path.insert(0, _candidate)
 
-from file_migration import migrate_bounded_file  # noqa: E402
-from hook_common import resolve_path_within  # noqa: E402
+from file_migration import migrate_bounded_file
+from hook_common import resolve_path_within
 
 LOG_DIR_MODE = 0o700
 LOG_FILE_MODE = 0o600
