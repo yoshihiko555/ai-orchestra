@@ -402,12 +402,12 @@ def test_routing_config_empty_claude_harness_holdout_is_vacuously_verified(
         lambda **_kwargs: ev.skill_targets.SkillImpactContext(("claude-harness",), "c" * 64),
     )
     monkeypatch.setattr(ev, "compute_routing_config_base_hash", lambda *_args: "b" * 64)
-    # ADR-20260817-052 gave claude-harness real holdout scenarios, so it is no longer an
-    # example of a suite with zero holdout scenarios in this repo (every skill:/routing-config
-    # suite requires >=1 holdout by construction). Mock `_resolve_regression_suites` directly so
-    # this test still exercises the "selected holdout scenario_docs is empty" vacuous-pass code
-    # path (line ~3914 of evaluator.py) independent of claude-harness's current suite content,
-    # while still deriving suite_hash from the real claude-harness suite files below.
+    # ADR-20260817-052 gave claude-harness real holdout scenarios, so it is not an example of
+    # a suite with zero holdout scenarios in this repo (every skill:/routing-config suite
+    # requires >=1 holdout by construction). Mock `_resolve_regression_suites` directly so
+    # this test still exercises the "selected holdout scenario_docs is empty" vacuous-pass
+    # code path (in `evaluate_candidate`) independent of claude-harness's current suite
+    # content, while still deriving suite_hash from the real claude-harness suite files below.
     real_claude_harness_paths = ev.validate_target_suite(PACKAGE_DIR, SCHEMA_DIR, "claude-harness")
     monkeypatch.setattr(
         ev,
@@ -502,11 +502,11 @@ def test_non_holdout_summary_uses_legacy_runs_without_evaluation_summary() -> No
     # `expected_ids`), so this covers all of them rather than a fixed-size subset.
     scenario_docs = [item for item in all_docs if not item[1]["holdout"]]
     assert len(scenario_docs) >= 2, "test needs >=2 non-holdout scenarios to exercise averaging"
-    # PR #381 review (P2): a uniform quality_score across every run would let a regression that
-    # returns only the first or last run's score (instead of averaging all of them) still
-    # incidentally match the expected mean. Vary the first and last run's score (80.0/100.0,
-    # remaining runs 90.0) so only a true average reproduces the expected value, and compute
-    # that expected value from the assigned scores rather than hardcoding it.
+    # A uniform quality_score across every run would let a regression that returns only the
+    # first or last run's score (instead of averaging all of them) still incidentally match the
+    # expected mean. Vary the first and last run's score (80.0/100.0, remaining runs 90.0) so
+    # only a true average reproduces the expected value, and compute that expected value from
+    # the assigned scores rather than hardcoding it.
     quality_scores = [90.0] * len(scenario_docs)
     quality_scores[0] = 80.0
     quality_scores[-1] = 100.0
@@ -827,15 +827,15 @@ def test_default_budget_covers_all_registered_routing_config_regression_suites()
     assert unverified_by_phase[0] == unverified_by_phase[1]
     assert unverified_by_phase[0]
     # ADR-20260817-052 added 2 non-holdout + 2 holdout scenarios to claude-harness (each
-    # max_budget_usd=3.0): +2*3.0*repeat_default(1) train + 2*3.0*repeat_frontier(3) holdout =
-    # +6.0 + 18.0 = +24.0 over the prior 186.0 baseline.
+    # max_budget_usd=3.0), which contributes +2*3.0*repeat_default(1) train +
+    # 2*3.0*repeat_frontier(3) holdout = +6.0 + 18.0 = +24.0 to this total.
     assert required_budget == pytest.approx(198.0)
     assert mh.DEFAULTS["regression"]["max_affected_suites"] >= max(suite_counts)
-    # PR #381 review: `mh.DEFAULTS["regression"]["max_budget_usd"]`
+    # `mh.DEFAULTS["regression"]["max_budget_usd"]`
     # (packages/meta-harness/lib/meta_harness_common.py) is a config-load-failure fallback that
     # must be kept in lockstep with the effective YAML value so regression evaluation isn't
-    # under-budgeted by $24 if config loading ever fails. Assert both sources agree and cover
-    # the real registered suite total.
+    # under-budgeted if config loading ever fails. Assert both sources agree and cover the
+    # real registered suite total.
     effective_config = yaml.safe_load(
         (PACKAGE_DIR / "config" / "meta-harness.yaml").read_text(encoding="utf-8")
     )

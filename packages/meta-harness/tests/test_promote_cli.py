@@ -32,11 +32,9 @@ _SUITE_HASH = cli.prm.ev.compute_suite_hash(
 )
 # ADR-20260817-052: use the merged effective config (DEFAULTS deep-merged with the real
 # packages/meta-harness/config/meta-harness.yaml, same as what `mh.load_config(git_project)`
-# resolves inside `cli.cmd_promote` for every test's tmp project), not raw `mh.DEFAULTS`. This
-# matches real promote calls, which always resolve through `mh.load_config(...)` rather than
-# reading `mh.DEFAULTS` directly (PR #381 review: `mh.DEFAULTS["regression"]["max_budget_usd"]`
-# is now kept in lockstep with the YAML at 210.0, but the merged-config path stays the correct
-# one to assert against since that's what production code actually calls).
+# resolves inside `cli.cmd_promote` for every test's tmp project), not raw `mh.DEFAULTS`.
+# Production code always resolves through `mh.load_config(...)` rather than reading
+# `mh.DEFAULTS` directly, so the merged config is the correct one to assert against.
 _EVALUATOR_HASH = cli.prm.ev.compute_configured_evaluator_hash(
     mh.load_config(str(cli.prm._PACKAGE_DIR))
 )
@@ -160,7 +158,7 @@ def _append_run(
             "duration_ms": 1,
             "total_cost_usd": 0.01,
             "num_turns": 1,
-            # Issue #378: real-project synced config now defaults frontier.cost_axis to
+            # Issue #378: real-project synced config defaults frontier.cost_axis to
             # cache_neutral_cost_usd; this fixture feeds the real CLI in these tests.
             "cache_neutral_cost_usd": 0.01,
         },
@@ -275,7 +273,7 @@ def _append_full_holdout_coverage(
                         "duration_ms": 1,
                         "total_cost_usd": 0.01,
                         "num_turns": 1,
-                        # Issue #378: real-project synced config now defaults
+                        # Issue #378: real-project synced config defaults
                         # frontier.cost_axis to cache_neutral_cost_usd; this fixture feeds the
                         # real CLI in these tests.
                         "cache_neutral_cost_usd": 0.01,
@@ -1491,7 +1489,7 @@ def test_git_ref_file_hash_hashes_raw_crlf_blob_bytes(git_project: Path, git_run
         text=False,
         check=True,
     ).stdout
-    assert b"\r\n" in raw_blob  # sanity check: the blob actually retains CRLF bytes
+    assert b"\r\n" in raw_blob
 
     expected_hash = hashlib.sha256(raw_blob).hexdigest()
     actual_hash = mh.git_ref_file_hash(git_project, "HEAD", relative_path)
@@ -2029,10 +2027,6 @@ def test_secret_in_generated_routing_diff_blocks_commit_push_and_pr(
     assert reached == []
 
 
-# --- Gap (a): promote 経路の facet build ターゲット列挙・実行（Issue: promote が .agents/skills/
-# を再生成しない）--------------------------------------------------------------------------
-
-
 def _prepare_facet_targets_worktree(
     tmp_path: Path,
     *,
@@ -2309,8 +2303,6 @@ def test_build_facets_and_context_integration_produces_claude_and_codex_skill_ou
     assert agents_skills.is_dir() and any(agents_skills.glob("*/SKILL.md"))
 
 
-# --- Gap (b): skill target promote 時の CHANGELOG.md Unreleased/Changed 自動追記 -----------------
-
 _CHANGELOG_WITH_CHANGED = (
     "# Changelog\n\n"
     "## [Unreleased]\n\n"
@@ -2338,7 +2330,7 @@ _CHANGELOG_MISSING_UNRELEASED = (
 )
 
 # `### Changed` セクションが CHANGELOG の末尾で、かつファイルが改行で終わっていないケース
-# （PR #377 レビュー指摘: 挿入項目が既存の最終行と連結されてしまうバグの再現用）。
+# （挿入項目が既存の最終行と連結されてはならない）。
 _CHANGELOG_WITH_CHANGED_NO_TRAILING_NEWLINE = (
     "# Changelog\n\n"
     "## [Unreleased]\n\n"
@@ -2348,7 +2340,6 @@ _CHANGELOG_WITH_CHANGED_NO_TRAILING_NEWLINE = (
     "- existing changed bullet"
 )
 
-# `### Changed` セクションが未作成で、`## [Unreleased]` セクション自体が末尾かつ改行なしのケース。
 _CHANGELOG_WITHOUT_CHANGED_NO_TRAILING_NEWLINE = (
     "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- existing added bullet"
 )

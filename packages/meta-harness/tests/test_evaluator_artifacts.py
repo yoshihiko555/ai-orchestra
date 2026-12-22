@@ -228,7 +228,6 @@ class TestFinalizeArtifactsRedactionAndCompression:
         result_content = (run_dir / "result.json").read_text(encoding="utf-8")
         assert _SECRET not in result_content
         assert "[REDACTED:" in result_content
-        # 依然として valid JSON であること（redaction が構造を壊していない）
         assert json.loads(result_content)["run_id"] == result["run_id"]
 
         report_content = (run_dir / "report.md").read_text(encoding="utf-8")
@@ -240,7 +239,6 @@ class TestFinalizeArtifactsRedactionAndCompression:
         run_dir.mkdir()
         staging_dir = tmp_path / "staging"
         staging_dir.mkdir()
-        # events.jsonl / progress.log は存在しない（worktree 作成前に失敗したケース）。
         ev._finalize_artifacts(run_dir, staging_dir, _minimal_result())
         assert not (run_dir / "events.jsonl.gz").exists()
         assert not (run_dir / "progress.log").exists()
@@ -498,7 +496,7 @@ class TestEnforceResultSchema:
 
     def test_invalid_result_is_forced_to_error_verdict(self) -> None:
         result = _minimal_result()
-        result["quality_score"] = "not-a-number"  # schema 違反（number 必須）
+        result["quality_score"] = "not-a-number"
 
         enforced = ev._enforce_result_schema(result, self._SCHEMA_DIR)
 

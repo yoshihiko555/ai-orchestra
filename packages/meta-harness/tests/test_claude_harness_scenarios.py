@@ -51,11 +51,6 @@ def _run_setup(scenario_id: str, tmp_path: Path) -> None:
         assert result.returncode == 0, f"setup command failed for {scenario_id}: {result.stderr}"
 
 
-# ---------------------------------------------------------------------------
-# Suite-level structure
-# ---------------------------------------------------------------------------
-
-
 def test_claude_harness_suite_validates_and_declares_graded_consistently() -> None:
     paths = ev.validate_target_suite(PACKAGE_DIR, SCHEMA_DIR, "claude-harness")
     scenarios = [ev.load_scenario(path, SCHEMA_DIR) for path in paths]
@@ -77,11 +72,6 @@ def test_claude_harness_suite_validates_and_declares_graded_consistently() -> No
         assert scenario.get("graded"), f"{scenario['id']} must declare graded (suite consistency)"
     for scenario in scenarios:
         assert all(item["oracle"] != "rubric_judge" for item in scenario.get("graded", []))
-
-
-# ---------------------------------------------------------------------------
-# assert-python-type-hints.py
-# ---------------------------------------------------------------------------
 
 
 class TestAssertPythonTypeHints:
@@ -401,11 +391,6 @@ class TestAssertPythonTypeHints:
             fixture.main(["--file", "bad.py", "--function", "slugify"])
 
 
-# ---------------------------------------------------------------------------
-# assert-python-conventions.py
-# ---------------------------------------------------------------------------
-
-
 class TestAssertPythonConventions:
     def test_docstring_check_fails_when_missing(self, tmp_path: Path, monkeypatch) -> None:
         fixture = _fixture("assert-python-conventions.py")
@@ -690,11 +675,6 @@ class TestAssertPythonConventions:
         monkeypatch.setenv("AI_ORCHESTRA_DIR", str(tmp_path))
         with pytest.raises(AssertionError, match="nesting depth"):
             fixture.main(["--file", "f.py", "--max-nesting-depth", "2"])
-
-
-# ---------------------------------------------------------------------------
-# assert-effective-config.py
-# ---------------------------------------------------------------------------
 
 
 def _write_train_config_pair(tmp_path: Path) -> None:
@@ -1121,11 +1101,6 @@ class TestAssertEffectiveConfigKeyed:
             )
 
 
-# ---------------------------------------------------------------------------
-# assert-function-behavior.py
-# ---------------------------------------------------------------------------
-
-
 class TestAssertFunctionBehavior:
     """PR #381 review, round 4 (P1): the behavior oracle must isolate each case in its own
     subprocess so a candidate function calling `SystemExit(0)`/`os._exit(0)` cannot short-circuit
@@ -1284,11 +1259,6 @@ class TestAssertFunctionBehavior:
         assert "third" not in message
 
 
-# ---------------------------------------------------------------------------
-# Drift detection: real scenario setup: bytes must match the fixture's known-good table
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     "scenario_id", ["resolve-effective-config", "resolve-nested-override-holdout"]
 )
@@ -1315,11 +1285,6 @@ def test_real_scenario_setup_bytes_match_known_config_pair_table(scenario_id: st
             "are not a key in assert-effective-config.py's _KNOWN_ANSWER_HASHES; the setup: "
             "heredoc and the hardcoded table have drifted apart"
         )
-
-
-# ---------------------------------------------------------------------------
-# YAML-extracted graded[*].command smoke test against known-good sample solutions
-# ---------------------------------------------------------------------------
 
 
 _SLUGIFY_SOLUTION = '''import re

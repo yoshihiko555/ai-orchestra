@@ -24,8 +24,8 @@ EnsuredImage = runtime_image.EnsuredImage
 DockerImageError = runtime_image.DockerImageError
 
 DOCKER_LABEL = "ai.orchestra.meta-harness"
-# Re-exported from meta_harness_common (Issue #307 review): single Python-side
-# source of truth for these three literals; see meta_harness_common.py.
+# Re-exported from meta_harness_common, the single Python-side source of truth for
+# these three literals.
 DEFAULT_SCENARIO_IMAGE = mh.DEFAULT_SCENARIO_IMAGE
 DEFAULT_BROKER_IMAGE = mh.DEFAULT_BROKER_IMAGE
 DEFAULT_CLAUDE_VERSION_PIN = mh.DEFAULT_CLAUDE_VERSION_PIN
@@ -52,8 +52,7 @@ def ensure_scenario_image(
     # `.get(..., DEFAULT_CLAUDE_VERSION_PIN)` only falls back when the key is
     # absent entirely; an explicit `image_pin: null` still resolves to `None`
     # (skip pin verification), matching the loop-harness adapter's semantics
-    # while preserving the pre-Docker-lifecycle-migration default (Issue #250
-    # review).
+    # while preserving the pre-Docker-lifecycle-migration default.
     image_pin = isolation.get("image_pin", DEFAULT_CLAUDE_VERSION_PIN)
     build_args: dict[str, str] = {}
     if image_pin is not None:
@@ -84,7 +83,7 @@ def ensure_scenario_image(
             raise DockerImageError(f"image_pin mismatch: expected {image_pin!r}, got {actual!r}")
         # Surface the version already verified here so callers (e.g.
         # `check_docker_capabilities`) can reuse it instead of launching
-        # another container just to look it up again (Issue #307 review).
+        # another container just to look it up again.
         ensured = runtime_image.EnsuredImage(
             image_id=ensured.image_id,
             tag=ensured.tag,
@@ -143,8 +142,8 @@ def _cache_policy(main_root: Path, cache: dict[str, Any]) -> runtime_image.Image
 
 
 # Path-safety, cache-policy construction, and repository-name parsing are
-# shared across harness namespace adapters; see docker_runtime_image.py
-# (Issue #250 Fix A). Aliases below preserve this module's private-name
-# surface for existing tests/call sites.
+# shared across harness namespace adapters; see docker_runtime_image.py.
+# Aliases below preserve this module's private-name surface for existing
+# tests/call sites.
 _mapping = runtime_image.mapping
 _image_repository = runtime_image.image_repository

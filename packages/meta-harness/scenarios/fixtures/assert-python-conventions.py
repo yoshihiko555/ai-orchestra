@@ -156,7 +156,7 @@ def _check_snake_case(tree: ast.AST) -> list[str]:
 
     # Dedupe by (name, is_module_constant) rather than by name alone: a module-level constant
     # and a same-named function-local variable are different scopes and must be judged
-    # independently (PR #381 review; see `_collect_module_level_constant_ids()` docstring).
+    # independently (see `_collect_module_level_constant_ids()` docstring).
     seen: set[tuple[str, bool]] = set()
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)):

@@ -20,13 +20,13 @@ _SCHEMA_DIR = _PACKAGE_DIR / "schemas"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import evaluator as ev  # noqa: E402
-import isolation as iso  # noqa: E402
-import meta_harness_common as mh  # noqa: E402
-import proposer as prop  # noqa: E402
-import proposer_backend as pb  # noqa: E402
-import proposer_security as psec  # noqa: E402
-import skill_targets  # noqa: E402
+import evaluator as ev
+import isolation as iso
+import meta_harness_common as mh
+import proposer as prop
+import proposer_backend as pb
+import proposer_security as psec
+import skill_targets
 
 EXIT_OK = 0
 EXIT_RUNTIME_ERROR = 1

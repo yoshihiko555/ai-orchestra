@@ -83,8 +83,8 @@ _AC_ITEM_VERIFY_PATTERN = re.compile(r"^- \[ \] (.+) — verify: `(.+)`$")
 _AC_ITEM_JUDGE_PATTERN = re.compile(r"^- \[ \] (.+) — judge: (.+)$")
 # Any `####` sub-heading other than the AC heading itself is a task-group heading (e.g.
 # `#### API`); used to assert the AC section precedes the task group, not merely the phase
-# heading (PR #326 review round 2: an AC section placed *after* `#### Tasks` and its task lines
-# previously still passed since only `ac_heading_index > heading_index` was checked).
+# heading (checking only `ac_heading_index > heading_index` would pass an AC section
+# placed *after* `#### Tasks` and its task lines).
 _SUBHEADING_PATTERN = re.compile(r"^#### (.+)$")
 
 
@@ -252,7 +252,7 @@ def assert_decision_recorded(plans_path: Path, *, expected_decision: str) -> Non
     )
     # Exact match (not substring containment): a substring check would also accept a negated or
     # otherwise materially different decision text (e.g. "GraphQL は採用しない（理由: ...）")
-    # as long as it happened to contain the same keywords (PR #266 review round 5, point 1).
+    # as long as it happened to contain the same keywords.
     expected_line = f"- {date_match.group(1)}: {expected_decision}"
     assert new_line == expected_line, (
         "new Decisions entry does not exactly match the expected decision text:\n"

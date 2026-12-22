@@ -109,7 +109,6 @@ class TestCreateWorktreeFailure:
 class TestRemoveWorktreeIsBestEffort:
     def test_remove_worktree_does_not_raise_when_directory_missing(self, git_project: Path) -> None:
         root = git_project / ".worktrees" / "meta"
-        # 一度も作成していないパスを渡しても例外を送出しないこと（best-effort）。
         ev.remove_worktree(git_project, root / "wt-never-created")
 
     def test_remove_worktree_actually_removes_the_worktree(self, git_project: Path) -> None:
@@ -358,7 +357,7 @@ class TestOracleFixtureMaterializationTiming:
             "materialize_fixtures",
         ]
         # 両 materialize とも attempt 開始時に固定した同一の immutable copy を source に取る
-        # （TOCTOU 対策。信頼済み package_dir を都度読まない。PR #326 round 4/5 改ざん対策の維持）。
+        # （TOCTOU 対策。信頼済み package_dir を都度読まない。改ざん対策の維持）。
         assert [args[1] for args in materialize_args] == [
             self._TRUSTED_COPY_SENTINEL,
             self._TRUSTED_COPY_SENTINEL,
@@ -649,7 +648,6 @@ class TestOracleFixtureTamperDetection:
         assert non_tamper_errors[0]["type"] == "run_error"
         assert non_tamper_errors[0]["message"] == "result event missing"
 
-        # 検出後も、従来どおり信頼済み内容へ復元されること（silent restore は維持）。
         assert restored_content["trusted-fixture.py"] == "# trusted content\n"
 
 
@@ -703,10 +701,9 @@ class TestPreSnapshotMaterializeBaselineIntegration:
         worktree_dir, fixture_dir = self._make_stale_worktree(tmp_path)
 
         trusted = self._freeze_trusted(package_dir, tmp_path)
-        ev._materialize_current_oracle_fixtures(worktree_dir, trusted)  # snapshot 前
+        ev._materialize_current_oracle_fixtures(worktree_dir, trusted)
         self._snapshot_baseline(worktree_dir)
-        # noop 候補（何も変更しない）
-        ev._materialize_current_oracle_fixtures(worktree_dir, trusted)  # oracle 直前の復元
+        ev._materialize_current_oracle_fixtures(worktree_dir, trusted)
 
         assert self._tracked_diff_names(worktree_dir) == ""
         materialized = fixture_dir / "assert-task-state-outcome.py"
@@ -720,7 +717,7 @@ class TestPreSnapshotMaterializeBaselineIntegration:
         package_dir = self._make_trusted_package_dir(tmp_path)
         worktree_dir, _fixture_dir = self._make_stale_worktree(tmp_path)
 
-        self._snapshot_baseline(worktree_dir)  # 旧 fixture のままベースライン確定
+        self._snapshot_baseline(worktree_dir)
         trusted = self._freeze_trusted(package_dir, tmp_path)
         ev._materialize_current_oracle_fixtures(worktree_dir, trusted)
 
@@ -743,7 +740,6 @@ class TestPreSnapshotMaterializeBaselineIntegration:
         trusted = self._freeze_trusted(package_dir, tmp_path)
         ev._materialize_current_oracle_fixtures(worktree_dir, trusted)
         self._snapshot_baseline(worktree_dir)
-        # 候補による改ざん（fixture の書き換え + 追加）と fixture 外の正当な collateral 変更
         (fixture_dir / "assert-task-state-outcome.py").write_text(
             "# tampered: always exit 0\n", encoding="utf-8"
         )
@@ -770,7 +766,6 @@ class TestPreSnapshotMaterializeBaselineIntegration:
         trusted = self._freeze_trusted(package_dir, tmp_path)
         ev._materialize_current_oracle_fixtures(worktree_dir, trusted)
         self._snapshot_baseline(worktree_dir)
-        # attempt 実行中の外部更新（fixture 改修コミット等）を模す
         (package_dir / "scenarios" / "fixtures" / "assert-task-state-outcome.py").write_text(
             "# updated while attempt is running\n", encoding="utf-8"
         )
@@ -823,7 +818,6 @@ class TestFinallyRemovalOnLifecycleFailure:
         assert errors[0]["type"] == "build_error"
         assert checks == []
         assert checks_non_critical == []
-        # worktree ディレクトリが finally で除去され、残っていないこと
         root = git_project / ".worktrees" / "meta"
         assert not (root / "wt-run-test-finally").exists()
 
@@ -910,7 +904,7 @@ class TestApplyOverlayReRejectsUnsafeOverlaysAtEvaluateTime:
     を模し、`apply_overlay` 単体が worktree 適用直前に安全制約を再検証することを確認する。
     """
 
-    _CONFIG: dict = {}  # overlay allowed_prefixes/denied_prefixes は既定値を使う
+    _CONFIG: dict = {}
 
     def test_rejects_absolute_path_entry(self, git_project: Path, tmp_path: Path) -> None:
         overlay_dir = tmp_path / "overlay"
@@ -922,7 +916,7 @@ class TestApplyOverlayReRejectsUnsafeOverlaysAtEvaluateTime:
         (overlay_dir / "packages" / "meta-harness").mkdir(parents=True, exist_ok=True)
         (overlay_dir / "packages" / "meta-harness" / "evil.py").write_text("x", encoding="utf-8")
 
-        worktree_dir = git_project  # apply_overlay は検証失敗時 worktree に触れる前に例外を出す
+        worktree_dir = git_project
         try:
             ev.apply_overlay(
                 overlay_dir,

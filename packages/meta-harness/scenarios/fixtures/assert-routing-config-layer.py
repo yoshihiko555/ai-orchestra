@@ -80,9 +80,8 @@ def main() -> None:
     # 候補の config patch が worktree 内で読める場合は、そのキーだけを allowlist / 反映
     # 確認の対象に絞る。materialize 済みファイルの全リーフを対象にすると、プロジェクト
     # 固有の無関係な既存 local override が混在するだけでこの oracle が失敗してしまう
-    # （候補の内容とは無関係な false failure、PR #252 R2-4 レビュー指摘）。artifact が
-    # 無い場合は、従来どおり local override ファイルの全リーフを対象にする
-    # （後方互換フォールバック）。
+    # （候補の内容とは無関係な false failure）。artifact が無い場合は、local override
+    # ファイルの全リーフを対象にする（後方互換フォールバック）。
     patched_leaves = _patched_leaves(project_root)
     leaves = patched_leaves if patched_leaves is not None else list(_leaves(local))
     assert leaves, "local config must contain at least one patched value"

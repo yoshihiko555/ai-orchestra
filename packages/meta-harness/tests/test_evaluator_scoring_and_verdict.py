@@ -34,15 +34,12 @@ class TestQualityScoreFormula:
         assert mh.quality_score(1.0, 0.0, _CONFIG) == 100.0
 
     def test_full_pass_with_penalty_reduces_only_the_penalty_term(self) -> None:
-        # 70 (critical) + max(0, 30 - 2*5) = 70 + 20 = 90
         assert mh.quality_score(1.0, 2.0, _CONFIG) == 90.0
 
     def test_penalty_never_makes_the_quality_term_negative(self) -> None:
-        # 70 + max(0, 30 - 100*5) = 70 + 0 = 70
         assert mh.quality_score(1.0, 100.0, _CONFIG) == 70.0
 
     def test_partial_critical_pass_rate_scales_the_critical_term(self) -> None:
-        # 0.5 * 70 + max(0, 30 - 0) = 35 + 30 = 65
         assert mh.quality_score(0.5, 0.0, _CONFIG) == 65.0
 
 

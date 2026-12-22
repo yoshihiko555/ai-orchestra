@@ -47,9 +47,7 @@ class TestStoreLockContention:
         config = {"locks": {"store_ttl_seconds": 60}}
         lock_path = _lock_path(tmp_path, config)
         lock_path.parent.mkdir(parents=True, exist_ok=True)
-        lock_path.write_text(
-            str(os.getpid()), encoding="utf-8"
-        )  # fresh mtime, held by "another process"
+        lock_path.write_text(str(os.getpid()), encoding="utf-8")
 
         try:
             with mh.store_lock(tmp_path, config):
@@ -66,7 +64,7 @@ class TestStoreLockStaleness:
         lock_path = _lock_path(tmp_path, config)
         lock_path.parent.mkdir(parents=True, exist_ok=True)
         lock_path.write_text("99999", encoding="utf-8")
-        stale_time = time.time() - 120  # TTL(60s) より古い
+        stale_time = time.time() - 120
         os.utime(lock_path, (stale_time, stale_time))
 
         with mh.store_lock(tmp_path, config):
@@ -77,7 +75,7 @@ class TestStoreLockStaleness:
         lock_path = _lock_path(tmp_path, config)
         lock_path.parent.mkdir(parents=True, exist_ok=True)
         lock_path.write_text("99999", encoding="utf-8")
-        fresh_time = time.time() - 5  # TTL(60s) より新しい
+        fresh_time = time.time() - 5
         os.utime(lock_path, (fresh_time, fresh_time))
 
         try:
@@ -141,9 +139,9 @@ class TestStoreLockCompareAndDeleteOnRelease:
 
 
 class TestStoreLockTakeoverCompareBeforeUnlink:
-    # PR #162 レビュー指摘 (FIX E): stale lock 奪取は compare-before-unlink であるべき
-    # （stale 判定時に読んだ token 内容 + mtime を、unlink 直前に再読して一致する場合のみ
-    # unlink する）。real sleep は使わず、内容の書き換えだけで決定論的に検証する。
+    # stale lock 奪取は compare-before-unlink であるべき（stale 判定時に読んだ token 内容 +
+    # mtime を、unlink 直前に再読して一致する場合のみ unlink する）。real sleep は使わず、
+    # 内容の書き換えだけで決定論的に検証する。
     def test_takeover_skips_unlink_when_lock_content_changed_before_takeover(
         self, tmp_path: Path
     ) -> None:
@@ -151,7 +149,6 @@ class TestStoreLockTakeoverCompareBeforeUnlink:
         lock_path.write_text("token-a", encoding="utf-8")
         snapshot = mh._read_lock_snapshot(lock_path)
 
-        # 別プロセスが奪取直前に unlink + 再作成した状況を模す
         lock_path.write_text("token-b", encoding="utf-8")
 
         mh._unlink_if_unchanged(lock_path, snapshot)
@@ -173,9 +170,9 @@ class TestStoreLockTakeoverCompareBeforeUnlink:
 
 
 class TestStoreLockSnapshotFirstOrdering:
-    # PR #162 レビュー指摘 (FIX P1): staleness 判定は snapshot-first でなければならない。
-    # 旧実装（別々のタイミングで stat → 内容再読）だと、判定と snapshot 取得の間に
-    # 別プロセスが lock を fresh に差し替えると、fresh lock が誤って奪取されてしまう。
+    # staleness 判定は snapshot-first でなければならない。別々のタイミングで stat → 内容再読
+    # すると、判定と snapshot 取得の間に別プロセスが lock を fresh に差し替えた場合、
+    # fresh lock が誤って奪取される。
     def test_snapshot_first_prevents_stealing_lock_that_became_fresh_after_race(
         self, tmp_path: Path, monkeypatch
     ) -> None:
@@ -190,8 +187,6 @@ class TestStoreLockSnapshotFirstOrdering:
         def racy_read_snapshot(path: Path):
             call_count["n"] += 1
             if call_count["n"] == 1:
-                # 別プロセスが、まさにこちらが snapshot を取る瞬間に fresh lock へ
-                # 差し替えたことを模す。
                 fresh_time = time.time()
                 path.write_text("fresh-token", encoding="utf-8")
                 os.utime(path, (fresh_time, fresh_time))
@@ -220,7 +215,7 @@ class TestStoreLockSnapshotFirstOrdering:
         def vanishing_read_snapshot(path: Path):
             call_count["n"] += 1
             if call_count["n"] == 1:
-                path.unlink()  # lock が snapshot 取得の瞬間に消滅したことを模す
+                path.unlink()
                 return None
             return original_read_snapshot(path)
 

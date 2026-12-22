@@ -10,7 +10,7 @@ _DOCKER_RUNTIME_LIB = Path(__file__).resolve().parents[2] / "docker-runtime" / "
 if str(_DOCKER_RUNTIME_LIB) not in sys.path:
     sys.path.insert(0, str(_DOCKER_RUNTIME_LIB))
 
-import docker_runtime_credentials as _credentials  # noqa: E402
+import docker_runtime_credentials as _credentials
 
 ClaudeCredentialError = _credentials.ClaudeCredentialError
 ClaudeOAuthCredential = _credentials.ClaudeOAuthCredential

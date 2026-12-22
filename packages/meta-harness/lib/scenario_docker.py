@@ -58,7 +58,7 @@ WORKSPACE_EXPORT_TIMEOUT_SECONDS = 60
 _LOGGER = logging.getLogger(__name__)
 _RUNTIME_LABELS = lifecycle.RuntimeLabels(DOCKER_LABEL, STALE_MAX_AGE_SECONDS)
 # A model slug that must never appear in a real allowlist; used to prove the
-# broker actually rejects out-of-allowlist requests (Issue #261 PR2 review).
+# broker actually rejects out-of-allowlist requests.
 _ALLOWLIST_SMOKE_DISALLOWED_MODEL = "mh-capability-negative-allowlist-check"
 # The exact rejection message the broker emits for a model-allowlist rejection
 # (packages/docker-runtime/docker/broker/broker.py::BrokerState.request_budget_error).
@@ -66,11 +66,9 @@ _ALLOWLIST_SMOKE_DISALLOWED_MODEL = "mh-capability-negative-allowlist-check"
 # upstream-proxying broker could also answer 400 to a malformed/rejected request.
 # The probe must observe this exact broker-authored signal to count as a pass.
 _ALLOWLIST_SMOKE_REJECTION_MESSAGE = "request model is not in the broker model allowlist"
-# Field separator for the probe's single stdout line: "<status>\x1f<server-header>\x1f<message>".
 _ALLOWLIST_SMOKE_FIELD_SEP = "\x1f"
-# Billable paths that must both reject an out-of-allowlist model (Issue #261 PR2
-# review round 3): /v1/messages/count_tokens spends input-token accounting too and
-# was previously left unchecked on the broker side.
+# Billable paths that must both reject an out-of-allowlist model:
+# /v1/messages/count_tokens spends input-token accounting too.
 _ALLOWLIST_SMOKE_PATH_MESSAGES = "/v1/messages"
 _ALLOWLIST_SMOKE_PATH_COUNT_TOKENS = "/v1/messages/count_tokens"
 # Sends a minimal POST (to sys.argv[2], defaulting to /v1/messages) with a
@@ -151,7 +149,7 @@ class DockerBrokerSession:
     # when `image_pin` was configured; `None` when no pin was configured (the
     # ensure step then has no reason to have checked it). Lets
     # `check_docker_capabilities` avoid a second container launch to re-fetch
-    # the same value (Issue #307 review).
+    # the same value.
     scenario_claude_version: str | None = None
     _keepalive_stop: threading.Event = field(
         default_factory=threading.Event, init=False, repr=False
@@ -245,10 +243,10 @@ def check_docker_capabilities(
     # The capability gate must use the same output-token budget as real scenario and judge runs.
     max_output_tokens = profile.resolve_max_output_tokens_default(config)
     try:
-        # Fail fast on a repinned-model/allowlist mismatch before touching Docker at all
-        # (Issue #261 PR2 review round 2): this is the same pure config validation that
-        # broker_env() applies to every real broker session, run here first so a bad
-        # config never gets to spend time booting a container just to fail later.
+        # Fail fast on a repinned-model/allowlist mismatch before touching Docker at all:
+        # this is the same pure config validation that broker_env() applies to every real
+        # broker session, run here first so a bad config never gets to spend time booting
+        # a container just to fail later.
         profile.effective_broker_model_allowlist(config)
         checks["docker_daemon"] = dcli.docker_daemon_available(runner=runner)
         if not checks["docker_daemon"]:
@@ -266,11 +264,10 @@ def check_docker_capabilities(
             # second container to recompute the same `claude --version`
             # output. Only fall back to a fresh lookup when no pin was
             # configured, since `ensure_scenario_image` had no reason to have
-            # checked the version in that case (Issue #307 review). The
-            # comparison/early-return below is unchanged and still guards
-            # independently of whether this value came from `ensure` or a
-            # fresh lookup here (defense-in-depth; see the comments in
-            # `_start_broker` and `run_preparation_command` above).
+            # checked the version in that case. The comparison/early-return
+            # below guards independently of whether this value came from
+            # `ensure` or a fresh lookup here (defense-in-depth; see the
+            # comments in `_start_broker` and `run_preparation_command`).
             version = broker.scenario_claude_version
             if version is None:
                 version = _image_claude_version(broker.image_id, runner=runner)
@@ -361,25 +358,22 @@ def check_docker_capabilities(
                 # False is intentional: Docker cannot prove host Codex's worktree read deny.
                 checks["codex_judge_read_deny"] = False
             else:
-                # False records an unsupported configured backend in the capability report.
                 checks["known_judge_backend"] = False
-            # Unconditional (Issue #261 PR2 review round 3): effective_broker_model_allowlist
-            # is fail-closed now, so reaching this point already proved both models are
-            # pinned and validated -- the probe always applies, there is no "inactive"
-            # allowlist case left to skip.
-            # Dedicated broker session (Issue #261 PR2 review round 4): the negative probes
-            # must not share the main session's request/budget accounting. A tight
-            # max_requests or a budget already spent by the smoke checks above would make
-            # begin_request() reject the probe before it ever reaches the allowlist check,
-            # which would report a false "enforced" pass without actually proving
-            # enforcement. A fresh session guarantees a fresh, unspent request/budget
-            # envelope for the probes alone -- ordering relative to the smoke checks above
-            # no longer matters, since the two sessions' accounting cannot interact.
-            # The probe session's own request/budget envelope is further pinned to fixed,
-            # safe values (round 6): a tight user max_requests (e.g. 1) would otherwise let
-            # the first probe consume the only slot in the fresh session too, rejecting the
-            # second (count_tokens) probe. The probe session never spends the user's real
-            # run budget, so overriding it is safe.
+            # Unconditional: effective_broker_model_allowlist is fail-closed, so reaching this
+            # point already proved both models are pinned and validated -- the probe always
+            # applies, there is no "inactive" allowlist case to skip.
+            # Dedicated broker session: the negative probes must not share the main session's
+            # request/budget accounting. A tight max_requests or a budget already spent by the
+            # smoke checks above would make begin_request() reject the probe before it ever
+            # reaches the allowlist check, which would report a false "enforced" pass without
+            # actually proving enforcement. A fresh session guarantees a fresh, unspent
+            # request/budget envelope for the probes alone -- ordering relative to the smoke
+            # checks above does not matter, since the two sessions' accounting cannot interact.
+            # The probe session's own request/budget envelope is further pinned to fixed, safe
+            # values: a tight user max_requests (e.g. 1) would otherwise let the first probe
+            # consume the only slot in the fresh session too, rejecting the second (count_tokens)
+            # probe. The probe session never spends the user's real run budget, so overriding it
+            # is safe.
             with docker_broker_session(
                 profile.allowlist_probe_config_overrides(config),
                 "capability-allowlist-probe",
@@ -402,9 +396,8 @@ def check_docker_capabilities(
                 checks["broker_model_allowlist"] = _allowlist_probe_confirms_broker_rejection(
                     allowlist_probe
                 )
-                # count_tokens spends input-token accounting too and was previously left
-                # unchecked on the broker side (Issue #261 PR2 review round 3); prove it is
-                # rejected the same way /v1/messages is.
+                # count_tokens spends input-token accounting too; prove it is rejected the same
+                # way /v1/messages is.
                 count_tokens_allowlist_probe = _run_smoke_container(
                     probe_broker,
                     [
@@ -563,13 +556,13 @@ def run_preparation_command(
     # image_pin verification is fail-closed inside `ensure_images` (the
     # meta-harness scenario image adapter raises before returning if the
     # built/pulled image doesn't match `image_pin`), so re-checking it here
-    # against the already-ensured image would be unreachable dead code
-    # (Issue #250 review). This is the primary fail-closed line for
-    # `image_pin`; `check_docker_capabilities`'s own pin comparison is not a
-    # separate pre-Docker gate -- it runs *after* `docker_broker_session`
-    # has already called `ensure_images` (and thus after this same
-    # fail-closed check has already passed), as an additional diagnostic
-    # surfaced in `DockerCapabilityResult`.
+    # against the already-ensured image would be unreachable dead code.
+    # This is the primary fail-closed line for `image_pin`;
+    # `check_docker_capabilities`'s own pin comparison is not a separate
+    # pre-Docker gate -- it runs *after* `docker_broker_session` has already
+    # called `ensure_images` (and thus after this same fail-closed check has
+    # already passed), as an additional diagnostic surfaced in
+    # `DockerCapabilityResult`.
     scenario_ensured, _broker_ensured = ensure_images_detailed(
         config, runner=runner, main_root=main_root
     )
@@ -885,15 +878,14 @@ def _start_broker(
     # meta-harness scenario image adapter raises before returning if the
     # built/pulled image doesn't match `image_pin`), so re-checking it here
     # against the already-ensured `scenario_image_id` would be unreachable
-    # dead code (Issue #250 review). This is the primary fail-closed line
-    # for `image_pin`; `check_docker_capabilities`'s own pin comparison is
-    # a defense-in-depth re-check, not a separate pre-Docker gate -- it runs
-    # *after* `docker_broker_session` has already called `ensure_images`
-    # (and thus after this same fail-closed check has already passed), and
-    # it reuses `scenario_ensured.claude_version` (threaded through
+    # dead code. This is the primary fail-closed line for `image_pin`;
+    # `check_docker_capabilities`'s own pin comparison is a defense-in-depth
+    # re-check, not a separate pre-Docker gate -- it runs *after*
+    # `docker_broker_session` has already called `ensure_images` (and thus
+    # after this same fail-closed check has already passed), and it reuses
+    # `scenario_ensured.claude_version` (threaded through
     # `DockerBrokerSession.scenario_claude_version` below) instead of paying
-    # for a second container launch when this check already resolved it
-    # (Issue #307 review).
+    # for a second container launch when this check already resolved it.
     effective_broker_env = profile.broker_env(config, "hash-placeholder", 1)
     settings_hash = _sha256_json(
         {
@@ -1132,11 +1124,11 @@ def _isolation_config(config: dict) -> dict:
     return (config.get("evaluate") or {}).get("isolation") or {}
 
 
-# Compatibility alias: image_pin semver matching now lives in the shared
-# docker_runtime_cli module (Issue #250 review; see also scenario_docker_image.py
-# and packages/loop-harness/lib/loop_docker_image.py, which delegate the same
-# way). Kept as a module-level name: used directly by `check_docker_capabilities`
-# in production (Issue #307 review) and exercised directly by tests (e.g.
+# Compatibility alias: image_pin semver matching lives in the shared docker_runtime_cli
+# module (see also scenario_docker_image.py and
+# packages/loop-harness/lib/loop_docker_image.py, which delegate the same way). Kept as a
+# module-level name: used directly by `check_docker_capabilities` in production and
+# exercised directly by tests (e.g.
 # `test_version_matches_uses_token_compare_only_for_bare_pins`).
 _version_matches = runtime_cli.version_matches
 

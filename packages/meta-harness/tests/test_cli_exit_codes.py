@@ -70,8 +70,8 @@ class TestJsonFlagAllSubcommands:
 
 
 class TestEvaluateArgparseContract:
-    # evaluate は Phase 1b で実装済み（`--candidate` 必須）。CLI capability gate 到達前の
-    # argparse レベルの契約のみをここで検証する（実 claude/codex は決して呼ばない）。
+    # CLI capability gate 到達前の argparse レベルの契約のみをここで検証する
+    # （実 claude/codex は決して呼ばない）。
     def test_evaluate_missing_candidate_exits_2(self, git_project: Path, run_meta) -> None:
         run_meta("init", project=git_project, check=True)
         result = run_meta("evaluate", project=git_project, check=False)

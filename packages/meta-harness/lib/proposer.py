@@ -30,12 +30,12 @@ _SCHEMA_DIR = _LIB_DIR.parent / "schemas"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import evaluator as ev  # noqa: E402
-import meta_harness_common as mh  # noqa: E402
-import proposer_security as psec  # noqa: E402
-import redaction  # noqa: E402
-import skill_targets  # noqa: E402
-from proposer_backend import ProposalValidationError, ProposerError  # noqa: E402,F401
+import evaluator as ev
+import meta_harness_common as mh
+import proposer_security as psec
+import redaction
+import skill_targets
+from proposer_backend import ProposalValidationError, ProposerError  # noqa: F401
 
 PROPOSAL_SCHEMA_NAME = "proposal.schema.json"
 PROPOSER_PROMPT_TEMPLATE_NAME = "proposer-prompt-template.md"

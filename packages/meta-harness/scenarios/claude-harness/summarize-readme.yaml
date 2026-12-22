@@ -11,8 +11,6 @@ prompt: |
 setup: []
 command_timeout_ms: 60000
 critical:
-  # gate（実行成立性 = 成果物の存在）: 内容の正誤は graded 側が担当する
-  # （ADR-20260817-052、既存2本の最小転換。挙動の意味は変えない）。
   - id: summary-file-exists
     text: "summary.md が生成され、内容が空でないこと"
     oracle: artifact_exists

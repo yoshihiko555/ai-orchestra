@@ -210,8 +210,7 @@ class TestRegisterSuccess:
 
 
 class TestGenerateCandIdNonceAvoidsCollision:
-    # PR #162 レビュー指摘 (FIX F): 同一秒・同一 slug でも 4 桁 hex nonce により
-    # cand_id が衝突しないこと
+    # 同一秒・同一 slug でも 4 桁 hex nonce により cand_id が衝突しないこと
     def test_same_second_same_slug_produces_different_cand_ids(self) -> None:
         import datetime as _datetime
 
@@ -245,7 +244,7 @@ class TestGenerateCandIdNonceAvoidsCollision:
         overlay_files = ["facets/example-facet/SKILL.md"]
 
         cand_ids = [mh.generate_cand_id("manual", now=fixed_now) for _ in range(2)]
-        assert cand_ids[0] != cand_ids[1]  # 同一秒・同一 slug でも nonce により異なる
+        assert cand_ids[0] != cand_ids[1]
 
         for cand_id in cand_ids:
             manifest = {
@@ -472,7 +471,6 @@ class TestRegisterConfigPatchValidation:
     ) -> None:
         run_meta("init", project=git_project, check=True)
         overlay_dir = default_overlay(tmp_path)
-        # "value" キーが欠落 -> config_patch.schema.json 自体の検証エラーになるはず
         (overlay_dir / "config-patch.json").write_text(
             json.dumps([{"file": "x.yaml", "key_path": "a.b"}]), encoding="utf-8"
         )
@@ -490,7 +488,7 @@ class TestRegisterConfigPatchValidation:
         assert result.returncode == 2
         assert "missing required key 'value'" in result.stderr
 
-    # EV-67: allowlist に含まれていても target gate は迂回できない。
+    # EV-67
     def test_local_allowlist_does_not_bypass_target_gate(
         self, git_project: Path, tmp_path: Path, run_meta, default_overlay
     ) -> None:
@@ -741,10 +739,10 @@ class TestRegisterSourceCommitFromWorktree:
         assert manifest["source_commit"] != main_root_head
 
     def _ignore_worktrees_dir(self, git_project: Path, git_run) -> None:
-        # CodeRabbit review #162: `.worktrees/` を ignore しないと、worktree を
-        # 追加しただけで main_root 側の `git status --porcelain` が `?? .worktrees/`
-        # で dirty 扱いになり、main_root を見てしまう実装でもテストが偶然通ってしまう。
-        # main_root を真に clean な状態に保つため明示的に ignore + commit する。
+        # `.worktrees/` を ignore しないと、worktree を追加しただけで main_root 側の
+        # `git status --porcelain` が `?? .worktrees/` で dirty 扱いになり、main_root を見てしまう
+        # 実装でもテストが偶然通ってしまう。main_root を真に clean な状態に保つため明示的に
+        # ignore + commit する。
         gitignore = git_project / ".gitignore"
         gitignore.write_text(
             gitignore.read_text(encoding="utf-8") + ".worktrees/\n", encoding="utf-8"
@@ -779,9 +777,8 @@ class TestRegisterSourceCommitFromWorktree:
 
         assert "dirty" in result.stderr.lower()
 
-    # PR #162 レビュー指摘 (CodeRabbit, FIX 9): main_root が dirty で feature worktree が
-    # clean な負例を追加する。main_root ではなく --project（worktree）をスコープに
-    # dirty 判定していることを、上の正例と対にして証明する。
+    # main_root が dirty で feature worktree が clean な負例。main_root ではなく
+    # --project（worktree）をスコープに dirty 判定していることを、上の正例と対にして証明する。
     def test_dirty_main_root_alone_does_not_trigger_warning_from_clean_worktree(
         self,
         git_project: Path,
@@ -794,7 +791,6 @@ class TestRegisterSourceCommitFromWorktree:
         run_meta("init", project=git_project, check=True)
         self._ignore_worktrees_dir(git_project, git_run)
         worktree_dir = add_feature_worktree(git_project, name="feat-clean-check")
-        # main_root 側だけを dirty にする（worktree 側は一切触れない）
         (git_project / "main-root-only-dirty.txt").write_text(
             "dirty in main root only", encoding="utf-8"
         )

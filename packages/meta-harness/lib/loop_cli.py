@@ -16,13 +16,13 @@ _SCHEMA_DIR = _PACKAGE_DIR / "schemas"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import evaluator as ev  # noqa: E402
-import loop_report  # noqa: E402
-import loop_state as state  # noqa: E402
-import meta_harness_common as mh  # noqa: E402
-import promoter as prm  # noqa: E402
-import propose_cli  # noqa: E402
-import skill_targets  # noqa: E402
+import evaluator as ev
+import loop_report
+import loop_state as state
+import meta_harness_common as mh
+import promoter as prm
+import propose_cli
+import skill_targets
 
 EXIT_OK = 0
 EXIT_RUNTIME_ERROR = 1
@@ -175,7 +175,7 @@ def _execute_locked(
         _safe_fail_stop(main_root, config, spec, "error")
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_VALIDATION_ERROR, spec, None
-    except Exception as exc:  # noqa: BLE001 - Sec13-3 fail-safe ledger stop
+    except Exception as exc:  # Sec13-3 fail-safe ledger stop
         _safe_fail_stop(main_root, config, spec, "error")
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_RUNTIME_ERROR, spec, None
@@ -943,7 +943,7 @@ def _safe_fail_stop(
     )
     try:
         _stop_loop(main_root, config, spec, reason)
-    except Exception:  # noqa: BLE001 - original failure must remain visible
+    except Exception:  # original failure must remain visible
         events = mh.read_ledger_events(main_root, config)
         after = sum(
             1
@@ -969,12 +969,12 @@ def _safe_fail_stop(
             try:
                 _validate_event(event, "loop_stopped")
                 mh.append_ledger_event(main_root, config, event)
-            except Exception:  # noqa: BLE001 - final best-effort fallback
+            except Exception:  # final best-effort fallback
                 return
         try:
             safe_iterations = _safe_iteration_events(events, spec.loop_id)
             loop_report.write_report(main_root, config, spec, reason, safe_iterations)
-        except Exception:  # noqa: BLE001 - ledger event is the fail-safe contract
+        except Exception:  # ledger event is the fail-safe contract
             pass
 
 

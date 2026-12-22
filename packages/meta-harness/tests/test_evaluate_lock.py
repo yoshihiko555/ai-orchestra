@@ -53,7 +53,7 @@ class TestEvaluateLockContention:
     def test_double_acquire_while_held_raises(self, tmp_path: Path) -> None:
         lock_path = _lock_path(tmp_path, _CONFIG)
         lock_path.parent.mkdir(parents=True, exist_ok=True)
-        lock_path.write_text(str(os.getpid()), encoding="utf-8")  # fresh mtime
+        lock_path.write_text(str(os.getpid()), encoding="utf-8")
 
         try:
             with mh.evaluate_lock(tmp_path, _CONFIG):
@@ -69,7 +69,7 @@ class TestEvaluateLockStaleness:
         lock_path = _lock_path(tmp_path, _CONFIG)
         lock_path.parent.mkdir(parents=True, exist_ok=True)
         lock_path.write_text("99999", encoding="utf-8")
-        stale_time = time.time() - 600  # stale threshold(300s) より古い
+        stale_time = time.time() - 600
         os.utime(lock_path, (stale_time, stale_time))
 
         with mh.evaluate_lock(tmp_path, _CONFIG):
@@ -79,7 +79,7 @@ class TestEvaluateLockStaleness:
         lock_path = _lock_path(tmp_path, _CONFIG)
         lock_path.parent.mkdir(parents=True, exist_ok=True)
         lock_path.write_text("99999", encoding="utf-8")
-        fresh_time = time.time() - 5  # stale threshold(300s) より新しい
+        fresh_time = time.time() - 5
         os.utime(lock_path, (fresh_time, fresh_time))
 
         try:
@@ -103,7 +103,7 @@ class TestEvaluateLockHeartbeat:
         assert lock_path.stat().st_mtime > old_time
 
     def test_touch_evaluate_lock_missing_file_does_not_raise(self, tmp_path: Path) -> None:
-        mh._touch_evaluate_lock(tmp_path / "does-not-exist.lock")  # must not raise
+        mh._touch_evaluate_lock(tmp_path / "does-not-exist.lock")
 
     def test_heartbeat_loop_stops_when_stop_event_set(self, tmp_path: Path) -> None:
         import threading
@@ -111,10 +111,9 @@ class TestEvaluateLockHeartbeat:
         lock_path = tmp_path / "evaluate.lock"
         lock_path.write_text("token", encoding="utf-8")
         stop_event = threading.Event()
-        stop_event.set()  # 即座に停止させ、ループが1周もせず終了することを確認する
+        stop_event.set()
 
         mh._evaluate_lock_heartbeat_loop(lock_path, heartbeat_seconds=999999, stop_event=stop_event)
-        # 例外なく即座に戻ってくること（wait() が最初のチェックで True を返し抜ける）。
 
 
 class TestEvaluateLockCliExit3:
