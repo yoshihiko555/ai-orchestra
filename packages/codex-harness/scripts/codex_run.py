@@ -28,7 +28,7 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
-from harness_common import (  # noqa: E402
+from harness_common import (
     check_required_codex_files,
     coerce_validation_timeout,
     find_repo_root,
@@ -41,7 +41,7 @@ from harness_common import (  # noqa: E402
     verify_hooks_trust_against_hashes,
     write_atomic,
 )
-from harness_common import parse_events as _shared_parse_events  # noqa: E402
+from harness_common import parse_events as _shared_parse_events
 
 LABEL = "codex-run"
 DEFAULT_TIMEOUT_SECONDS = 600
@@ -149,8 +149,8 @@ def execute_codex(
         # NOTE: `codex exec` (0.142.x) has no --ask-for-approval flag; exec is
         # non-interactive and never prompts (verified via E2E).
         # Pin approval_policy=never so this non-interactive run keeps a strict,
-        # no-escalation sandbox regardless of the interactive default in
-        # `.codex/config.toml` (which is `on-failure` for human-approved runs).
+        # no-escalation sandbox regardless of what `.codex/config.toml` sets for
+        # interactive, human-approved runs (this project sets `on-request`).
         "-c",
         "approval_policy=never",
         "--output-schema",
@@ -162,8 +162,8 @@ def execute_codex(
     progress_path = run_dir / "progress.log"
     # events.jsonl / progress.log are live subprocess stream targets (not
     # pre-computed content), so they are written raw here and redacted in a
-    # post-run pass instead (see `_redact_run_artifacts_in_place`, called
-    # from main() once the subprocess has completed).
+    # post-run pass instead (see `redact_files_in_place`, called from main()
+    # once the subprocess has completed).
     with (
         open(events_path, "w", encoding="utf-8") as events_f,
         open(progress_path, "w", encoding="utf-8") as progress_f,
