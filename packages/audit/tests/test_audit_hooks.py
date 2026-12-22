@@ -32,11 +32,6 @@ audit_subagent_start = load_module(
 audit_subagent_end = load_module("audit_subagent_end", "packages/audit/hooks/audit-subagent-end.py")
 
 
-# ---------------------------------------------------------------------------
-# detect_route (from audit-route.py)
-# ---------------------------------------------------------------------------
-
-
 class TestDetectRoute:
     """`detect_route` のテスト。"""
 
@@ -96,11 +91,6 @@ class TestDetectRoute:
         assert route is None
 
 
-# ---------------------------------------------------------------------------
-# is_match (from audit-route.py)
-# ---------------------------------------------------------------------------
-
-
 class TestIsMatch:
     """`is_match` のテスト。"""
 
@@ -112,7 +102,6 @@ class TestIsMatch:
         """claude-direct 予測に対し aliases に登録された skill のみマッチすることを確認する。"""
         aliases = {"claude-direct": ["skill:commit", "skill:issue-fix"]}
         assert audit_route.is_match("claude-direct", "skill:commit", aliases)
-        # aliases に登録されていない skill はマッチしない
         assert not audit_route.is_match("claude-direct", "skill:unknown", aliases)
 
     def test_alias(self) -> None:
@@ -130,11 +119,6 @@ class TestIsMatch:
         assert not audit_route.is_match("codex", "", {})
 
 
-# ---------------------------------------------------------------------------
-# _parse_actual_route (from audit-route.py)
-# ---------------------------------------------------------------------------
-
-
 class TestParseActualRoute:
     """`_parse_actual_route` のテスト。"""
 
@@ -147,11 +131,6 @@ class TestParseActualRoute:
         """コロン無しの場合 detail が None になることを確認する。"""
         result = audit_route._parse_actual_route("claude-direct")
         assert result == {"tool": "claude-direct", "detail": None}
-
-
-# ---------------------------------------------------------------------------
-# CLI extraction (from audit-cli.py)
-# ---------------------------------------------------------------------------
 
 
 class TestExtractCodexPrompt:
@@ -487,9 +466,7 @@ class TestMaskHeredocBodies:
             "DOC\n"
             "git add codex-delegation.md"
         )
-        # 対比: マスクしない生の command には誤って複数行マッチしてしまう
         assert audit_cli.CODEX_EXEC_RE.search(cmd) is not None
-        # 本修正: heredoc 本文をマスクした文字列では検出されない
         masked = audit_cli._mask_heredoc_bodies(cmd)
         assert audit_cli.CODEX_EXEC_RE.search(masked) is None
 
@@ -646,11 +623,6 @@ class TestClassifyError:
         assert audit_cli._classify_error(1, "something else broke") == "unknown"
 
 
-# ---------------------------------------------------------------------------
-# select_expected_route (from audit-prompt.py)
-# ---------------------------------------------------------------------------
-
-
 class TestSelectExpectedRoute:
     """`select_expected_route` のテスト。"""
 
@@ -693,11 +665,6 @@ class TestSelectExpectedRoute:
             "単体テストを追加してください", config, policy
         )
         assert (route, rule) == ("codex", "agent:tester")
-
-
-# ---------------------------------------------------------------------------
-# main (from audit-route.py) — policy/config aliases の union 統合テスト
-# ---------------------------------------------------------------------------
 
 
 class TestMainAliasUnion:
@@ -755,14 +722,8 @@ class TestMainAliasUnion:
         audit_route.main()
 
         assert captured["type"] == "route_decision"
-        # union されていれば task:code-reviewer 経由でマッチする
         assert captured["payload"]["matched"] is True
         assert captured["payload"]["actual"] == {"tool": "task", "detail": "code-reviewer"}
-
-
-# ---------------------------------------------------------------------------
-# main (from audit-cli.py) — PROMPT_FILE 形式の cli_call 記録統合テスト
-# ---------------------------------------------------------------------------
 
 
 class TestMainCliCallPromptFile:
@@ -1227,7 +1188,6 @@ class TestMaskQuotedNewlines:
         cmd = (
             "printf '%s\\n' 'Example:\ncodex exec --full-auto \"not run\" < /dev/null 2>/dev/null'"
         )
-        # 対比: マスクしない生の command には誤って複数行マッチしてしまう
         assert audit_cli.CODEX_EXEC_RE.search(cmd) is not None
         masked = audit_cli._detection_command(cmd)
         assert audit_cli.CODEX_EXEC_RE.search(masked) is None
@@ -1282,12 +1242,6 @@ class TestMaskHeredocBodiesPerformance:
         audit_cli._mask_heredoc_bodies(command)
         elapsed = time.monotonic() - start
         assert elapsed < 1.0
-
-
-# ---------------------------------------------------------------------------
-# 入力種別・起動元スキル・内部エージェントの終了（audit-prompt / audit-route /
-# audit-subagent-start / audit-subagent-end）
-# ---------------------------------------------------------------------------
 
 
 def _make_project(tmp_path: Path) -> Path:

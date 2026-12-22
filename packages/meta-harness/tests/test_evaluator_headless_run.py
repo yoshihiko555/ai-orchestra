@@ -120,7 +120,7 @@ class TestCheckHeadlessRunOutcome:
         _write_result_event(
             events_path, {"type": "result", "subtype": "success", "is_error": False}
         )
-        ev._check_headless_run_outcome(_completed(0), events_path)  # 例外が出なければ OK
+        ev._check_headless_run_outcome(_completed(0), events_path)
 
     def test_is_error_true_forces_error(self, tmp_path: Path) -> None:
         events_path = tmp_path / "events.jsonl"
@@ -377,9 +377,9 @@ class TestScenarioExecutionEnvelope:
         assert execution["max_output_tokens_source"] == "global"
 
     def test_execution_snapshot_treats_null_output_tokens_default_as_4096(self) -> None:
-        # Issue #261 PR2 review round 3: both models must be pinned (and present in
-        # model_allowlist) or evaluator_execution_snapshot() now fails closed before
-        # this null-output-tokens-fallback concern can even be exercised.
+        # Both models must be pinned (and present in model_allowlist) or
+        # evaluator_execution_snapshot() fails closed before this null-output-tokens-fallback
+        # concern can even be exercised.
         snapshot = ev.evaluator_execution_snapshot(
             {
                 "scenario_run": {"max_output_tokens_default": None},
@@ -467,14 +467,12 @@ class TestScenarioExecutionEnvelope:
         "override",
         [
             # judge.tool changes the scoring path (claude-bare vs codex) with no other
-            # config change, so it alone must stale prior evaluator_hash-scoped runs
-            # (CodeRabbit High, PR #265).
+            # config change, so it alone must stale prior evaluator_hash-scoped runs.
             {"judge": {"tool": "codex"}},
-            # A model repin must also extend model_allowlist, or the fail-closed guard
-            # (Issue #261 PR2 review round 2) would reject the config outright before a
-            # hash could even be computed. Round 4 additionally requires
-            # evaluate.model == judge.model, so both must move together -- see the
-            # dedicated fail-closed tests below for the unpinned/mismatched cases.
+            # A model repin must also extend model_allowlist, or the fail-closed guard would
+            # reject the config outright before a hash could even be computed. evaluate.model ==
+            # judge.model is also required, so both must move together -- see the dedicated
+            # fail-closed tests below for the unpinned/mismatched cases.
             {
                 "judge": {"model": "claude-opus-4-8"},
                 "evaluate": {
@@ -495,8 +493,8 @@ class TestScenarioExecutionEnvelope:
             # (Issue #356).
             {"evaluate": {"isolation": {"broker": {"input_bytes_per_token": 2}}}},
             # A token-cap-only change must also stale prior evaluator_hash-scoped runs
-            # (Issue #356 CodeRabbit High follow-up): different max_total_tokens budgets
-            # produce runs whose cost/quality are not comparable.
+            # (Issue #356): different max_total_tokens budgets produce runs whose cost/quality
+            # are not comparable.
             {"evaluate": {"isolation": {"broker": {"max_total_tokens": 250000}}}},
             {"scenario_run": {"max_budget_usd_default": 54.0}},
         ],

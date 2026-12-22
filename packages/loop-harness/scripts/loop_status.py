@@ -25,17 +25,17 @@ _LIB_DIR = _SCRIPT_DIR.parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import loop_common as lc  # noqa: E402
-import loop_definition as ld  # noqa: E402
+import loop_common as lc
+import loop_definition as ld
 
 DEFAULT_PURGE_AFTER_DAYS = 30
 DEFAULT_JOURNAL_LINES = 10
 
-# SN2: suffix for a purged loop's lightweight tombstone file, written directly under
-# `.claude/loop/` (never inside a per-loop dir, so it survives that dir's `rmtree`). Mirrors
-# `loop_scheduler._EXIT_FOREIGN_LEASE`'s precedent of a shared literal kept local in each
-# sibling script instead of a script-to-script import (`loop_scheduler.py` reads this same
-# suffix to exclude tombstoned loop_ids from discovery; see its `_tombstoned_loop_ids`).
+# Suffix for a purged loop's lightweight tombstone file, written directly under
+# `.claude/loop/` (never inside a per-loop dir, so it survives that dir's `rmtree`).
+# As with `loop_scheduler._EXIT_FOREIGN_LEASE`, the literal is kept local in each
+# sibling script instead of a script-to-script import (`loop_scheduler.py` reads the
+# same suffix to exclude tombstoned loop_ids; see its `_tombstoned_loop_ids`).
 _TOMBSTONE_SUFFIX = ".tombstone.json"
 
 # 通常 purge の対象（完了として確定した状態のみ）。`stopped`（安全停止）は人間の調査を要するため
@@ -109,7 +109,7 @@ def _run_untombstone(args: argparse.Namespace, project: str) -> int:
     the tombstone the instant after this removes it.
     """
     try:
-        lc._validate_safe_id("loop_id", args.loop_id)  # noqa: SLF001 - reuse shared id-safety guard
+        lc._validate_safe_id("loop_id", args.loop_id)  # reuse shared id-safety guard
     except ValueError as exc:
         print(f"loop_status: {exc}", file=sys.stderr)
         return 1
@@ -200,7 +200,7 @@ def _purge_if_still_safe(loop_id: str, project_dir: str) -> None:
             fd = os.open(lock_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, lc.FILE_MODE)
             created_placeholder = True
         except FileExistsError:
-            fd = lc._open_lock_for_update(lock_file)  # noqa: SLF001 - reuse shared lock-open helper
+            fd = lc._open_lock_for_update(lock_file)  # reuse shared lock-open helper
         if fd is None:
             _purge_if_state_allows(loop_id, project_dir)
             return
@@ -286,9 +286,6 @@ def _nested(source: dict[str, Any], path: tuple[str, ...], default: Any) -> Any:
     return current
 
 
-# -- shared traversal helpers ---------------------------------------------------------------
-
-
 def _iter_loop_dirs(project_dir: str) -> list[Path]:
     """Return sorted `.claude/loop/<loop_id>/` directories (root-worktree side)."""
     root = lc.loop_root(project_dir)
@@ -303,9 +300,6 @@ def _try_load_state(loop_id: str, project_dir: str) -> lc.LoopState | None:
         return lc.load_state(loop_id, project_dir)
     except lc.LoopHarnessError:
         return None
-
-
-# -- 4.1 節: list -----------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -429,7 +423,7 @@ def _max_iterations_for(state: lc.LoopState, project_dir: str) -> int:
     """Resolve `guards.max_iterations` for the loop's current phase (definition override or config)."""
     config = ld.load_config(project_dir)
     phase_def = _phase_definition_or_none(state, project_dir)
-    return lc._phase_max_iterations(phase_def, config)  # noqa: SLF001 - shared guard-resolution logic
+    return lc._phase_max_iterations(phase_def, config)  # shared guard-resolution logic
 
 
 def _phase_definition_or_none(state: lc.LoopState, project_dir: str) -> Any | None:
@@ -494,9 +488,6 @@ def render_json(summaries: list[LoopSummary]) -> str:
     )
 
 
-# -- 4.2 節: show -----------------------------------------------------------------------------
-
-
 def _read_journal_entries(loop_id: str, project_dir: str) -> list[dict[str, Any]]:
     """Read all journal.jsonl entries in file order (oldest first); skip malformed lines."""
     path = lc.journal_path(loop_id, project_dir)
@@ -524,7 +515,7 @@ def load_show_data(
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Return (state.json dict, selected journal entries) for `show` (raises if loop_id unknown)."""
     state = lc.load_state(loop_id, project_dir)
-    state_dict = lc._state_to_dict(state)  # noqa: SLF001 - reuse the canonical serialization
+    state_dict = lc._state_to_dict(state)  # reuse the canonical serialization
     entries = _read_journal_entries(loop_id, project_dir)
     if not full_journal and journal_lines >= 0:
         entries = entries[-journal_lines:] if journal_lines > 0 else []
@@ -549,9 +540,6 @@ def format_show(
     label = "full journal" if full_journal else f"last {len(journal_entries)} journal entries"
     journal_text = "\n".join(json.dumps(entry, ensure_ascii=False) for entry in journal_entries)
     return f"{state_text}\n\n--- {label} ---\n{journal_text}"
-
-
-# -- 4.3 節: purge ----------------------------------------------------------------------------
 
 
 def purge_candidates(
@@ -678,7 +666,7 @@ def _write_tombstone(loop_id: str, project_dir: str, state: lc.LoopState | None)
     }
     path = lc.loop_root(project_dir) / f"{real_loop_id}{_TOMBSTONE_SUFFIX}"
     try:
-        lc._write_text(path, json.dumps(payload, ensure_ascii=False))  # noqa: SLF001 - reuse shared atomic writer (RH3)
+        lc._write_text(path, json.dumps(payload, ensure_ascii=False))  # reuse shared atomic writer
     except OSError as exc:
         raise lc.LoopHarnessError(
             f"failed to write purge tombstone for {real_loop_id!r}: {exc}"

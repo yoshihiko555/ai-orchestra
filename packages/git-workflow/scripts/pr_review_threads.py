@@ -115,9 +115,6 @@ class GhCommandError(RuntimeError):
         self.detail = detail
 
 
-# --- subprocess helpers -----------------------------------------------------
-
-
 def _run(
     cmd: list[str], *, timeout: int, cwd: str | None = None
 ) -> subprocess.CompletedProcess[str]:
@@ -170,9 +167,6 @@ def _raise_on_graphql_errors(payload: Any) -> dict[str, Any]:
     if errors:
         raise GhCommandError("graphql_error", json.dumps(errors, ensure_ascii=False))
     return payload
-
-
-# --- loop-harness integration (optional) ------------------------------------
 
 
 def _import_pr_review_wait() -> Any | None:
@@ -237,9 +231,6 @@ def _raw_for_origin_check(
     return _pseudo_raw_from_graphql_comment(raw)
 
 
-# --- repo / PR resolution ----------------------------------------------------
-
-
 def resolve_repo(timeout: int, *, cwd: str | None = None) -> tuple[str, str]:
     """Resolve the target repo's `owner, name` via `gh repo view` (no explicit `-R`).
 
@@ -285,9 +276,6 @@ def detect_pr(timeout: int) -> dict[str, Any]:
         raise GhCommandError("multiple_open_prs", f"Multiple open PRs found for branch '{branch}'.")
     pr = prs[0]
     return {"pr_number": pr["number"], "url": pr["url"], "title": pr["title"]}
-
-
-# --- fetch: review threads + issue comments ---------------------------------
 
 
 def _fetch_review_threads_page(
@@ -536,7 +524,7 @@ def fetch_review_threads(pr_number: int, project_dir: str, timeout: int) -> dict
         config = prw_module.load_pr_review_config(project_dir)
     except prw_module.ConfigError as exc:
         return _allowlist_error(exc)
-    except Exception as exc:  # noqa: BLE001 - convert any unexpected config-loading
+    except Exception as exc:  # convert any unexpected config-loading
         # failure (e.g. malformed YAML in loop-harness.local.yaml) to the same JSON
         # error contract instead of letting it crash as a raw traceback.
         return {"error": "pr_review_config_invalid", "detail": str(exc)}
@@ -552,9 +540,6 @@ def fetch_review_threads(pr_number: int, project_dir: str, timeout: int) -> dict
         rest_comments_by_id,
         origin_verified=True,
     )
-
-
-# --- reply / resolve ---------------------------------------------------------
 
 
 def reply_to_comment(
@@ -598,9 +583,6 @@ def resolve_thread(thread_id: str, timeout: int) -> dict[str, Any]:
     payload = _raise_on_graphql_errors(_run_gh_json(cmd, timeout))
     thread = payload["data"]["resolveReviewThread"]["thread"]
     return {"thread_id": thread["id"], "is_resolved": bool(thread["isResolved"])}
-
-
-# --- CLI ----------------------------------------------------------------------
 
 
 def _error_payload(exc: GhCommandError) -> dict[str, Any]:

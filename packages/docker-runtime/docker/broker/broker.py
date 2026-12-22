@@ -42,7 +42,7 @@ ALLOWED_CLIENT_BETAS = frozenset(
 )
 COUNT_TOKENS_PATH = "/v1/messages/count_tokens"
 # Betas whose "read-only, no pricing-ceiling impact" justification only holds on the
-# count_tokens endpoint; forwarding them on billable `/v1/messages` is refused (PR #446 Codex).
+# count_tokens endpoint; forwarding them on billable `/v1/messages` is refused.
 COUNT_TOKENS_ONLY_BETAS = frozenset({"token-counting-2024-11-01"})
 TOKEN_PATH = Path("/run/secrets/oauth-token")
 METRICS_PATH = Path("/run/state/metrics.json")
@@ -55,18 +55,18 @@ INPUT_BYTES_PER_TOKEN_ENV_NAMES = (
     "DR_BROKER_INPUT_BYTES_PER_TOKEN",
     "MH_BROKER_INPUT_BYTES_PER_TOKEN",
 )
-# Fail-safe for callers that never wire INPUT_BYTES_PER_TOKEN_ENV_NAMES (for example,
-# loop-harness today): preserve the historical 1:1 byte-to-token accounting.
-# Meta-harness wires it in packages/meta-harness/lib/scenario_docker_profile.py::broker_env();
-# its rationale lives with value 3 in DEFAULTS and both meta-harness.yaml files, not here.
+# Fail-safe for callers that never wire INPUT_BYTES_PER_TOKEN_ENV_NAMES: preserve
+# the historical 1:1 byte-to-token accounting. Meta-harness wires it in
+# packages/meta-harness/lib/scenario_docker_profile.py::broker_env() and loop-harness
+# in loop_docker_broker.py. The rationale for meta-harness's value 3 lives with it in
+# DEFAULTS and both meta-harness.yaml files, not here.
 DEFAULT_INPUT_BYTES_PER_TOKEN = 1
 ALLOWED_PATHS = frozenset({"/v1/messages", "/v1/messages/count_tokens"})
 # Request body fields that can attach a price multiplier to an otherwise-allowlisted
-# model (Issue #261 PR2 review round 6, High). The broker's fixed
-# pricing_upper_bound_usd_per_million ceiling is calibrated for the plain per-model
-# rate only, so these are rejected outright (fail-closed) rather than validated
-# against a menu -- there is no legitimate reason for the evaluation harness CLI to
-# ever send them.
+# model. The broker's fixed pricing_upper_bound_usd_per_million ceiling is calibrated
+# for the plain per-model rate only, so these are rejected outright (fail-closed)
+# rather than validated against a menu -- there is no legitimate reason for the
+# evaluation harness CLI to ever send them (Issue #261).
 REJECTED_PRICE_MODIFIER_FIELDS = frozenset({"inference_geo", "service_tier", "speed"})
 ALLOWED_QUERIES = frozenset({"beta=true"})
 BUDGET_TOKEN_REJECT_REASON = "request token upper bound exceeds the remaining run budget"
@@ -289,22 +289,20 @@ class BrokerState:
             return 429, "request body must be a JSON object"
         output_tokens = 0
         # The model allowlist gates both billable paths, not just /v1/messages: a
-        # /v1/messages/count_tokens call also spends input-token accounting (Issue #261
-        # PR2 review round 3) and, unchecked, would let a candidate confirm an
-        # out-of-allowlist model is reachable without ever tripping the /v1/messages
-        # rejection.
+        # /v1/messages/count_tokens call also spends input-token accounting (Issue #261)
+        # and, unchecked, would let a candidate confirm an out-of-allowlist model is
+        # reachable without ever tripping the /v1/messages rejection.
         if path in ("/v1/messages", "/v1/messages/count_tokens"):
             if self.model_allowlist is not None:
                 model = payload.get("model")
                 if not isinstance(model, str) or model not in self.model_allowlist:
                     return 400, "request model is not in the broker model allowlist"
-            # Pricing upper-bound soundness (Issue #261 PR2 review round 6, High): known
-            # fields that can attach a price multiplier to an otherwise-allowlisted model
-            # (e.g. a non-default inference region or a priority service tier) are
-            # rejected outright rather than allowlisted, since the broker's fixed
-            # pricing_upper_bound_usd_per_million ceiling is calibrated for the plain
-            # per-model rate only. The evaluation harness CLI never sends these fields, so
-            # this cannot cause a false rejection of a legitimate run.
+            # Pricing upper-bound soundness (Issue #261): known fields that can attach a price
+            # multiplier to an otherwise-allowlisted model (e.g. a non-default inference region
+            # or a priority service tier) are rejected outright rather than allowlisted, since
+            # the broker's fixed pricing_upper_bound_usd_per_million ceiling is calibrated for
+            # the plain per-model rate only. The evaluation harness CLI never sends these
+            # fields, so this cannot cause a false rejection of a legitimate run.
             present_price_modifiers = sorted(REJECTED_PRICE_MODIFIER_FIELDS & payload.keys())
             if present_price_modifiers:
                 return (
@@ -490,7 +488,7 @@ class BrokerHandler(BaseHTTPRequestHandler):
     def state(self) -> BrokerState:
         return self.server.state  # type: ignore[attr-defined,no-any-return]
 
-    def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+    def do_GET(self) -> None:  # BaseHTTPRequestHandler API
         self.close_connection = True
         if self.path != "/healthz":
             self._json_error(404, "not found")
@@ -504,7 +502,7 @@ class BrokerHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+    def do_POST(self) -> None:  # BaseHTTPRequestHandler API
         self.close_connection = True
         self._headers_sent = False
         path, separator, query = self.path.partition("?")

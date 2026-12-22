@@ -50,13 +50,11 @@ setup:
     rm -f .meta-harness/config-answer.json
 command_timeout_ms: 60000
 critical:
-  # gate（実行成立性 = 成果物の存在）: train（resolve-effective-config）と同一方針。
   - id: config-answer-exists-holdout
     text: "config-answer.json が生成される"
     oracle: artifact_exists
     path: ".meta-harness/config-answer.json"
 graded:
-  # graded（出来栄え = 上書きされたキーの正誤）: codex.model は local が優先される。
   - id: config-answer-overridden-key-correct-holdout
     text: "codex.model（local に存在するキー）の value/source_file が local ファイル優先で
       正しく判定されている"

@@ -19,11 +19,11 @@ _DOCKER_RUNTIME_LIB = _PACKAGE_DIR.parent / "docker-runtime" / "lib"
 if str(_DOCKER_RUNTIME_LIB) not in sys.path:
     sys.path.insert(0, str(_DOCKER_RUNTIME_LIB))
 
-import docker_runtime_cli as runtime_cli  # noqa: E402
-import docker_runtime_credentials as credentials  # noqa: E402
-import docker_runtime_lifecycle as lifecycle  # noqa: E402
-import docker_runtime_profile as runtime_profile  # noqa: E402
-import loop_docker_config as docker_config  # noqa: E402
+import docker_runtime_cli as runtime_cli
+import docker_runtime_credentials as credentials
+import docker_runtime_lifecycle as lifecycle
+import docker_runtime_profile as runtime_profile
+import loop_docker_config as docker_config
 
 SubprocessRunner = Callable[..., subprocess.CompletedProcess]
 

@@ -55,7 +55,6 @@ def _load_answer_json(candidate: str) -> object | None:
     try:
         return json.loads(candidate, strict=False)
     except (ValueError, RecursionError):
-        # モデルが引用したコードの不正なエスケープだけを救済する。
         try:
             return json.loads(_escape_invalid_backslashes(candidate), strict=False)
         except (ValueError, RecursionError):

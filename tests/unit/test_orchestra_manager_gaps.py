@@ -81,11 +81,10 @@ class TestUninstallDryRunDoesNotTouchSettings:
         manager = OrchestraManager(orchestra_dir)
         manager.uninstall("mypkg", str(project_dir), dry_run=True)
 
-        # settings.local.json はバイト単位で不変（書き込まれていない）
+        # settings.local.json は書き込まれていない（mtime とパース結果が不変）
         assert settings_path.stat().st_mtime == settings_mtime_before
         assert json.loads(settings_path.read_text()) == original_settings
 
-        # orchestra.json も dry-run では書き換わらない
         orch_after = json.loads((claude_dir / "orchestra.json").read_text())
         assert orch_after["installed_packages"] == ["mypkg"]
 

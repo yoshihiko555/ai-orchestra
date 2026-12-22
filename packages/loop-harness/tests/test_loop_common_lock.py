@@ -229,8 +229,6 @@ def test_replace_lock_blocks_on_concurrent_flock_holder_when_file_present(
     thread.start()
     try:
         time.sleep(0.2)
-        # While this test still holds the flock, resume()'s `_replace_lock` write must be
-        # blocked, not racing ahead to overwrite lock.json underneath it.
         assert events == []
         events.append("released")
     finally:
@@ -271,7 +269,6 @@ def test_resume_blocks_while_coord_lock_is_held_by_a_concurrent_purge(
     thread.start()
     try:
         time.sleep(0.2)
-        # While this test still holds the coord lock, resume() must remain blocked.
         assert events == []
         events.append("released")
     finally:

@@ -42,7 +42,6 @@ class TestFileSync:
     def test_updated_file_synced(self, e2e_project: Path, orchestra_dir: Path) -> None:
         """#26: orchestra 側のファイル更新で差分同期"""
         _setup_essential(e2e_project)
-        # Touch a config file to trigger sync
         config_file = orchestra_dir / "packages" / "core" / "config" / "task-memory.yaml"
         original_mtime = config_file.stat().st_mtime
         try:
@@ -107,7 +106,6 @@ class TestStaleCleanup:
     def test_stale_file_removed(self, e2e_project: Path) -> None:
         """#29: synced_files にあるがマニフェストにないファイルが削除"""
         _setup_essential(e2e_project)
-        # Create a fake synced file and add to synced_files
         fake_dir = e2e_project / ".claude" / "skills" / "fake-stale"
         fake_dir.mkdir(parents=True, exist_ok=True)
         (fake_dir / "SKILL.md").write_text("stale", encoding="utf-8")
@@ -131,7 +129,6 @@ class TestStaleCleanup:
         local_file = config_dir / "test.local.yaml"
         local_file.write_text("test: true\n", encoding="utf-8")
 
-        # Add to synced_files (simulate it was tracked)
         orch_path = e2e_project / ".claude" / "orchestra.json"
         orch = json.loads(orch_path.read_text(encoding="utf-8"))
         orch["synced_files"] = orch.get("synced_files", []) + [
@@ -154,7 +151,6 @@ class TestStaleCleanup:
         run_orchex("install", "codex-suggestions", project=e2e_project)
         run_session_start(e2e_project, "s30b-1")
 
-        # facet build で codex-delegation ルールが生成されていることを確認
         rule_file = e2e_project / ".claude" / "rules" / "codex-delegation.md"
         assert rule_file.is_file()
 
@@ -168,7 +164,6 @@ class TestStaleCleanup:
             json.dumps(orch, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
 
-        # SessionStart: stale cleanup が走るが、facet 管理パスは削除されない
         run_session_start(e2e_project, "s30b-2")
         assert rule_file.is_file(), "facet 管理の rules ファイルが stale cleanup で削除された"
 
@@ -178,8 +173,7 @@ class TestStaleCleanup:
         run_orchex("install", "codex-suggestions", project=e2e_project)
         run_session_start(e2e_project, "s30c-1")
 
-        # knowledge を持つスキルの references が存在する場合のテスト
-        # codex-system スキルに references があれば検証、なければ SKILL.md で代替検証
+        # このテストが検証するのは codex-system の SKILL.md だけで、references は検査しない
         codex_skill = e2e_project / ".claude" / "skills" / "codex-system" / "SKILL.md"
         assert codex_skill.is_file()
 
@@ -193,7 +187,6 @@ class TestStaleCleanup:
             json.dumps(orch, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
 
-        # SessionStart: stale cleanup が走るが、facet 管理パスは削除されない
         run_session_start(e2e_project, "s30c-2")
         assert codex_skill.is_file(), "facet 管理の SKILL.md が stale cleanup で削除された"
 
@@ -203,15 +196,12 @@ class TestStaleCleanup:
         run_orchex("install", "codex-suggestions", project=e2e_project)
         run_session_start(e2e_project, "s31a")
 
-        # Verify codex skill exists before uninstall
         codex_skill = e2e_project / ".claude" / "skills" / "codex-system" / "SKILL.md"
         assert codex_skill.exists()
 
-        # Uninstall removes package from orchestra.json
         result = run_orchex("uninstall", "codex-suggestions", project=e2e_project)
         assert result.returncode == 0
 
-        # SessionStart rebuilds facets — stale skill is cleaned up
         result = run_session_start(e2e_project, "s31b")
         assert result.returncode == 0
         assert not codex_skill.exists()
@@ -298,7 +288,7 @@ class TestCoddHookSync:
         validate_hook = _find_hook(pre, "codd-validate-precommit.py", "Bash")
         assert scan_hook is not None
         assert validate_hook is not None
-        # T3: 内部サブプロセス（scan/validate 最大60秒）を kill しないよう timeout を揃える
+        # 内部サブプロセス（scan 最大60秒、validate は共有予算75秒）を kill しないよう timeout を揃える
         assert scan_hook["timeout"] == 90
         assert validate_hook["timeout"] == 90
 
@@ -325,7 +315,6 @@ class TestCoddHookSync:
         settings_path = e2e_project / ".claude" / "settings.local.json"
         settings = json.loads(settings_path.read_text(encoding="utf-8"))
 
-        # 既存登録の timeout を意図的に古い既定値（5）へ書き換える
         for entry in settings["hooks"].get("PostToolUse", []):
             for hook in entry.get("hooks", []):
                 if "codd-scan-postedit.py" in hook.get("command", ""):

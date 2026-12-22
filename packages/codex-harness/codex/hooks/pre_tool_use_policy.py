@@ -36,15 +36,19 @@ from typing import Any
 
 COMMAND_LIKE_KEYS = ("command", "cmd", "script")
 
-# Allows a bounded number of option/flag tokens (e.g. ``-C ..``,
-# ``--no-pager``, ``--git-dir=/path``) to appear between a base command
-# and its subcommand, so that flag insertion cannot be used to dodge the
-# plain ``\bgit\s+push\b``-style patterns below (e.g. ``git -C .. push``).
-# This is intentionally narrow: it only skips tokens that look like
-# options (start with ``-``), not arbitrary subcommands, to avoid
-# matching across unrelated command chains (e.g. ``git log | grep push``).
+# Both option token groups match up to four tokens so inserting flags cannot
+# dodge the patterns. The _REQUIRED variants need at least one token.
+# For gh, docker, kubectl, and terraform, any flag may take one following
+# word that does not start with a dash.
 _OPTION_TOKENS = r"(?:-\S+(?:\s+(?!-)\S+)?\s+){0,4}"
 _OPTION_TOKENS_REQUIRED = r"(?:-\S+(?:\s+(?!-)\S+)?\s+){1,4}"
+
+# Flags known to take no value must not swallow a word, or `git --no-pager log push` reads as a
+# push. `-p`/`-P` stay out: they also occur inside a joined `-c core.sshCommand=ssh -p 22`.
+_GIT_BARE_FLAG = r"--(?:no-pager|paginate|bare|no-replace-objects|no-optional-locks)\s+"
+_GIT_OPTION_TOKEN = rf"(?:{_GIT_BARE_FLAG}|(?!{_GIT_BARE_FLAG})-\S+(?:\s+(?!-)\S+)?\s+)"
+_GIT_OPTION_TOKENS = rf"(?:{_GIT_OPTION_TOKEN}){{0,4}}"
+_GIT_OPTION_TOKENS_REQUIRED = rf"(?:{_GIT_OPTION_TOKEN}){{1,4}}"
 
 # Spelling/ordering variants of the `-rf` flag pair that a plain `-rf`
 # literal would miss: `-fr` (reversed short flags), `-r -f` / `-f -r`
@@ -80,12 +84,12 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "git force-push",
         re.compile(
-            rf"\bgit\s+{_OPTION_TOKENS}push\b[^\n]*\s"
+            rf"\bgit\s+{_GIT_OPTION_TOKENS}push\b[^\n]*\s"
             r"(?:--force(?:=|\s|$)|--force-with-lease(?:=|\s|$)|"
             r"--force-if-includes(?:=|\s|$)|-f(?:\s|$))"
         ),
     ),
-    ("git option-prefixed push", re.compile(rf"\bgit\s+{_OPTION_TOKENS_REQUIRED}push\b")),
+    ("git option-prefixed push", re.compile(rf"\bgit\s+{_GIT_OPTION_TOKENS_REQUIRED}push\b")),
     (
         "gh option-prefixed PR creation",
         re.compile(

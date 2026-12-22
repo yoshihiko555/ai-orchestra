@@ -108,9 +108,8 @@ def test_scenario_command_applies_complete_security_profile_and_mount_order(
     assert mount_values[1].endswith("readonly")
     assert "/var/run/docker.sock" not in rendered
     assert "/run/docker.sock" not in rendered
-    # Codex review, PR #262, High: sweep_stale_resources() filters on
-    # `label={docker_label}=run`; without this label a crashed driver's scenario container is
-    # invisible to the next run's stale-resource sweep.
+    # sweep_stale_resources() filters on `label={docker_label}=run`; without this label a
+    # crashed driver's scenario container is invisible to the next run's stale-resource sweep.
     assert "--label ai.orchestra.loop-harness=run" in rendered
 
 

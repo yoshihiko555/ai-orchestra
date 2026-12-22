@@ -45,31 +45,23 @@ class TestFindTomlSection:
         assert toml_merge.find_toml_section(content, "b") == (5, 7)
 
     def test_triple_double_quoted_string_body_not_mistaken_for_header(self) -> None:
-        # R12: a bracketed-looking line quoted *inside* a multi-line """
-        # string literal must not be treated as a section header.
         content = '[a]\nx = """\n[b]\nnot a real section\n"""\n[c]\ny = 2\n'
         assert toml_merge.find_toml_section(content, "a") == (0, 5)
         assert toml_merge.find_toml_section(content, "b") is None
         assert toml_merge.find_toml_section(content, "c") == (5, 7)
 
     def test_triple_single_quoted_string_body_not_mistaken_for_header(self) -> None:
-        # Same as above but for the ''' literal string variant.
         content = "[a]\nx = '''\n[b]\nnot a real section\n'''\n[c]\ny = 2\n"
         assert toml_merge.find_toml_section(content, "a") == (0, 5)
         assert toml_merge.find_toml_section(content, "b") is None
         assert toml_merge.find_toml_section(content, "c") == (5, 7)
 
     def test_single_line_triple_quoted_string_does_not_start_continuation(self) -> None:
-        # A """...""" string fully opened and closed on one line must not
-        # put subsequent lines into "inside a string" mode.
         content = '[a]\nx = """inline"""\n[b]\ny = 2\n'
         assert toml_merge.find_toml_section(content, "a") == (0, 2)
         assert toml_merge.find_toml_section(content, "b") == (2, 4)
 
     def test_multiline_string_body_ending_with_bracket_does_not_skip_next_header(self) -> None:
-        # N4 (review repro): a line *inside* a multi-line """ string that
-        # happens to end with "[" must not leak continuation state into the
-        # real header that follows the string's closing delimiter.
         content = '[a]\ns = """\ntext ending with [\n"""\n[b]\ny = 2\n'
         assert toml_merge.find_toml_section(content, "a") == (0, 4)
         assert toml_merge.find_toml_section(content, "b") == (4, 6)
@@ -77,12 +69,9 @@ class TestFindTomlSection:
     def test_triple_quote_opening_line_ending_with_bracket_does_not_leak_continuation(
         self,
     ) -> None:
-        # N4: when the *opening* delimiter line itself ends with one of the
-        # continuation suffixes ("[", ",", "\\"), in_continuation must be
-        # reset by the triple-quote-open detection so it is not carried
-        # across the whole string body and past its closing line, which
-        # would otherwise cause the real header right after the string to be
-        # misdetected as still "inside a continuation" and skipped.
+        # When the *opening* delimiter line itself ends with a continuation suffix ("[", ",", "\\"),
+        # the triple-quote-open detection must reset in_continuation; otherwise it is carried past the
+        # string's closing line and the real header right after the string is skipped.
         content = '[a]\ns = """[\ntext\n"""\n[b]\ny = 2\n'
         assert toml_merge.find_toml_section(content, "a") == (0, 4)
         assert toml_merge.find_toml_section(content, "b") == (4, 6)

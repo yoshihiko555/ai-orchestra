@@ -252,7 +252,6 @@ def get_agent_tool(agent_name: str, config: dict) -> str:
     if tool in ("api", "antigravity"):
         return resolve_agent_routing(agent_name, config)["tool"]
 
-    # CLI 無効時のフォールバック
     if tool == "codex" and not is_cli_enabled("codex", config):
         return "claude-direct"
 
@@ -713,10 +712,6 @@ def get_field(data: dict, key: str) -> str:
     return str(data.get(key) or "")
 
 
-# ---------------------------------------------------------------------------
-# Claude Code ハーネスペイロード判定
-# ---------------------------------------------------------------------------
-
 TASK_NOTIFICATION_TAG = "<task-notification>"
 AGENT_MESSAGE_TAG_PREFIX = "<agent-message"
 
@@ -761,10 +756,6 @@ def is_harness_prompt(prompt: str) -> bool:
     next_char = head[len(AGENT_MESSAGE_TAG_PREFIX) : len(AGENT_MESSAGE_TAG_PREFIX) + 1]
     return next_char == ">" or next_char.isspace()
 
-
-# ---------------------------------------------------------------------------
-# テストファイル判定
-# ---------------------------------------------------------------------------
 
 _ANY_TEST_DIR_PATTERN = re.compile(r"(^|/)(tests?|__tests__)(/|$)")
 _PYTHON_TEST_FILENAME_SOURCE = r"(?:test_[^/]+|[^/]+_test)\.py"
@@ -824,11 +815,6 @@ def is_test_path(
     return bool(_JS_TEST_PATH_PATTERN.search(normalized))
 
 
-# ---------------------------------------------------------------------------
-# シンボリックリンクをたどらないファイル読み取り
-# ---------------------------------------------------------------------------
-
-
 @contextmanager
 def open_directory_nofollow(
     root: str | os.PathLike[str], parts: Sequence[str], *, create: bool = False
@@ -864,11 +850,6 @@ def read_regular_file_bytes(directory_fd: int, name: str, max_bytes: int) -> byt
     return raw
 
 
-# ---------------------------------------------------------------------------
-# JSON ファイル操作
-# ---------------------------------------------------------------------------
-
-
 def read_json_safe(path: str) -> dict:
     """JSON ファイルを読み込み、失敗時は空辞書を返す。"""
     try:
@@ -891,7 +872,7 @@ def write_json(path: str, data: dict) -> None:
             existing_mode = stat.S_IMODE(os.stat(path).st_mode)
             os.chmod(tmp_path, existing_mode)
         except FileNotFoundError:
-            pass  # 新規作成時はデフォルト（umask）のまま
+            pass
         os.replace(tmp_path, path)
     except Exception:
         if os.path.exists(tmp_path):
@@ -903,11 +884,6 @@ def append_jsonl(path: str, record: dict) -> None:
     """dict を JSONL ファイルに追記する。"""
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
-
-
-# ---------------------------------------------------------------------------
-# ネスト構造からの値検索
-# ---------------------------------------------------------------------------
 
 
 def find_first_text(node: Any, keys: set[str]) -> str:
@@ -953,11 +929,6 @@ def find_first_int(node: Any, keys: set[str]) -> int | None:
     return None
 
 
-# ---------------------------------------------------------------------------
-# sys.path ヘルパー
-# ---------------------------------------------------------------------------
-
-
 def ensure_package_path(package_name: str, subdir: str = "hooks") -> None:
     """$AI_ORCHESTRA_DIR/packages/{package_name}/{subdir} を sys.path に追加する。"""
     orchestra_dir = os.environ.get("AI_ORCHESTRA_DIR", "")
@@ -966,11 +937,6 @@ def ensure_package_path(package_name: str, subdir: str = "hooks") -> None:
     path = os.path.join(orchestra_dir, "packages", package_name, subdir)
     if path not in sys.path:
         sys.path.insert(0, path)
-
-
-# ---------------------------------------------------------------------------
-# エラーハンドリング
-# ---------------------------------------------------------------------------
 
 
 def safe_hook_execution(func: Callable[[], None]) -> Callable[[], None]:
@@ -985,11 +951,6 @@ def safe_hook_execution(func: Callable[[], None]) -> Callable[[], None]:
             sys.exit(0)
 
     return wrapper
-
-
-# ---------------------------------------------------------------------------
-# 統一イベントログ
-# ---------------------------------------------------------------------------
 
 
 def try_append_event(

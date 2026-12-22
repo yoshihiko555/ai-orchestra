@@ -175,8 +175,6 @@ def test_tail_is_capped_at_line_boundary_when_exceeding_max_bytes(tmp_path: Path
 def test_long_unterminated_first_line_degrades_to_empty_tail(tmp_path: Path) -> None:
     source_path = tmp_path / "source.jsonl"
     destination_path = tmp_path / "destination.jsonl"
-    # 改行が一切無い巨大な単一行。有界化すると readline() が EOF まで到達し、
-    # writer に渡るデータは空になる決定的な縮退動作を検証する。
     source_path.write_bytes(b"x" * 2048)
 
     file_migration.migrate_bounded_file(

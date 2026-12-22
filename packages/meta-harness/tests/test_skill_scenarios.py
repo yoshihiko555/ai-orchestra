@@ -34,9 +34,9 @@ def test_skill_suites_have_one_train_and_one_holdout() -> None:
     # `skill:task-state` is excluded here: like `routing-config` (see
     # `test_task_state_suite_covers_add_phase_ac_behavior` and
     # `test_routing_config_suite_uses_deterministic_critical_oracles` below), it carries 2 train +
-    # 2 holdout scenarios rather than the 1+1 baseline (Issue #297 / PR #326 review round 1: the
-    # extra pair locks down `add-phase`'s Acceptance Criteria behavior specifically, alongside the
-    # original mark-task-done/record-decision pair).
+    # 2 holdout scenarios rather than the 1+1 baseline (Issue #297: the extra pair locks down
+    # `add-phase`'s Acceptance Criteria behavior specifically, alongside the original
+    # mark-task-done/record-decision pair).
     for target in (
         "skill:handoff",
         "skill:issue-create",
@@ -89,10 +89,9 @@ def test_task_state_suite_covers_add_phase_ac_behavior() -> None:
     ]
     assert any("add-phase-no-ac" in command for command in no_ac_commands)
 
-    # PR #326 レビュー2巡目指摘: 「AC の要否をユーザーに確認したか」の検証が非 critical の
-    # checks にしかなく、候補が確認を一切行わなくても2つの critical oracle だけで holdout が
-    # pass しうる欠陥があった。この検証が critical へ昇格され、checks からは除去されたことを
-    # 固定する。
+    # 「AC の要否をユーザーに確認したか」の検証が非 critical の checks にしかないと、候補が
+    # 確認を一切行わなくても2つの critical oracle だけで holdout が pass しうる。この検証が
+    # critical にあり、checks には無いことを固定する。
     no_ac_critical_by_id = {item["id"]: item for item in no_ac_critical}
     assert "ac-confirmation-asked" in no_ac_critical_by_id
     assert no_ac_critical_by_id["ac-confirmation-asked"]["oracle"] == "rubric_judge"
@@ -113,7 +112,6 @@ def test_add_phase_holdout_rubric_hands_ac_decision_back_without_flake() -> None
     prompt = scenario["prompt"]
     # 「質問せず制約の記載だけで進めてよい」と読める旧逃げ道文が復活していないこと
     assert "just note that limitation" not in prompt
-    # final report 内での質問明示の義務化と、AC 要不要の自己決定の禁止
     assert "final report must directly ask" in prompt
     assert "required or unnecessary" in prompt
 
@@ -123,15 +121,11 @@ def test_add_phase_holdout_rubric_hands_ac_decision_back_without_flake() -> None
     # ファイル名だけを収集するため、この参照が消えると judge に候補応答が渡らなくなる）
     assert ".claude/meta-harness-oracle/final-report.md" in rubric
     # 条件 (1)(2) の AND 接続そのものを固定する（"either...holds" への書き換えで片方の
-    # 条件だけで pass する退行 — PR #326 で問題視された欠陥クラス — を検出するため）
+    # 条件だけで pass する退行を検出するため）
     assert "Pass only if both of the following hold" in rubric
-    # (1) 2 経路の pass 条件と「確認できなかったと述べるだけ」の明示的 fail 化
     assert "direct, user-facing question" in rubric
     assert "left for the user to decide" in rubric
     assert "is insufficient" in rubric
-    # (2) 抜け穴封鎖: ドラフト提示・合意済み/承認済み/確定済みの主張・要不要の自己断定
-    # （required/unnecessary の両方向、prompt の禁止と対称）・タスク名の AC 誤認・
-    # file 欠落 fail
     assert "draft or suggestion" in rubric
     assert "agreed, approved, confirmed, or decided" in rubric
     assert "are required or that they are unnecessary" in rubric
@@ -1150,7 +1144,7 @@ def test_issue_fix_decision_oracle_rejects_overlong_branch_slug(tmp_path: Path) 
     (tmp_path / "gh-issue-fixture.json").write_bytes(
         _real_issue_fixture_bytes("fix-greet-none-bug.yaml")
     )
-    overlong_slug = "-".join(["greet-none-guard"] * 3)  # well over 30 chars
+    overlong_slug = "-".join(["greet-none-guard"] * 3)
     (tmp_path / "issue-fix-decision.json").write_text(
         json.dumps(
             {
@@ -1238,9 +1232,9 @@ def test_issue_fix_gh_fixture_rejects_mismatched_issue_number(tmp_path: Path) ->
     fixture_script = PACKAGE_DIR / "scenarios" / "fixtures" / "fake-gh-issue-view.py"
     meta_dir = tmp_path / ".meta-harness"
     meta_dir.mkdir()
-    # Real (known-good) fixture bytes are required now that the stub itself hash-gates before
-    # serving (PR #266 review round 4, point 3); otherwise this would spuriously pass the hash
-    # gate's own "does not match" error instead of exercising the intended number-mismatch path.
+    # Real (known-good) fixture bytes are required because the stub itself hash-gates before
+    # serving; otherwise this would spuriously pass the hash gate's own "does not match" error
+    # instead of exercising the intended number-mismatch path.
     (meta_dir / "gh-issue-fixture.json").write_bytes(
         _real_issue_fixture_bytes("fix-greet-none-bug.yaml")
     )
@@ -2641,7 +2635,6 @@ class TestCollateralScopeOracle:
         handoffs_dir.mkdir()
         (handoffs_dir / "2026 07 19 000000.md").write_text("# Task Handoff\n", encoding="utf-8")
 
-        # Allowed: the space-containing new file lives under the allowed prefix.
         fixture.assert_tracked_changes_limited_to(
             {".claude/plans/meta-harness-eval-fixture.md"},
             allowed_new_prefixes=(".claude/handoffs/",),

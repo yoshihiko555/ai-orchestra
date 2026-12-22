@@ -25,11 +25,6 @@ if str(CORE_HOOKS_DIR) not in sys.path:
     sys.path.insert(0, str(CORE_HOOKS_DIR))
 
 
-# ---------------------------------------------------------------------------
-# ヘルパー
-# ---------------------------------------------------------------------------
-
-
 def _run_hook(
     script_name: str, payload: dict[str, Any], project_dir: Path
 ) -> subprocess.CompletedProcess[str]:
@@ -234,9 +229,7 @@ def _doc(node_id: str, kind: str = "design", deps: list[tuple[str, str]] | None 
     return "\n".join(lines)
 
 
-# doc: validate すると dangling error（未知の参照先）を1件生成する。
 _DANGLING_DOC = _doc("design:d", deps=[("req:missing", "derives_from")])
-# doc: validate してもエラー無し。
 _CLEAN_DOC = _doc("design:clean")
 
 

@@ -42,7 +42,7 @@ from hook_common import (
     safe_hook_execution,
 )
 
-# プロジェクトルートからの相対化を試みるベースパス候補
+# プロジェクトルートから相対化する payload のパス項目
 _PATH_KEYS = ("file_path", "trigger_file_path", "parent_file_path")
 
 
@@ -91,7 +91,6 @@ def main() -> None:
 
     flags = load_package_config("audit", "audit-flags.json", project_dir)
     feature_cfg = (flags.get("features") or {}).get("instructions_loaded") or {}
-    # デフォルトで有効。明示的に disabled にされた場合のみ停止する。
     if feature_cfg.get("enabled") is False:
         return
 

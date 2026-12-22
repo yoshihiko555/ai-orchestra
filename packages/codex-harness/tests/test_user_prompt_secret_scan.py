@@ -201,7 +201,6 @@ class TestReexecUnderTargetInterpreter:
         """
         symlink = tmp_path / "venv-python3"
         symlink.symlink_to(secret_scan.sys.executable)
-        # このテストが検証したいシナリオの前提: realpath は sys.executable と一致する
         assert secret_scan.os.path.realpath(str(symlink)) == secret_scan.os.path.realpath(
             secret_scan.sys.executable
         )

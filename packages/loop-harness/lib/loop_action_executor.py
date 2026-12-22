@@ -44,12 +44,12 @@ class HostActionExecutor:
         return
 
     def discard(self) -> None:
-        # Local pre-push review (round 9): the host executor's finish()/abort() were already
-        # no-ops -- there is no ephemeral git session or container lifecycle on the host path
-        # for a lease-lost Maker to misclassify against `baseline_sha` -- so the quiet-teardown
-        # contract `DockerActionExecutor.discard()` provides is trivially satisfied here too.
-        # Kept as its own method (not an alias for `abort`) so both executors expose the same
-        # lease-lost teardown surface `loop_driver._dispatch()` calls unconditionally.
+        # The host path has no ephemeral git session or container lifecycle that a
+        # lease-lost Maker could misclassify against `baseline_sha`, so finish()/abort() are
+        # no-ops and the quiet-teardown contract of `DockerActionExecutor.discard()` is
+        # trivially satisfied. Kept as its own method (not an alias for `abort`) so both
+        # executors expose the same lease-lost teardown surface that
+        # `loop_driver._dispatch()` calls unconditionally.
         return
 
     def cancel(self) -> None:
@@ -87,11 +87,9 @@ class DockerActionExecutor:
         env: Mapping[str, str] | None = None,
         on_start: Callable[[int | None], None] | None = None,
     ) -> tuple[str, int]:
-        # Codex review, PR #262, High: `env` is `run_mechanical_checks()`'s sanitized,
-        # push-credential-stripped `checker_env` (loop_driver._run_checker's SEC-P1 env, the same
-        # one the host executor already honors) -- discarding it here made mechanical commands
-        # unable to redirect tool caches (e.g. `RUFF_CACHE_DIR`) only under Docker, where the
-        # default `.ruff_cache`-in-project-root falls back to the read-only checker worktree.
+        # `env` is `run_mechanical_checks()`'s sanitized, push-credential-stripped
+        # `checker_env`; forwarding it lets mechanical commands redirect tool caches (e.g.
+        # `RUFF_CACHE_DIR`) off the read-only checker worktree under Docker too.
         # `on_start` has no Docker-executor equivalent (no per-command host pid to track).
         del on_start
         return self.runtime.execute_mechanical(command, cwd, timeout_seconds, env=env)
@@ -132,27 +130,26 @@ def build_action_executor(
     }
     kind = kind_by_action.get(action)
     if kind is None:
-        # Codex review, PR #262, High (round 3) / P2 (round 9): host-only actions
-        # (advance_phase/stop/exit_*) never dispatch into a container regardless of isolation
-        # config validity, so this lookup must run before *any* Docker config read -- including
-        # `docker_config.docker_execution_enabled()`'s own minimal switch validation just below,
-        # which can itself raise `DockerConfigError` for a bad `lp2.isolation.execution_backend`/
-        # `backend` combination. `_dispatch()` only translates `docker_config.DockerConfigError`
-        # into an infrastructure result for run_maker/run_checker/wait_external_review; any other
-        # action reaching that path raises `InvalidStateError` instead of just running on the
-        # host as it always has.
+        # Host-only actions (advance_phase/stop/exit_*) never dispatch into a container,
+        # whether or not the isolation config is valid, so this lookup must run before *any*
+        # Docker config read -- including `docker_config.docker_execution_enabled()`'s own
+        # switch validation just below, which can raise `DockerConfigError` for a bad
+        # `lp2.isolation.execution_backend`/`backend` combination. `_dispatch()` only turns
+        # `docker_config.DockerConfigError` into an infrastructure result for
+        # run_maker/run_checker/wait_external_review; any other action reaching that path
+        # raises `InvalidStateError` instead of just running on the host.
         return HostActionExecutor(host_child_runner)
     if not docker_config.docker_execution_enabled(config):
         return HostActionExecutor(host_child_runner)
     isolation = docker_config.validate_isolation_config(config)
     needs_broker = True
     if kind == "checker" and params is not None:
-        # Codex review, PR #262, High: only a "checker" action can skip the broker -- "maker"
-        # always needs it for the Claude coding step, "classifier" for wait_external_review's own
-        # classification call. A checker action whose resolved params have no `llm_review` block
-        # (mirrors loop_driver's own `has_llm_review` gating on the same `params`) never calls
-        # execute_claude(), so it does not need a Claude credential broker. `params is None`
-        # (test call sites that omit it) preserves today's always-True behavior exactly.
+        # Only a "checker" action can skip the broker: "maker" always needs it for the
+        # Claude coding step, "classifier" for wait_external_review's classification call.
+        # A checker whose resolved params have no `llm_review` block (mirrors loop_driver's
+        # `has_llm_review` gating on the same `params`) never calls execute_claude(), so it
+        # needs no Claude credential broker. `params is None` (test call sites that omit it)
+        # keeps the always-True behavior.
         needs_broker = isinstance(params.get("llm_review"), dict)
     request = docker_action.DockerActionRequest(
         config=config,
@@ -165,11 +162,6 @@ def build_action_executor(
         kind=kind,  # type: ignore[arg-type]
         remaining_wall_clock_seconds=remaining_wall_clock_seconds,
         needs_broker=needs_broker,
-        # Codex review, PR #262, P1 (round 9): `loop_driver._dispatch()` now calls this
-        # builder with `lease_lost=self._lease_lost.is_set` (round 8, fence #2), but this
-        # parameter did not exist here, raising `TypeError` on every dispatch. Thread it
-        # straight through to `DockerActionRequest.lease_lost` so `DockerActionRuntime.finish()`
-        # (and `abort()`, which routes through it) can still re-check lease loss itself.
         lease_lost=lease_lost,
     )
     return DockerActionExecutor(

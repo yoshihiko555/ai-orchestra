@@ -220,9 +220,6 @@ def app_slug_allowlist_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     return tmp_path
 
 
-# --- detect -------------------------------------------------------------------
-
-
 def test_detect_pr_single_result(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeRun(
         [
@@ -284,9 +281,6 @@ def test_cmd_detect_no_branch_prints_json_and_exits_1(
     payload = json.loads(captured.out)
     assert payload["error"] == "no_current_branch"
     assert captured.err == ""
-
-
-# --- fetch: unresolved filter + pagination -------------------------------------
 
 
 def test_fetch_filters_unresolved_threads_only(
@@ -354,12 +348,8 @@ def test_pagination_fetches_all_pages(
     monkeypatch.setattr(prt.subprocess, "run", fake)
     result = prt.fetch_review_threads(1, str(loop_harness_project), 30)
     assert [t["thread_id"] for t in result["unresolved_threads"]] == ["T1", "T2"]
-    # second graphql call must carry the cursor from page 1
     graphql_calls = [c for c in fake.calls if c[:3] == ["gh", "api", "graphql"]]
     assert any("cursor=cursor-1" in " ".join(c) for c in graphql_calls)
-
-
-# --- fetch: bot allowlist filter ------------------------------------------------
 
 
 def test_bot_issue_comments_have_no_thread_id(
@@ -435,9 +425,6 @@ def test_fetch_drops_thread_with_no_bot_comments(
     assert result["unresolved_threads"] == []
 
 
-# --- fetch: allowlist not configured (fail-closed) ------------------------------
-
-
 def test_fetch_allowlist_not_configured_returns_exit_2(
     monkeypatch: pytest.MonkeyPatch, no_allowlist_project: Path
 ) -> None:
@@ -469,9 +456,6 @@ def test_fetch_allowlist_not_configured_returns_exit_2(
     assert exit_code == 2
 
 
-# --- fetch: loop-harness import failure fallback --------------------------------
-
-
 def test_fetch_import_failure_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     thread = _thread(
         "T1",
@@ -491,13 +475,9 @@ def test_fetch_import_failure_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path
     monkeypatch.setattr(prt, "_import_pr_review_wait", lambda: None)
     result = prt.fetch_review_threads(1, str(tmp_path), 30)
     assert result["origin_verified"] is False
-    # unfiltered: both bot and human comments pass through
     comment_authors = [c["author"] for c in result["unresolved_threads"][0]["comments"]]
     assert comment_authors == ["coderabbitai[bot]", "human-reviewer"]
     assert all(c["severity"] is None for c in result["unresolved_threads"][0]["comments"])
-
-
-# --- fetch: severity marker propagation -----------------------------------------
 
 
 def test_fetch_severity_marker_propagation(
@@ -526,9 +506,6 @@ def test_fetch_severity_marker_propagation(
     assert severities[2] is None
 
 
-# --- fetch: REST join for app_slug origin verification --------------------------
-
-
 def test_fetch_bot_allowlist_matches_via_rest_app_slug_join(
     monkeypatch: pytest.MonkeyPatch, app_slug_allowlist_project: Path
 ) -> None:
@@ -549,9 +526,6 @@ def test_fetch_bot_allowlist_matches_via_rest_app_slug_join(
     result = prt.fetch_review_threads(1, str(app_slug_allowlist_project), 30)
     comment_authors = [c["author"] for c in result["unresolved_threads"][0]["comments"]]
     assert comment_authors == ["my-review-bot-bot-actor[bot]"]
-
-
-# --- fetch: reply_target_id normalization (Fix B) --------------------------------
 
 
 def test_fetch_normalizes_reply_target_id_to_root_comment(
@@ -578,9 +552,6 @@ def test_fetch_normalizes_reply_target_id_to_root_comment(
     by_id = {c["comment_id"]: c for c in result["unresolved_threads"][0]["comments"]}
     assert by_id[1]["reply_target_id"] == 1
     assert by_id[2]["reply_target_id"] == 1
-
-
-# --- fetch: mixed-origin thread protection flag (Fix C) ---------------------------
 
 
 def test_fetch_flags_thread_with_dropped_non_bot_comments(
@@ -654,8 +625,6 @@ def test_fetch_paginates_thread_comments_past_first_page(
     )
     monkeypatch.setattr(prt.subprocess, "run", fake)
     result = prt.fetch_review_threads(1, str(loop_harness_project), 30)
-    # The late-page human comment must be visible to origin verification, flagging the thread
-    # as mixed bot/human -- exactly like a human comment discovered on the first page would.
     assert result["unresolved_threads"][0]["has_non_bot_comments"] is True
     node_calls = [c for c in fake.calls if _is_node_graphql(c)]
     assert any("threadId=T1" in " ".join(c) for c in node_calls)
@@ -709,9 +678,6 @@ def test_fetch_bot_only_thread_has_non_bot_comments_false(
     assert result["unresolved_threads"][0]["has_non_bot_comments"] is False
 
 
-# --- fetch: auto-generated issue comment filtering (Fix D) ------------------------
-
-
 def test_fetch_skips_auto_generated_issue_comments(
     monkeypatch: pytest.MonkeyPatch, loop_harness_project: Path
 ) -> None:
@@ -759,9 +725,6 @@ def test_fetch_no_skipped_issue_comments_when_none_auto_generated(
     assert result["skipped_issue_comments"] == 0
 
 
-# --- fetch: config loading error contract (Fix E) ----------------------------------
-
-
 def test_cmd_fetch_config_load_unexpected_exception_exits_2(
     monkeypatch: pytest.MonkeyPatch,
     loop_harness_project: Path,
@@ -792,9 +755,6 @@ def test_cmd_fetch_config_load_unexpected_exception_exits_2(
     assert payload["error"] == "pr_review_config_invalid"
     assert payload["detail"] == "boom: invalid YAML"
     assert captured.err == ""
-
-
-# --- fetch: --output writes full JSON, stdout gets a body-excerpt summary (Fix F) --
 
 
 def test_cmd_fetch_output_option_writes_full_json_and_stdout_excerpt(
@@ -872,9 +832,6 @@ def test_cmd_fetch_without_output_prints_full_body(
     assert "full_output" not in payload
 
 
-# --- reply ----------------------------------------------------------------------
-
-
 def test_reply_posts_body_via_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     body_file = tmp_path / "body.md"
     body_file.write_text("Fixed in a1b2c3d.", encoding="utf-8")
@@ -910,9 +867,6 @@ def test_reply_missing_body_file_raises(tmp_path: Path) -> None:
     with pytest.raises(prt.GhCommandError) as exc_info:
         prt.reply_to_comment("o", "r", 1, 1, missing, issue_comment=False, timeout=30)
     assert exc_info.value.code == "body_file_not_found"
-
-
-# --- resolve ----------------------------------------------------------------------
 
 
 def test_resolve_mutation_success(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -964,9 +918,6 @@ def test_cmd_resolve_not_resolved_exits_1(
     assert json.loads(captured.out) == {"thread_id": "TID", "is_resolved": False}
 
 
-# --- pagination helper: gh api --paginate concatenated JSON ---------------------
-
-
 def test_parse_paginated_json_merges_list_pages() -> None:
     output = json.dumps([{"id": 1}]) + json.dumps([{"id": 2}])
     assert prt._parse_paginated_json(output) == [{"id": 1}, {"id": 2}]
@@ -974,9 +925,6 @@ def test_parse_paginated_json_merges_list_pages() -> None:
 
 def test_parse_paginated_json_empty_returns_none() -> None:
     assert prt._parse_paginated_json("") is None
-
-
-# --- gh command failures ----------------------------------------------------------
 
 
 def test_run_gh_json_raises_on_nonzero_exit(monkeypatch: pytest.MonkeyPatch) -> None:

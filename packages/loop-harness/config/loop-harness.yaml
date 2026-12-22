@@ -17,10 +17,11 @@ lp2:
   # Priority-label vocabulary for loop_scheduler.py discovery sort, highest priority
   # first (e.g. ["priority:high"]). Empty by default: discovery stays plain
   # created_at-ascending FIFO unless a project opts in (docs/design/loop-harness-cli.md
-  # §3.1 mentions the concept but does not enumerate a config key for it in §5.1).
+  # §3.1, §5.1).
   priority_labels: []
   isolation:
-    # Docker execution remains disabled until Phase 4 containment tests pass.
+    # Docker execution is disabled by default (fail-closed). Only `execution_backend: docker`
+    # enables it; `backend` alone never does (docs/design/loop-harness-isolation.md).
     backend: none
     execution_backend: none
     # The tag after `:` is display-only; the actual built/reused image is
@@ -71,13 +72,12 @@ lp2:
       port_range: [8790, 8990]
       idle_timeout_sec: 300
       startup_timeout_sec: 30
-      # Per-action ceilings. Recalibrated from a real measurement (Issue #405): a Maker run took
-      # 31 requests / $6.68, with `total_tokens` over 2M once cache reads are counted, so the
-      # previous defaults rejected Claude Code's very first request outright.
-      # Issue #435: real-Issue Maker actions reach $17-18 at upper-bound pricing and the
-      # admission check always reserves the last request's bound (~$6-7 at 3 bytes/token),
-      # so the effective budget is roughly budget_usd - 7. 50 gives ~2x headroom over the
-      # largest observed action. Structural fix (accurate input estimate) remains #278.
+      # Per-action ceilings. Sized from real runs: a Maker run took 31 requests / $6.68, with
+      # `total_tokens` over 2M once cache reads are counted (Issue #405). Real-Issue Maker actions
+      # reach $17-18 at upper-bound pricing and the admission check always reserves the last
+      # request's bound (~$6-7 at 3 bytes/token), so the effective budget is roughly
+      # budget_usd - 7; 50 gives ~2x headroom over the largest observed action (Issue #435).
+      # The structural fix (accurate input estimate) remains #278.
       budget_usd: 50.0
       max_requests: 400
       max_total_tokens: 30000000

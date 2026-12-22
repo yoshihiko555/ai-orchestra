@@ -298,9 +298,6 @@ def is_local_override(category: str, rel_path: Path) -> bool:
     return category == "config" and (name.endswith(".local.yaml") or name.endswith(".local.json"))
 
 
-# --- 配布時ハッシュ記録（uninstall / 再 install でのユーザー編集保護） ---
-
-
 def compute_file_hash(path: Path) -> str:
     """ファイルの SHA-256 ハッシュ（16進文字列）を計算する。"""
     return hashlib.sha256(path.read_bytes()).hexdigest()

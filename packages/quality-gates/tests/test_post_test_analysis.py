@@ -113,11 +113,6 @@ def test_extract_failure_summary_returns_default_when_no_match() -> None:
     assert post_test_analysis.extract_failure_summary("all passed") == "Test failure detected"
 
 
-# ---------------------------------------------------------------------------
-# record_test_result (shared state management)
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture()
 def _clean_state(tmp_path, monkeypatch):
     """Provide an isolated real project dir and bypass real git lookups.
@@ -137,7 +132,6 @@ def test_record_test_result_resets_on_pass(_clean_state) -> None:
     """Successful test run should reset counters and warned flag."""
     project_dir = _clean_state
 
-    # Set up pre-existing state with modifications
     state = {
         "files_modified_since_test": ["src/auth.py", "src/models.py"],
         "lines_modified_since_test": 85,
@@ -146,7 +140,6 @@ def test_record_test_result_resets_on_pass(_clean_state) -> None:
     }
     post_test_analysis.save_test_gate_state(project_dir, state)
 
-    # Record a passing test
     post_test_analysis.record_test_result("pytest", True, project_dir)
 
     reloaded = post_test_analysis.load_test_gate_state(project_dir)
@@ -155,11 +148,6 @@ def test_record_test_result_resets_on_pass(_clean_state) -> None:
     assert reloaded["warned"] is False
     assert reloaded["last_test_result"]["passed"] is True
     assert reloaded["last_test_result"]["command"] == "pytest"
-
-
-# ---------------------------------------------------------------------------
-# DEFAULT_TEST_GATE_STATE de-duplication (shared with test-gate-checker.py)
-# ---------------------------------------------------------------------------
 
 
 def test_uses_shared_default_test_gate_state_constant() -> None:
@@ -191,7 +179,6 @@ def test_record_test_result_preserves_on_fail(_clean_state) -> None:
     }
     post_test_analysis.save_test_gate_state(project_dir, state)
 
-    # Record a failing test
     post_test_analysis.record_test_result("pytest", False, project_dir)
 
     reloaded = post_test_analysis.load_test_gate_state(project_dir)
@@ -395,7 +382,7 @@ def test_emit_quality_gate_event_treats_missing_enabled_key_as_enabled(
     monkeypatch.setattr(
         post_test_analysis,
         "load_quality_gate_config",
-        lambda _project_dir, config=None: {},  # `enabled` キーが存在しない
+        lambda _project_dir, config=None: {},
     )
     monkeypatch.setattr(
         post_test_analysis, "load_trace_state", lambda **_kwargs: {"tid": "tid-123"}
@@ -446,17 +433,14 @@ def test_test_gate_checker_and_post_test_analysis_interoperate_on_shared_state(
     for module in (test_gate_checker, post_test_analysis):
         monkeypatch.setattr(module, "get_project_state_key", lambda p: p)
 
-    # test-gate-checker.py が編集を蓄積する。
     state = test_gate_checker.load_test_gate_state(project_dir)
     state["files_modified_since_test"] = ["a.py", "b.py", "c.py"]
     state["lines_modified_since_test"] = 150
     state["warned"] = True
     test_gate_checker.save_test_gate_state(project_dir, state)
 
-    # post-test-analysis.py がテスト成功を記録し、カウンタをリセットする。
     post_test_analysis.record_test_result("pytest -q", True, project_dir)
 
-    # test-gate-checker.py 側から見てもリセットが反映されている。
     reloaded = test_gate_checker.load_test_gate_state(project_dir)
     assert reloaded["files_modified_since_test"] == []
     assert reloaded["lines_modified_since_test"] == 0
@@ -479,7 +463,7 @@ def test_emit_quality_gate_event_blocks_by_default_when_key_missing(
     monkeypatch.setattr(
         post_test_analysis,
         "load_quality_gate_config",
-        lambda _project_dir, config=None: {"enabled": True},  # block_on_failed_test 未設定
+        lambda _project_dir, config=None: {"enabled": True},
     )
     monkeypatch.setattr(post_test_analysis, "load_trace_state", lambda **_kwargs: {"tid": "tid-1"})
     monkeypatch.setattr(post_test_analysis, "emit_event", lambda *_args, **_kwargs: None)

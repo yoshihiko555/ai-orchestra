@@ -89,15 +89,13 @@ def test_symlinked_override_target_tail_tamper_past_first_chunk_is_detected(
     config_dir = tmp_path / ".claude" / "config"
     config_dir.mkdir(parents=True)
     real_target = tmp_path / "real-override.yaml"
-    # Several multiples of the patched chunk size, so the tampered byte below sits well past
-    # the first chunk boundary.
     real_target.write_bytes(b"a" * 31 + b"\n")
     override_link = config_dir / "cli-tools.local.yaml"
     os.symlink(real_target, override_link)
 
     before = guard.snapshot_local_overrides(tmp_path)
     tampered = bytearray(real_target.read_bytes())
-    tampered[-1] = ord("Z")  # last byte only, several chunks in
+    tampered[-1] = ord("Z")
     real_target.write_bytes(bytes(tampered))
     after = guard.snapshot_local_overrides(tmp_path)
 

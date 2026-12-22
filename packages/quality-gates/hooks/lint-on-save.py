@@ -30,12 +30,12 @@ for _candidate in [
     if _candidate and os.path.isdir(_candidate) and _candidate not in sys.path:
         sys.path.insert(0, _candidate)
 
-from log_common import find_project_root  # noqa: E402
-from quality_gate_config import (  # noqa: E402
+from log_common import find_project_root
+from quality_gate_config import (
     load_quality_gates_config,
     resolve_quality_gate_enabled,
 )
-from secret_masking import mask_secrets  # noqa: E402
+from secret_masking import mask_secrets
 
 PYTHON_EXTENSIONS = {".py"}
 JS_TS_EXTENSIONS = {".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}

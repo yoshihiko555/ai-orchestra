@@ -106,7 +106,7 @@ def _run(monkeypatch, project: Path, capsys) -> str:
     return capsys.readouterr().out
 
 
-# EV-32: その他部が再発していれば、従来部の後ろに別の見出しで足す。
+# EV-32
 def test_other_part_is_appended_under_separate_heading(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path)
     _write_log(
@@ -128,7 +128,7 @@ def test_other_part_is_appended_under_separate_heading(monkeypatch, tmp_path, ca
     assert out.strip().endswith("</fail-logs-summary>")
 
 
-# EV-32: 新しいイベントでもテスト・lint の行は従来部に入り、その他部の見出しを出さない。
+# EV-32
 def test_new_test_failures_join_legacy_part(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path)
     _write_log(
@@ -145,7 +145,7 @@ def test_new_test_failures_join_legacy_part(monkeypatch, tmp_path, capsys) -> No
     assert not _has_line(out, OTHER_HEADING)
 
 
-# EV-32: その他部だけが再発しているときも出す（従来部の見出しは出さない）。
+# EV-32
 def test_other_part_only(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path)
     _write_log(project, [_new("uv run x"), _new("uv run y")])
@@ -157,7 +157,7 @@ def test_other_part_only(monkeypatch, tmp_path, capsys) -> None:
     assert "<fail-logs-summary>" in out
 
 
-# EV-31: その他部の行が末尾を大量に占めても、テスト・lint の再発が押し出されない。
+# EV-31
 def test_other_rows_do_not_push_out_test_failures(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path, "summary:\n  max_records: 5\n")
     legacy = [_legacy("pytest tests/a"), _legacy("pytest tests/b")]
@@ -170,7 +170,7 @@ def test_other_rows_do_not_push_out_test_failures(monkeypatch, tmp_path, capsys)
     assert "pytest" in out
 
 
-# EV-31 / EV-36: 末尾の壊れた物理行で、窓の外のテスト・lint を再走査し損ねない。
+# EV-31 / EV-36
 def test_corrupt_tail_line_does_not_skip_rescan(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -189,7 +189,7 @@ def test_corrupt_tail_line_does_not_skip_rescan(
     assert "pytest" in out
 
 
-# EV-33: 意図した非ゼロ終了（最後の単純コマンドが grep 等で終了コード 1）は集計しない。
+# EV-33
 def test_expected_nonzero_commands_are_excluded(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path)
     _write_log(
@@ -211,7 +211,7 @@ def test_expected_nonzero_commands_are_excluded(monkeypatch, tmp_path, capsys) -
     assert out == ""
 
 
-# EV-33: 引用符に囲まれた演算子だけの引数でも、検索の不一致を除外する。
+# EV-33
 def test_quoted_operator_search_failures_are_excluded(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -221,7 +221,7 @@ def test_quoted_operator_search_failures_are_excluded(
     assert _run(monkeypatch, project, capsys) == ""
 
 
-# EV-33: リダイレクトの & を区切りと誤認せず、検索の不一致を除外する。
+# EV-33
 @pytest.mark.parametrize("redirect", ["2>&1", "&>/dev/null"])
 def test_redirected_search_failures_are_excluded(
     monkeypatch: pytest.MonkeyPatch,
@@ -235,7 +235,7 @@ def test_redirected_search_failures_are_excluded(
     assert _run(monkeypatch, project, capsys) == ""
 
 
-# EV-33: 終了コード 1 以外、または最後の単純コマンドが対象外なら集計する。
+# EV-33
 def test_expected_nonzero_only_applies_to_last_command_and_exit_one(
     monkeypatch, tmp_path, capsys
 ) -> None:
@@ -256,7 +256,7 @@ def test_expected_nonzero_only_applies_to_last_command_and_exit_one(
     assert "grep -r" in out
 
 
-# EV-34: shell の行は最後の単純コマンドの先頭 2 トークンでまとめる。
+# EV-34
 def test_shell_signature_uses_two_tokens(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path)
     _write_log(
@@ -274,7 +274,7 @@ def test_shell_signature_uses_two_tokens(monkeypatch, tmp_path, capsys) -> None:
     assert "git status" not in out
 
 
-# EV-34: 同じリダイレクト先を持つ別コマンドを混ぜず、それぞれの再発としてまとめる。
+# EV-34
 def test_redirected_shell_failures_keep_distinct_signatures(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -293,7 +293,7 @@ def test_redirected_shell_failures_keep_distinct_signatures(
     assert not any("[shell] 1" in line for line in entries)
 
 
-# EV-35: Bash 以外のツールエラーは既定で集計しない。
+# EV-35
 def test_non_bash_tool_errors_excluded_by_default(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path)
     rows = [
@@ -305,7 +305,7 @@ def test_non_bash_tool_errors_excluded_by_default(monkeypatch, tmp_path, capsys)
     assert _run(monkeypatch, project, capsys) == ""
 
 
-# EV-35: include_non_bash_tool_errors: true で集計する。
+# EV-35
 def test_non_bash_tool_errors_included_when_enabled(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path, "summary:\n  include_non_bash_tool_errors: true\n")
     rows = [
@@ -340,7 +340,7 @@ def test_non_bash_permission_denied_is_aggregated(monkeypatch, tmp_path, capsys)
     assert "×2 [WebFetch] permission_denied" in out
 
 
-# EV-36: その他部の上位件数は top_signatures_new まで。
+# EV-36
 def test_top_signatures_new_limit(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path)
     rows = []
@@ -354,7 +354,7 @@ def test_top_signatures_new_limit(monkeypatch, tmp_path, capsys) -> None:
     assert len(shown) == inject.DEFAULT_SUMMARY["top_signatures_new"]
 
 
-# EV-36: 走査量は max_scan_bytes で止まる（その先の従来部の行は読まない）。
+# EV-36
 def test_scan_stops_at_max_scan_bytes(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path, "summary:\n  max_records: 5\n  max_scan_bytes: 4096\n")
     legacy = [_legacy("pytest tests/a"), _legacy("pytest tests/b")]
@@ -366,14 +366,14 @@ def test_scan_stops_at_max_scan_bytes(monkeypatch, tmp_path, capsys) -> None:
     assert "pytest" not in out
 
 
-# EV-34: リダイレクト先ではなく、最後の単純コマンドをシグネチャにする。
+# EV-34
 def test_other_signature_key_ignores_redirections() -> None:
     signature = inject._other_signature_key({"command": "make build 2>&1", "command_kind": "shell"})
 
     assert signature == ("", "shell", "make build")
 
 
-# EV-33: 引用符の中の `|` `;` では分けない（`grep -E "a|b"` も意図した非ゼロ終了として除外する）。
+# EV-33
 def test_quoted_separators_do_not_split(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path)
     _write_log(project, [_new('grep -E "foo|bar" a.py'), _new("rg 'x;y' src")])
@@ -381,7 +381,7 @@ def test_quoted_separators_do_not_split(monkeypatch, tmp_path, capsys) -> None:
     assert _run(monkeypatch, project, capsys) == ""
 
 
-# EV-31: 読み取り窓が従来部の行で埋まっていても、窓の外のその他部の再発を拾う。
+# EV-31
 def test_other_rows_behind_full_legacy_window_are_found(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path, "summary:\n  max_records: 5\n")
     others = [_new("git push origin a"), _new("git push origin b")]
@@ -394,7 +394,7 @@ def test_other_rows_behind_full_legacy_window_are_found(monkeypatch, tmp_path, c
     assert "git push" in out
 
 
-# EV-20 / EV-77 相当: その他部のラベルに入るツール名なども無害化する。
+# EV-20 / EV-77
 def test_label_parts_are_neutralized(monkeypatch, tmp_path, capsys) -> None:
     project = _make_project(tmp_path)
     rows = [

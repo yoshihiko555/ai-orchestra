@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-# sync_engine は scripts/ からの相対 import を使うため sys.path にスクリプトルートを追加
+# sync_engine は `from lib...` で import するため、sys.path にスクリプトルートを追加
 _repo_root = Path(__file__).resolve().parents[2]
 _scripts_dir = str(_repo_root / "scripts")
 if _scripts_dir not in sys.path:
@@ -21,7 +21,7 @@ sync_engine = load_module("sync_engine_harness_config", "scripts/lib/sync_engine
 # Import the exact `lib.toml_merge` module instance that sync_engine imports
 # internally (via sys.modules caching), so `except TomlMergeError` below
 # matches the real exception class raised by sync_engine's merge calls.
-from lib.toml_merge import TomlMergeError  # noqa: E402
+from lib.toml_merge import TomlMergeError
 
 HARNESS_TOML = """\
 [features]

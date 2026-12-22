@@ -29,13 +29,13 @@ for _candidate in (
     if _candidate and os.path.isdir(_candidate) and _candidate not in sys.path:
         sys.path.insert(0, _candidate)
 
-import lessons_context as ctx  # noqa: E402
-import lessons_model as model  # noqa: E402
-import lessons_store as store_lib  # noqa: E402
-import masking  # noqa: E402
-import promotion  # noqa: E402
-from hook_common import sanitized_git_env  # noqa: E402
-from sanitize import ValidationError, check_branch, check_target_ref  # noqa: E402
+import lessons_context as ctx
+import lessons_model as model
+import lessons_store as store_lib
+import masking
+import promotion
+from hook_common import sanitized_git_env
+from sanitize import ValidationError, check_branch, check_target_ref
 
 DESCRIPTION = "fail-logs の教訓候補の人向け CLI（状態の変更・反映の確認・ガードの Issue）"
 ACTOR = "skill"

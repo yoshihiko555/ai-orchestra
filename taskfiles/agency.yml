@@ -1,7 +1,6 @@
 version: "3"
 
-# agency-agents（upstream）の取り込み（scripts/vendor-agency-agents.py）。
-# SOURCE は upstream のローカル clone（既定: ghq の配置）。値はシェルに直接埋め込まず env で渡す。
+# 値はシェルに直接埋め込まず env で渡す。
 
 vars:
   AGENCY_SOURCE_DEFAULT: "{{.HOME}}/ghq/github.com/msitarzewski/agency-agents"

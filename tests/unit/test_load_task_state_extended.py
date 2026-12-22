@@ -21,11 +21,6 @@ DEFAULT_MARKER_PATTERN = _mod.DEFAULT_MARKER_PATTERN
 DEFAULT_MARKER_TO_STATE = _mod.DEFAULT_MARKER_TO_STATE
 
 
-# ---------------------------------------------------------------------------
-# parse_tasks
-# ---------------------------------------------------------------------------
-
-
 class TestParseTasks:
     def test_parses_all_states(self) -> None:
         content = (
@@ -126,11 +121,6 @@ class TestParseTasks:
         assert tasks["blocked"] == [{"task": "連携待ち", "reason": "外部API未提供"}]
 
 
-# ---------------------------------------------------------------------------
-# format_summary
-# ---------------------------------------------------------------------------
-
-
 class TestFormatSummary:
     def test_shows_total_and_breakdown(self) -> None:
         tasks = {
@@ -186,7 +176,7 @@ class TestFormatSummary:
             "TODO": [{"task": f"todo-{i}", "reason": None} for i in range(5)],
             "blocked": [],
         }
-        # max_display=3: WIP 3件表示 → 残り0件なので TODO 表示なし
+        # max_display=3: WIP 3件で枠を使い切り、TODO は項目を出さず省略件数の行になる
         result = format_summary(tasks, max_display=3)
         assert "wip-0" in result
         assert "wip-2" in result
@@ -211,14 +201,8 @@ class TestFormatSummary:
             "TODO": [],
             "blocked": [{"task": "b", "reason": None}],
         }
-        # max_display=3: WIP で枠を使い切り、blocked は省略メッセージ
         result = format_summary(tasks, max_display=3)
         assert "1 件省略" in result
-
-
-# ---------------------------------------------------------------------------
-# resolve_markers
-# ---------------------------------------------------------------------------
 
 
 class TestResolveMarkers:
@@ -231,24 +215,19 @@ class TestResolveMarkers:
         result = resolve_markers(config)
         assert result["todo"] == "my:TODO"
         assert result["done"] == "my:done"
-        assert result["wip"] == "cc:WIP"  # デフォルト維持
-        assert result["blocked"] == "cc:blocked"  # デフォルト維持
+        assert result["wip"] == "cc:WIP"
+        assert result["blocked"] == "cc:blocked"
 
     def test_ignores_empty_marker_values(self) -> None:
         config = {"markers": {"todo": "", "wip": "  "}}
         result = resolve_markers(config)
-        assert result["todo"] == "cc:TODO"  # デフォルトにフォールバック
+        assert result["todo"] == "cc:TODO"
         assert result["wip"] == "cc:WIP"
 
     def test_ignores_non_dict_markers(self) -> None:
         config = {"markers": "invalid"}
         result = resolve_markers(config)
         assert result == DEFAULT_MARKERS
-
-
-# ---------------------------------------------------------------------------
-# build_marker_parser
-# ---------------------------------------------------------------------------
 
 
 class TestBuildMarkerParser:
@@ -260,7 +239,6 @@ class TestBuildMarkerParser:
     def test_skips_duplicate_markers_non_strict(self) -> None:
         markers = {"todo": "same", "wip": "same", "done": "done", "blocked": "blocked"}
         pattern, to_state = build_marker_parser(markers, strict=False)
-        # 重複は最初のものだけ登録される
         assert to_state["same"] == "TODO"
 
     def test_generates_working_pattern(self) -> None:
@@ -269,11 +247,6 @@ class TestBuildMarkerParser:
         match = pattern.search("- `cc:WIP` some task")
         assert match is not None
         assert to_state[match.group(1)] == "WIP"
-
-
-# ---------------------------------------------------------------------------
-# main — 追加シナリオ
-# ---------------------------------------------------------------------------
 
 
 class TestMainAdditionalScenarios:
@@ -405,5 +378,4 @@ class TestMainAdditionalScenarios:
         _mod.main()
 
         assert "fallback to defaults" in err.getvalue()
-        # フォールバック後もタスクが表示される
         assert "[task-memory]" in out.getvalue()

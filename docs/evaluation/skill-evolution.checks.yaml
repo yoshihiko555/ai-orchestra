@@ -1,4 +1,4 @@
-# Markdown 評価セットを正本とする Phase 1 の自動検証。
+# Markdown 評価セットを正本とする自動検証。
 
 - ev_id: EV-25
   phase: 1
@@ -157,8 +157,6 @@
     - "packages/skill-evolution/tests/test_skill_evolution_manifest.py::test_ev84_sync_and_uninstall_support_new_events_with_legacy_local_config"
     - "packages/skill-evolution/tests/test_skill_evolution_common.py::test_ev84_v1_keys_are_absent_and_legacy_local_config_loads"
   notes: "旧 hook と新 3 イベントを保持し、一時 settings へ同期、実際の uninstall で除去。配布設定と既定値に v1 のキーが無く、v1 のキーを残した local 設定も読み込める。"
-
-# Phase 2: 取り込み・帰属・候補台帳と読み取り / 管理 CLI。
 
 - ev_id: EV-25
   phase: 2

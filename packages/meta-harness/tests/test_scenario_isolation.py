@@ -231,9 +231,9 @@ def test_container_git_wrapper_uses_fixed_image_git_not_itself(
     assert "exec /usr/bin/git --git-dir=/runtime/git-snapshot" in wrapper
     assert "--work-tree=/workspace" in wrapper
     assert wrapper_dir.stat().st_mode & 0o777 == 0o711
-    # Issue #350 PR follow-up (bot review): the oracle container bind-mounts this file
-    # read-only and reads it as a non-root `--user {uid}:{gid}`, so `container_paths=True`
-    # must pin a group/other-readable mode regardless of the host umask.
+    # Issue #350: the oracle container bind-mounts this file read-only and reads it as a
+    # non-root `--user {uid}:{gid}`, so `container_paths=True` must pin a
+    # group/other-readable mode regardless of the host umask.
     assert (runtime / "ignored-baseline.json").stat().st_mode & 0o777 == 0o644
 
 
@@ -492,7 +492,6 @@ def test_prepare_isolated_git_expands_wholly_collapsed_ignored_directory_symlink
     ignored_paths = baseline["ignored_paths"]
     assert ".claude/meta-harness/evil-link" in ignored_paths
     assert not any(path.startswith(".claude/meta-harness/evil-link/") for path in ignored_paths)
-    # The collapsed directory string itself must never survive as an opaque, unexpanded entry.
     assert ".claude/meta-harness/" not in ignored_paths
 
 
@@ -614,8 +613,8 @@ def test_real_scenario_srt_supports_git_without_main_metadata_access(
             env=launch.env,
         )
         assert completed.returncode == 0, completed.stderr
-        # Issue #357: the wrapper no longer fakes HEAD to `source_commit` for this exact
-        # invocation form -- it must exec the real (fresh) snapshot repo HEAD instead, and that
+        # Issue #357: the wrapper must not fake HEAD to `source_commit` for this exact
+        # invocation form -- it must exec the real (fresh) snapshot repo HEAD, and that
         # must be identical regardless of how the caller phrases the same question (e.g. with a
         # `-C` global option, as an oracle command might).
         bare_head = completed.stdout.strip()

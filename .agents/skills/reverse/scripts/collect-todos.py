@@ -14,10 +14,6 @@ import re
 import sys
 from pathlib import Path
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
 EXCLUDED_DIRS: frozenset[str] = frozenset(
     {
         ".git",
@@ -84,27 +80,21 @@ BINARY_EXTENSIONS: frozenset[str] = frozenset(
     }
 )
 
-MAX_FILE_SIZE_BYTES: int = 5 * 1024 * 1024  # 5 MB
-BINARY_PROBE_BYTES: int = 8 * 1024  # 8 KB
+MAX_FILE_SIZE_BYTES: int = 5 * 1024 * 1024
+BINARY_PROBE_BYTES: int = 8 * 1024
 LARGE_FILE_THRESHOLD: int = 1 * 1024 * 1024  # 1 MB — use generator above this
 
 TAGS: tuple[str, ...] = ("TODO", "FIXME", "HACK", "XXX", "DEPRECATED")
 
-# Single compiled regex.
-# \b provides word boundary (not preceded/followed by [A-Za-z0-9_]).
-# After tag: optional (name) or :, then message until EOL.
 _TAG_PATTERN: str = (
     r"\b(?P<tag>" + "|".join(TAGS) + r")\b"
-    r"(?:\([^)]*\))?"  # optional (name) — consumed but not captured as message
+    r"(?:\([^)]*\))?"
     r"(?::[ \t]?|[ \t]+|$)"
     r"(?P<message>[^\r\n]*)"
 )
 _TODO_RE: re.Pattern[str] = re.compile(_TAG_PATTERN)
 
 _TRAILING_JUNK_RE: re.Pattern[str] = re.compile(r"[\s*/!\->)]+$")
-
-
-# --- File filtering helpers -------------------------------------------------
 
 
 def _is_binary_extension(path: Path) -> bool:
@@ -128,9 +118,6 @@ def _should_skip_file(path: Path, size: int) -> bool:
     return _is_binary_content(path)
 
 
-# --- Line iteration ---------------------------------------------------------
-
-
 def _iter_lines(path: Path, size: int) -> list[str]:
     """Return lines as a list for small files, generator-backed for large."""
     if size <= LARGE_FILE_THRESHOLD:
@@ -146,9 +133,6 @@ def _read_lines_generator(path: Path) -> list[str]:
     return lines
 
 
-# --- Regex application ------------------------------------------------------
-
-
 def _extract_todos_from_line(line: str, lineno: int) -> list[dict]:
     results: list[dict] = []
     for m in _TODO_RE.finditer(line):
@@ -157,9 +141,6 @@ def _extract_todos_from_line(line: str, lineno: int) -> list[dict]:
         message = _TRAILING_JUNK_RE.sub("", raw_msg).strip()
         results.append({"line": lineno, "tag": tag, "message": message})
     return results
-
-
-# --- Directory walk ---------------------------------------------------------
 
 
 def _collect_from_file(path: Path, target: Path, size: int) -> list[dict]:
@@ -206,9 +187,6 @@ def _walk(target: Path) -> list[dict]:
     return sorted(all_items, key=lambda x: (x["file"], x["line"]))
 
 
-# --- Result builder ---------------------------------------------------------
-
-
 def _build_result(target: Path, items: list[dict]) -> dict:
     count_by_tag: dict[str, int] = {tag: 0 for tag in TAGS}
     for item in items:
@@ -220,9 +198,6 @@ def _build_result(target: Path, items: list[dict]) -> dict:
         "count_by_tag": count_by_tag,
         "items": items,
     }
-
-
-# --- CLI --------------------------------------------------------------------
 
 
 def _parse_args() -> argparse.Namespace:
@@ -260,6 +235,6 @@ if __name__ == "__main__":
         sys.exit(main())
     except SystemExit:
         raise
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"Fatal: {exc}", file=sys.stderr)
         sys.exit(1)

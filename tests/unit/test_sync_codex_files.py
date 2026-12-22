@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-# sync_engine は scripts/ からの相対 import を使うため sys.path にスクリプトルートを追加
+# sync_engine は `from lib...` で import するため、sys.path にスクリプトルートを追加
 _repo_root = Path(__file__).resolve().parents[2]
 _scripts_dir = str(_repo_root / "scripts")
 if _scripts_dir not in sys.path:

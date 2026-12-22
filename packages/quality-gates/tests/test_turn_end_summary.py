@@ -156,12 +156,10 @@ class TestMain:
         assert "hookSpecificOutput" not in parsed
         text = parsed["systemMessage"]
         assert "Modified: 3 files" in text
-        # main.py と server.ts はコード
         assert "code: 2" in text
         assert "WIP 1" in text
         assert "TODO 1" in text
         assert "(未完了 1 ファイル)" in text
-        # Stop hook は decision を一切返さない
         assert "decision" not in parsed
 
     def test_no_op_when_quality_gate_disabled(

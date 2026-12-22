@@ -30,7 +30,7 @@ _LIB_DIR = Path(__file__).resolve().parent
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-from loop_git_ephemeral_support import (  # noqa: E402
+from loop_git_ephemeral_support import (
     EphemeralGitInfrastructureError,
     EphemeralGitSafetyStop,
     GitRunner,
@@ -53,7 +53,7 @@ from loop_git_ephemeral_support import (  # noqa: E402
     _verify_git_pointer,
     _verify_worktree_matches_trusted_tree,
 )
-from loop_local_override_guard import (  # noqa: E402
+from loop_local_override_guard import (
     LocalOverrideSnapshot,
     LocalOverrideSnapshotError,
     changed_local_override_paths,
@@ -270,10 +270,10 @@ def _prepare_ephemeral_git(
     runtime_dir = project / ".claude" / "loop" / loop_id / "docker-runtime" / action_id
     ephemeral_dir = runtime_dir / "git-ephemeral"
     pinned_git_pointer = runtime_dir / "pinned-dotgit"
-    # Issue #409 (design pivot): a snapshot of the host worktree's *original* `.git` pointer
-    # content, taken purely so `_verify_git_pointer()` can still detect host-side tampering of
-    # the real `<worktree>/.git` file. `pinned_git_pointer` itself no longer mirrors this content
-    # -- see that write site's own comment.
+    # Issue #409: snapshot of the host worktree's *original* `.git` pointer content,
+    # taken so `_verify_git_pointer()` can detect host-side tampering of the real
+    # `<worktree>/.git` file. `pinned_git_pointer` does not mirror this content -- see
+    # that write site's comment.
     original_git_pointer = runtime_dir / "original-dotgit"
     pinned_git_config = runtime_dir / "pinned-git-config"
 
@@ -294,10 +294,9 @@ def _prepare_ephemeral_git(
     )
 
     _validate_runtime_location(project, worktree, runtime_dir)
-    # CodeRabbit review, PR #262, Medium: snapshot local overrides before the runtime
-    # directory is created (rather than after) so a read failure here never leaves a
-    # freshly created runtime_dir behind. This snapshot call is outside the cleanup
-    # `try` below by design -- moving it earlier means there is nothing to clean up yet.
+    # Snapshot local overrides before creating the runtime directory, so a read failure
+    # here never leaves a freshly created runtime_dir behind. Outside the cleanup `try`
+    # below by design: there is nothing to clean up yet.
     local_override_snapshot = _snapshot_local_overrides_or_raise(worktree)
     _remove_runtime(runtime_dir)
     try:
@@ -325,15 +324,14 @@ def _prepare_ephemeral_git(
     )
 
     try:
-        # Fix-10 (PR #256 review, High; design doc §4.3.1 step 11): reject a worktree that
-        # already has uncommitted changes relative to baseline *before* the Maker-writable
-        # ephemeral GIT_DIR is created. worktree_manager.create_worktree() may reuse a worktree
-        # left over from a previous, interrupted action; without this check, that leftover
-        # content would silently seed the new ephemeral index and later pass finalize's own
-        # trusted-tree check as part of a candidate commit. Uses the same host-only,
-        # Maker-unreachable trusted-index comparison as finalize's Fix-9 check, against
-        # `common_dir` (the real, already-trusted repository) rather than `ephemeral_dir`
-        # (which does not exist yet at this point in prepare).
+        # Design doc §4.3.1 step 11: reject a worktree with uncommitted changes relative to
+        # baseline *before* the Maker-writable ephemeral GIT_DIR is created.
+        # worktree_manager.create_worktree() may reuse a worktree left by a previous,
+        # interrupted action; that leftover content would silently seed the new ephemeral
+        # index and later pass finalize's trusted-tree check as part of a candidate commit.
+        # Uses the same host-only, Maker-unreachable trusted-index comparison as finalize,
+        # against `common_dir` (the real, trusted repository) because `ephemeral_dir` does
+        # not exist yet.
         _verify_worktree_matches_trusted_tree(
             git_dir=common_dir,
             worktree_path=worktree,
@@ -445,9 +443,9 @@ def _prepare_ephemeral_git(
                 "worktree .git pointer is not a trusted regular file",
                 details={"git_pointer": str(git_pointer)},
             )
-        # Issue #409 (design pivot): snapshot the host's *original* `.git` pointer content
-        # first, purely so `_verify_git_pointer()` can still detect host-side tampering of the
-        # real `<worktree>/.git` file later -- this snapshot is never mounted into a container.
+        # Issue #409: snapshot the host's *original* `.git` pointer content first, so
+        # `_verify_git_pointer()` can later detect host-side tampering of the real
+        # `<worktree>/.git` file. Never mounted into a container.
         original_git_pointer.write_bytes(git_pointer.read_bytes())
         original_git_pointer.chmod(0o400)
         # The overlay actually bind-mounted over `<worktree>/.git` inside a container must
@@ -687,16 +685,15 @@ def _finalize_ephemeral_git(
             runner=runner,
         )
     except EphemeralGitInfrastructureError as exc:
-        # Codex review, PR #262, High (round 7): this check runs before any shared-branch
-        # mutation below (fetch/CAS/reset), so a dirty verdict here is exactly the same safe,
-        # no-side-effect "Maker left worktree drift behind" situation
-        # `verify_failed_maker_worktree()` already reports as `maker_partial_worktree` for a
-        # failed Maker -- only this successful (exit 0) Maker never reached that failure path.
-        # Without this conversion, `finalize_ephemeral_git()` propagates a plain
-        # `EphemeralGitInfrastructureError` that `loop_docker_action._dispatch()` treats as an
-        # opaque Docker infrastructure failure, and by the time its `abort()` fallback would run
-        # `verify_failed_maker_worktree()` itself, the runtime is already latched `_finished` and
-        # silently no-ops (see `DockerActionRuntime.finish()`/`abort()`).
+        # This check runs before any shared-branch mutation below (fetch/CAS/reset), so a
+        # dirty verdict is the same safe, side-effect-free "Maker left worktree drift"
+        # situation `verify_failed_maker_worktree()` reports as `maker_partial_worktree` for
+        # a failed Maker; a successful (exit 0) Maker never reaches that path. Without this
+        # conversion, `loop_driver._dispatch()` would treat the plain
+        # `EphemeralGitInfrastructureError` as an opaque Docker infrastructure failure, and
+        # by the time its `abort()` fallback would run `verify_failed_maker_worktree()`, the
+        # runtime is latched `_finished` and silently no-ops (see
+        # `DockerActionRuntime.finish()`/`abort()`).
         converted = _as_partial_worktree_stop(exc)
         if converted is exc:
             raise

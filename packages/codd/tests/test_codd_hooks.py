@@ -165,14 +165,6 @@ class TestScanHookScope:
         assert out_scope_target not in collected
 
 
-# ---------------------------------------------------------------------------
-# `[!seq]` 否定文字クラスのパリティ（Medium-3 / codd-review High-1 回帰防止）
-#
-# hook 側の単一パス判定（`cc.path_in_scan_scope`）と scan 本体（`cli.collect_files`
-# / 実際の `Path.glob`）とで、glob の `[!seq]`（否定）の解釈が一致することを確認する。
-# ---------------------------------------------------------------------------
-
-
 class TestNegatedCharClassParity:
     def test_include_negated_bracket_excludes_and_includes_expected_files(
         self, tmp_path: Path
@@ -187,16 +179,13 @@ class TestNegatedCharClassParity:
         draft = tmp_path / "docs" / "_draft.md"
         final = tmp_path / "docs" / "final.md"
 
-        # hook 側 helper（単一パス判定）
         assert cc.path_in_scan_scope(tmp_path, draft, config) is False
         assert cc.path_in_scan_scope(tmp_path, final, config) is True
 
-        # scan 本体（列挙型・Path.glob ベース）
         collected = set(cli.collect_files(tmp_path, config))
         assert draft not in collected
         assert final in collected
 
-        # Python 標準ライブラリの Path.glob 自体の意味論とも一致すること
         globbed = set(tmp_path.glob("docs/[!_]*.md"))
         assert draft not in globbed
         assert final in globbed
@@ -244,11 +233,6 @@ class TestNegatedCharClassParity:
         collected_code = set(cli.collect_code_files(tmp_path, config))
         assert public_module in collected_code
         assert private_module not in collected_code
-
-
-# ---------------------------------------------------------------------------
-# scan hook: サブプロセス失敗時の通知（Medium-1 / codd-review）
-# ---------------------------------------------------------------------------
 
 
 class TestScanHookSubprocessFailureNotification:
@@ -593,7 +577,7 @@ class TestHookInterpreterResolution:
         result = _run_hook_with_path_prefix(
             "codd-validate-precommit.py", payload, tmp_path, bin_dir
         )
-        assert result.returncode == 2  # 壊れた依存を検出して block できている
+        assert result.returncode == 2
         assert "ブロック" in result.stderr
 
     def test_scan_hook_ignores_broken_python3_on_path(self, tmp_path: Path) -> None:
@@ -830,7 +814,7 @@ class TestHookPerformance:
 
 
 # ---------------------------------------------------------------------------
-# T1: validate hook の exit code 区別（bot レビュー対応, Issue #95 PR #337）
+# validate hook の exit code 区別（Issue #95）
 #
 # `codd validate` の非ゼロ終了コードは 2 通り異なる意味を持つ:
 #   - 1: 整合性エラーを検出（正常な validate 結果）→ warn/block 分岐へ
@@ -1050,13 +1034,13 @@ class TestScanOnEditStrictBool:
 
 
 # ---------------------------------------------------------------------------
-# T2: scope glob の root 相対正規化（bot レビュー対応, Issue #95 PR #337）
+# scope glob の root 相対正規化（Issue #95）
 #
 # `./docs/**/*.md` や `../<root名>/docs/**/*.md` のような正規化可能パターンは、
-# scan 本体（`Path.glob` 経由の `collect_files`）は対象を収集するが、以前の単一
-# パス判定（`path_matches_glob_scope` / `path_in_scan_scope`）は未正規化のまま
-# regex 比較していたため常に非該当だった。`codd_common._normalize_scope_pattern()`
-# へ一本化した後は両者が一致することを確認する。
+# scan 本体（`Path.glob` 経由の `collect_files`）が対象を収集する。単一パス判定
+# （`path_matches_glob_scope` / `path_in_scan_scope`）が未正規化のまま regex 比較
+# すると常に非該当になるため、`codd_common._normalize_scope_pattern()` を通して
+# 両者が一致することを確認する。
 # ---------------------------------------------------------------------------
 
 

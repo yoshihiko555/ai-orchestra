@@ -12,14 +12,13 @@ import json
 import os
 import sys
 
-# hook_common を $AI_ORCHESTRA_DIR/packages/core/hooks/ から読み込む
 _orchestra_dir = os.environ.get("AI_ORCHESTRA_DIR", "")
 if _orchestra_dir:
     _core_hooks = os.path.join(_orchestra_dir, "packages", "core", "hooks")
     if _core_hooks not in sys.path:
         sys.path.insert(0, _core_hooks)
 
-from hook_common import (  # noqa: E402
+from hook_common import (
     get_field,
     is_async_launch,
     read_hook_input,
@@ -52,7 +51,6 @@ def main() -> None:
         tool_input = {}
     subagent_type = get_field(tool_input, "subagent_type").lower()
 
-    # plan エージェントでなければ無視（subagent_type の完全一致のみ）
     if subagent_type not in PLAN_AGENTS:
         sys.exit(0)
 
@@ -76,7 +74,6 @@ def main() -> None:
         if tool_response.get("exit_code", 0) != 0:
             sys.exit(0)
 
-    # plan gate を設定
     state_dir = _get_state_dir(data)
     if not state_dir:
         sys.exit(0)
@@ -91,7 +88,6 @@ def main() -> None:
     }
     write_json(gate_path, gate_data)
 
-    # オーケストレーターへの通知
     output = {
         "hookSpecificOutput": {
             "hookEventName": "PostToolUse",

@@ -19,14 +19,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-# hook_common を $AI_ORCHESTRA_DIR/packages/core/hooks/ から読み込む
 _orchestra_dir = os.environ.get("AI_ORCHESTRA_DIR", "")
 if _orchestra_dir:
     _core_hooks = os.path.join(_orchestra_dir, "packages", "core", "hooks")
     if _core_hooks not in sys.path:
         sys.path.insert(0, _core_hooks)
 
-from hook_common import ensure_package_path, read_hook_input, safe_hook_execution  # noqa: E402
+from hook_common import ensure_package_path, read_hook_input, safe_hook_execution
 
 SCAN_TIMEOUT_SECONDS = 60
 
@@ -88,13 +87,13 @@ def main() -> None:
 
     config_path = _codd_config_path(root)
     if not config_path.is_file():
-        sys.exit(0)  # codd 未初期化プロジェクト
+        sys.exit(0)
 
     if not _orchestra_dir:
         sys.exit(0)
 
     ensure_package_path("codd", "lib")
-    import codd_common as cc  # noqa: E402
+    import codd_common as cc
 
     config = cc.load_config(config_path)
     if not config.enabled or not config.hooks.scan_on_edit:

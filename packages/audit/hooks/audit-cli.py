@@ -36,10 +36,6 @@ from hook_common import (
 )
 from secret_masking import mask_secrets as _mask_secrets
 
-# ---------------------------------------------------------------------------
-# CLI detection patterns
-# ---------------------------------------------------------------------------
-
 _CLI_COMMAND_PREFIX = (
     r"(?:^|[;&|])[ \t]*"
     r"(?:timeout[ \t]+\d+(?:\.\d+)?[smhd]?[ \t]+)?"
@@ -139,10 +135,6 @@ AGY_EXEC_RE = re.compile(
     + r"[ \t]+(?:-p(?=\s|$)|--(?:print|prompt)(?=[=\s]|$))",
     re.IGNORECASE | re.MULTILINE,
 )
-
-# ---------------------------------------------------------------------------
-# heredoc scanning（行単位の単一パス scanner）
-# ---------------------------------------------------------------------------
 
 
 @dataclasses.dataclass(frozen=True)
@@ -434,11 +426,6 @@ def _exec_command_segment(command: str, exec_re: re.Pattern[str] = CODEX_EXEC_RE
         return None
     segment_end = _find_segment_end(detection_command, match.end())
     return command[match.start() : segment_end]
-
-
-# ---------------------------------------------------------------------------
-# Prompt / model extraction
-# ---------------------------------------------------------------------------
 
 
 def _truncate_audit_text(text: str) -> str:
@@ -774,11 +761,6 @@ def _classify_error(exit_code: int, output: str) -> str | None:
     if "rate limit" in output_lower or "429" in output_lower:
         return "rate_limit"
     return "unknown"
-
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 
 
 @safe_hook_execution

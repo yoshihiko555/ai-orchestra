@@ -17,7 +17,6 @@ import os
 import sys
 from datetime import UTC, datetime
 
-# sys.path に packages/core/hooks を追加
 _HOOK_DIR = os.path.dirname(os.path.abspath(__file__))
 if _HOOK_DIR not in sys.path:
     sys.path.insert(0, _HOOK_DIR)

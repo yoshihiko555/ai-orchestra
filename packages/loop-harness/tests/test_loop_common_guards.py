@@ -171,7 +171,6 @@ def _impl_phase_check_with_reviewers(
     llm = lc.CheckResult(
         False, "llm_review", lc.compute_llm_review_signature(findings), findings, "review.json"
     )
-    # Mechanical fails, so the combined signature is the (pinned) mechanical signature.
     return lc.PhaseCheckResult(
         passed=False,
         results=[mech, llm],
@@ -198,7 +197,6 @@ def test_blocking_decrease_across_different_reviewer_sets_is_not_progress() -> N
     progress. When the manifest differs, only the (pinned) signature axis is consulted."""
     state = _state()
     config = {"guards": {"max_iterations": 10, "no_progress": {"repeat": 2}}}
-    # Count drops 4 -> 1 but the manifest changed (security-reviewer left): not comparable.
     first, second = _evaluate_sequence(
         state,
         [
@@ -256,7 +254,6 @@ def test_guard_counters_keep_pre_395_shape_and_previous_signal_comes_from_last_c
     )
     assert decision.disposition == "continue"
     assert counters.no_progress_streak == 1
-    # An unreadable previous record degrades to the pure-signature comparison, never raises.
     stalled = lc.evaluate_guards(
         state,
         _impl_phase_check_with_reviewers("pinned", 1, ["code-reviewer"]),
@@ -273,7 +270,6 @@ def test_no_progress_ignored_when_llm_blocking_count_decreases_under_pinned_mech
     progress and must reset the no-progress streak instead of stopping the loop."""
     state = _state()
     config = {"guards": {"max_iterations": 10, "no_progress": {"repeat": 2}}}
-    # Mechanical signature is identical across iterations; only the LLM High count moves (4 -> 2 -> 1).
     first, second, third = _evaluate_sequence(
         state,
         [
@@ -744,9 +740,6 @@ def test_run_mechanical_checks_recomputes_timeout_per_command_from_remaining_bud
         return original(command, cwd, timeout_seconds, env=env, on_start=on_start)
 
     monkeypatch.setattr(lc, "_run_mechanical_command", spy)
-    # Simulate a shrinking wall-clock budget: 100s remaining before the 1st command, 3s before
-    # the 2nd (as if the 1st command consumed most of the budget), which must cap the 2nd
-    # command's own timeout down from the fixed 100s cap.
     remaining_values = iter([100.0, 3.0])
 
     failures = lc.run_mechanical_checks(

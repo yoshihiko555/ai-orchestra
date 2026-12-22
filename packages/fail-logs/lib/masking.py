@@ -91,7 +91,7 @@ def load_strong_masker(path: str | None = None) -> Masker | None:
         if not callable(function):
             return None
         results = [(function(f"x {sample} y"), leaked) for sample, leaked in _CANARIES]
-    except Exception:  # noqa: BLE001 - 読み込みの失敗はすべて「使えない」に倒す
+    except Exception:  # 読み込みの失敗はすべて「使えない」に倒す
         return None
     if any(not isinstance(masked, str) or leaked in masked for masked, leaked in results):
         return None

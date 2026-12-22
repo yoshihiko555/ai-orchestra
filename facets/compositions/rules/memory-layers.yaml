@@ -1,4 +1,3 @@
-# memory-layers ルールのファセット構成定義
 name: memory-layers
 description: 記憶の層（plan ファイル / ADR / AGENTS.md / auto-memory / claude-mem）の分担ルール
 type: rule

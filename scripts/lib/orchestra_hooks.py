@@ -194,8 +194,6 @@ class HooksMixin:
     SYNC_HOOK_COMMAND: str
     SYNC_HOOK_TIMEOUT: int
 
-    # --- settings / orchestra.json I/O（settings_io に委譲） ---
-
     @staticmethod
     def load_settings(project_dir: Path) -> dict[str, Any]:
         """settings.local.json をロード"""
@@ -215,8 +213,6 @@ class HooksMixin:
     def save_orchestra_json(project_dir: Path, data: dict[str, Any]) -> None:
         """orchestra.json を保存"""
         save_orchestra_json(project_dir, data)
-
-    # --- hook 操作（hook_utils に委譲） ---
 
     @staticmethod
     def get_hook_command(pkg_name: str, filename: str) -> str:

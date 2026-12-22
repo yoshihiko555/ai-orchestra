@@ -12,8 +12,8 @@ _SCHEMA_DIR = _LIB_DIR.parent / "schemas"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import evaluator as ev  # noqa: E402
-import meta_harness_common as mh  # noqa: E402
+import evaluator as ev
+import meta_harness_common as mh
 
 _PACKAGE_DIR = _LIB_DIR.parent
 
@@ -82,7 +82,7 @@ def safe_iteration_events(events: list[dict], loop_id: str) -> list[dict]:
                 continue
             if registration[1] >= event_index:
                 continue
-        except Exception:  # noqa: BLE001 - fail-safe stop ignores corrupt rows
+        except Exception:  # fail-safe stop ignores corrupt rows
             continue
         result.setdefault(iteration, event)
     return [result[key] for key in sorted(result)]

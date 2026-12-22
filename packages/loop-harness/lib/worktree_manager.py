@@ -33,8 +33,8 @@ class WorktreeInfo:
     path: str
     branch: str
     repo_identity_hash: str
-    # Issue #208 (SEC-H2) hardening, both optional/defaulted for back-compat with existing
-    # direct-construction call sites (e.g. test doubles) that predate this field:
+    # Issue #208 hardening; both are optional/defaulted for back-compat with existing
+    # direct-construction call sites (e.g. test doubles):
     repo_identity_material_digest: str | None = None
     gitlink_fingerprint: str | None = None
 
@@ -167,10 +167,9 @@ def create_worktree(
     repo_hash = resolve_repo_identity_hash(project_dir)
     material_digest = resolve_repo_identity_material_digest(project_dir)
     if os.path.isdir(path):
-        # Issue #208 (SEC-H2): a path that already exists but fails the same-repository check
-        # is refused outright (fail closed), never silently handed to `git worktree add` below
-        # (whose behavior on a pre-existing, non-worktree directory is not a security control we
-        # want to depend on).
+        # Issue #208: an existing path that fails the same-repository check is refused
+        # (fail closed), never handed to `git worktree add` below, whose behavior on a
+        # pre-existing non-worktree directory is not a security control to depend on.
         if not is_existing_loop_worktree(path, branch, project_dir):
             raise WorktreeError(
                 f"refusing to reuse {path!r}: it exists but is not an independent worktree of "

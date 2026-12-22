@@ -31,7 +31,7 @@ def _fake_orchestra(tmp_path: Path, body: str) -> Path:
     return tmp_path
 
 
-# EV-28: AI_ORCHESTRA_DIR の強化版を読み込み、既知の機密情報を伏せる。
+# EV-28
 def test_loads_strong_masker_from_orchestra_dir(monkeypatch) -> None:
     monkeypatch.setenv("AI_ORCHESTRA_DIR", str(REPO_ROOT))
     masker = masking.load_masker()
@@ -43,14 +43,14 @@ def test_loads_strong_masker_from_orchestra_dir(monkeypatch) -> None:
     assert GITHUB_TOKEN_SAMPLE not in masked
 
 
-# EV-28: AI_ORCHESTRA_DIR が無ければ、このファイルからの相対パスで読み込む。
+# EV-28
 def test_falls_back_to_relative_path(monkeypatch) -> None:
     monkeypatch.delenv("AI_ORCHESTRA_DIR", raising=False)
 
     assert masking.load_masker() is not None
 
 
-# EV-28: 読み込んだ関数がカナリアを伏せなければ「使えない」（None）。
+# EV-28
 def test_canary_failure_returns_none(monkeypatch, tmp_path) -> None:
     root = _fake_orchestra(tmp_path, "def mask_secrets(text):\n    return text\n")
     monkeypatch.setenv("AI_ORCHESTRA_DIR", str(root))
@@ -58,7 +58,7 @@ def test_canary_failure_returns_none(monkeypatch, tmp_path) -> None:
     assert masking.load_masker() is None
 
 
-# EV-28: 読み込みで例外が出る・関数が無いときも None。
+# EV-28
 @pytest.mark.parametrize(
     "body",
     [
@@ -74,7 +74,7 @@ def test_broken_module_returns_none(monkeypatch, tmp_path, body: str) -> None:
     assert masking.load_masker() is None
 
 
-# EV-51: ホームディレクトリのパス・メールアドレス・IPv4・URL の認証情報とクエリを伏せる。
+# EV-51
 @pytest.mark.parametrize(
     ("text", "leaked"),
     [
@@ -97,7 +97,7 @@ def test_mask_pii_keeps_relative_structure() -> None:
     assert masking.mask_pii("plain text") == "plain text"
 
 
-# EV-27: 伏せてから切り詰めるので、切り詰めの境界をまたぐ機密情報も残らない。
+# EV-27
 def test_mask_then_truncate_masks_before_cutting(monkeypatch) -> None:
     monkeypatch.setenv("AI_ORCHESTRA_DIR", str(REPO_ROOT))
     masker = masking.load_masker()
@@ -111,7 +111,7 @@ def test_mask_then_truncate_masks_before_cutting(monkeypatch) -> None:
     assert "abcdefghij" not in result
 
 
-# EV-27: 固定の上限で切ったとき、切断位置で途中まで残った機密情報を落とす。
+# EV-27
 def test_mask_then_truncate_drops_partial_secret_at_pre_limit(monkeypatch) -> None:
     monkeypatch.setenv("AI_ORCHESTRA_DIR", str(REPO_ROOT))
     masker = masking.load_masker()
@@ -142,7 +142,7 @@ def test_partial_masker_fails_multi_canary(monkeypatch, tmp_path) -> None:
     assert masking.load_masker() is None
 
 
-# EV-51: 空白区切りのフラグで渡す機密情報も伏せる。
+# EV-51
 @pytest.mark.parametrize(
     ("text", "leaked"),
     [
@@ -157,7 +157,7 @@ def test_mask_pii_flag_secrets(text: str, leaked: str) -> None:
     assert leaked not in masking.mask_pii(text)
 
 
-# EV-51: 引用符のエスケープ・空白・閉じ忘れがあっても、機密情報の単語全体を伏せる。
+# EV-51
 @pytest.mark.parametrize(
     ("text", "leaked_parts"),
     [
@@ -189,7 +189,7 @@ def test_shell_word_secrets_are_fully_masked(
     assert "[REDACTED]" in result
 
 
-# EV-51: 認証情報を渡さない -u は、一般のコマンドのフラグとして残す。
+# EV-51
 @pytest.mark.parametrize("text", ["git push -u origin main", "sort -u file.txt"])
 def test_mask_pii_keeps_noncredential_user_flags(text: str) -> None:
     assert masking.mask_pii(text) == text

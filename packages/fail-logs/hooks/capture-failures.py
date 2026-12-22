@@ -24,7 +24,6 @@ import time
 import uuid
 from datetime import UTC, datetime
 
-# --- sys.path 設定（core/hooks を解決してから import する）---------------------
 _hook_dir = os.path.dirname(os.path.abspath(__file__))
 if _hook_dir not in sys.path:
     sys.path.insert(0, _hook_dir)
@@ -42,13 +41,13 @@ _lib_dir = os.path.abspath(os.path.join(_hook_dir, "..", "lib"))
 if os.path.isdir(_lib_dir) and _lib_dir not in sys.path:
     sys.path.insert(0, _lib_dir)
 
-import failure_detector as fd  # noqa: E402
+import failure_detector as fd
 
 try:
-    import masking  # noqa: E402
-except Exception:  # noqa: BLE001 - lib が欠けても PostToolUse の経路（NF-06）を止めない
+    import masking
+except Exception:  # lib が欠けても PostToolUse の経路（NF-06）を止めない
     masking = None
-from hook_common import (  # noqa: E402
+from hook_common import (
     load_package_config,
     read_hook_input,
     resolve_log_root,
@@ -56,7 +55,7 @@ from hook_common import (  # noqa: E402
     safe_hook_execution,
     sanitized_git_env,
 )
-from log_migration import (  # noqa: E402
+from log_migration import (
     LOG_DIR_MODE,
     LOG_FILE_MODE,
     migrate_legacy_worktree_log,
@@ -91,7 +90,7 @@ _FAILURE_TYPE_BY_KIND = {
     fd.KIND_CLI: fd.FAILURE_CLI,
 }
 
-# 機密情報マスクパターン（audit-cli.py と同等。core 依存のみのため自前で保持）
+# 機密情報マスクパターン（core 依存のみのため自前で保持）
 SECRET_PATTERNS = [
     re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
     re.compile(
@@ -281,7 +280,7 @@ def _mask_new_event_texts(command: str, excerpt: str, max_chars: int) -> tuple[s
             masking.mask_then_truncate(command, max_chars, masker),
             masking.mask_then_truncate(excerpt, max_chars, masker),
         )
-    except Exception:  # noqa: BLE001 - 伏せ字の失敗は原文を残さない側に倒す
+    except Exception:  # 伏せ字の失敗は原文を残さない側に倒す
         return "", ""
 
 
@@ -390,8 +389,8 @@ def _persist(
         LOG_FILE_NAME,
     )
 
-    # logs_dir が log_root 外を指す場合（設定経由のパストラバーサル）は
-    # 書き込みを黙って捨てず、安全なデフォルトへフォールバックする。
+    # logs_dir が log_root 外を指す場合（設定経由のパストラバーサル）は、上で DEFAULT_LOGS_DIR へ
+    # フォールバックしている。それでも解決できなければ書き込まない。
     if log_path is None:
         return
     _append_secure_jsonl(log_path, record)
@@ -435,7 +434,6 @@ def main() -> None:
             data.get("tool_response") or {},
             max_chars,
         )
-        # 失敗種別ごとのトグル
         if result is None or targets.get(result[0], True) is False:
             return
         fields = result[1]

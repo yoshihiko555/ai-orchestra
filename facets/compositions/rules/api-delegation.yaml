@@ -1,4 +1,3 @@
-# API 委譲の共通ルール
 name: api-delegation
 description: API を呼ぶときは api-system スキルに従う、という案内
 type: rule

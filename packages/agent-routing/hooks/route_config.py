@@ -19,7 +19,7 @@ if _orchestra_dir:
     if _core_hooks not in sys.path:
         sys.path.insert(0, _core_hooks)
 
-from hook_common import (  # noqa: E402, F401
+from hook_common import (  # noqa: F401
     TASK_NOTIFICATION_TAG,
     configured_agent_tool,
     get_agent_tool,
@@ -310,9 +310,8 @@ def resolve_impl_agent_with_details(
     return agent, source, is_test_path
 
 
-# エージェントルーティング設定（catch-all の general-purpose を除く 30 エージェント分）
+# エージェントルーティング設定（catch-all の general-purpose は除く）
 AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
-    # Planning & Research
     "planner": {
         "ja": ["計画", "タスク分解", "どう進める", "マイルストーン", "手順"],
         "en": ["plan", "break down", "how to proceed", "milestone", "steps"],
@@ -321,7 +320,6 @@ AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
         "ja": ["調べて", "リサーチ", "調査", "情報収集", "競合"],
         "en": ["research", "investigate", "look up", "gather info", "competitive"],
     },
-    # Requirements & Spec
     "requirements": {
         "ja": ["要件", "要件定義", "スコープ", "NFR", "受け入れ条件"],
         "en": ["requirements", "scope", "acceptance criteria", "nfr"],
@@ -330,7 +328,6 @@ AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
         "ja": ["仕様書", "API仕様", "DB仕様", "画面仕様"],
         "en": ["specification", "api spec", "db spec", "screen spec"],
     },
-    # Design
     "architect": {
         "ja": ["アーキテクチャ", "技術選定", "全体設計", "構成"],
         "en": ["architecture", "tech stack", "system design", "structure"],
@@ -347,7 +344,6 @@ AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
         "ja": ["認証", "認可", "権限", "ログイン", "セキュリティ設計"],
         "en": ["auth", "authentication", "authorization", "permission", "login"],
     },
-    # Implementation
     "frontend-dev": {
         "ja": ["フロントエンド", "React", "Next.js", "UI", "コンポーネント"],
         "en": ["frontend", "react", "next.js", "ui", "component"],
@@ -382,7 +378,6 @@ AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
             "node backend",
         ],
     },
-    # AI/ML
     "ai-architect": {
         "ja": ["AIアーキテクチャ", "モデル選定", "LLM設計", "AI設計"],
         "en": ["ai architecture", "model selection", "llm design", "ai design"],
@@ -399,7 +394,6 @@ AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
         "ja": ["RAG", "ベクトル検索", "埋め込み", "検索"],
         "en": ["rag", "vector search", "embedding", "retrieval"],
     },
-    # Debug & Test
     "debugger": {
         "ja": ["デバッグ", "バグ", "エラー", "動かない", "原因"],
         "en": ["debug", "bug", "error", "not working", "cause"],
@@ -408,7 +402,6 @@ AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
         "ja": ["テスト", "単体テスト", "結合テスト", "カバレッジ"],
         "en": ["test", "unit test", "integration test", "coverage"],
     },
-    # Review - Implementation
     "adversarial-reviewer": {
         "ja": ["敵対的検証", "敵対的レビュー", "堅牢性レビュー", "壊れる入力"],
         "en": ["adversarial review", "adversarial verification", "robustness review"],
@@ -429,7 +422,6 @@ AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
         "ja": ["パフォーマンスレビュー", "性能", "最適化"],
         "en": ["performance review", "performance", "optimization"],
     },
-    # Review - Design
     "spec-reviewer": {
         "ja": ["仕様レビュー", "仕様確認", "設計書確認"],
         "en": ["spec review", "specification review", "design doc review"],
@@ -442,12 +434,10 @@ AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
         "ja": ["UXレビュー", "アクセシビリティ", "ユーザビリティ"],
         "en": ["ux review", "accessibility", "usability"],
     },
-    # Documentation
     "docs-writer": {
         "ja": ["ドキュメント", "README", "手順書", "マニュアル"],
         "en": ["documentation", "readme", "manual", "docs"],
     },
-    # Specialized
     "specialized-mcp-builder": {
         "ja": ["MCP", "MCPサーバー", "ツール定義"],
         "en": ["mcp", "mcp server", "tool definition"],
@@ -483,7 +473,6 @@ AGENT_TRIGGERS: dict[str, dict[str, list[str]]] = {
     },
 }
 
-# エージェント不一致時の researcher フォールバックトリガー
 RESEARCHER_FALLBACK_TRIGGERS: dict[str, list[str]] = {
     "ja": ["PDF見て", "動画分析", "画像解析", "コードベース全体", "リポジトリ全体"],
     "en": ["analyze pdf", "analyze video", "analyze image", "entire codebase"],
@@ -632,7 +621,6 @@ def build_aliases(config: dict) -> dict[str, list[str]]:
         "auto": [],
     }
 
-    # auto の bash エイリアスは有効な CLI のみ
     if codex_enabled:
         aliases["auto"].append("bash:codex")
     if antigravity_available:

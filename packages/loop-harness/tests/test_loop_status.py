@@ -61,11 +61,6 @@ def _iso(days_ago: float) -> str:
     return (datetime.now(tz=UTC) - timedelta(days=days_ago)).isoformat()
 
 
-# --------------------------------------------------------------------------------------------
-# 4.1 節: list
-# --------------------------------------------------------------------------------------------
-
-
 def test_collect_summaries_reads_all_loops_with_iteration_and_max_iterations(
     tmp_path: Path,
 ) -> None:
@@ -80,7 +75,6 @@ def test_collect_summaries_reads_all_loops_with_iteration_and_max_iterations(
     assert by_id["abcd1234-issue-1"].status == "running"
     assert by_id["abcd1234-issue-1"].definition_id == "issue-loop"
     assert by_id["abcd1234-issue-1"].phase == "implementation"
-    # freshly-initialized state: no iterations recorded yet, phase cap from issue-loop.yaml
     assert by_id["abcd1234-issue-1"].iteration == 0
     assert by_id["abcd1234-issue-1"].max_iterations == 3
 
@@ -144,7 +138,7 @@ def test_elapsed_hhmmss_formats_duration() -> None:
 def test_elapsed_hhmmss_falls_back_on_tz_aware_naive_mismatch() -> None:
     """M6: tz-aware minus tz-naive raises TypeError (not ValueError) on subtraction."""
     created = "2026-07-06T10:00:00+00:00"
-    updated = "2026-07-06T10:14:32"  # naive (no tz offset)
+    updated = "2026-07-06T10:14:32"
     assert status._elapsed_hhmmss(created, updated) == "00:00:00"
 
 
@@ -202,11 +196,6 @@ def _seed_state_with_maker_reports(state: lc.LoopState, project_dir: str) -> Non
         },
     ]
     lc._write_state(state, project_dir)
-
-
-# --------------------------------------------------------------------------------------------
-# 4.2 節: show
-# --------------------------------------------------------------------------------------------
 
 
 def test_load_show_data_defaults_to_last_10_journal_entries(tmp_path: Path) -> None:
@@ -333,9 +322,9 @@ def test_purge_candidates_normal_selects_only_passed_failed_past_retention(
     _init_repo(tmp_path)
     _seed_state(tmp_path, "a-issue-1", status_value="passed", updated_at=_iso(31))
     _seed_state(tmp_path, "a-issue-2", status_value="failed", updated_at=_iso(40))
-    _seed_state(tmp_path, "a-issue-3", status_value="passed", updated_at=_iso(5))  # too recent
-    _seed_state(tmp_path, "a-issue-4", status_value="stopped", updated_at=_iso(60))  # never normal
-    _seed_state(tmp_path, "a-issue-5", status_value="running", updated_at=_iso(100))  # never
+    _seed_state(tmp_path, "a-issue-3", status_value="passed", updated_at=_iso(5))
+    _seed_state(tmp_path, "a-issue-4", status_value="stopped", updated_at=_iso(60))
+    _seed_state(tmp_path, "a-issue-5", status_value="running", updated_at=_iso(100))
 
     candidates = status.purge_candidates(str(tmp_path), force=False, purge_after_days=30)
 
@@ -677,11 +666,6 @@ def test_main_purge_respects_local_retention_override(tmp_path: Path) -> None:
     assert not lc.loop_dir(loop_id, str(tmp_path)).exists()
 
 
-# --------------------------------------------------------------------------------------------
-# RM2: untombstone
-# --------------------------------------------------------------------------------------------
-
-
 def test_main_untombstone_removes_tombstone_file(tmp_path: Path) -> None:
     """RM2: `untombstone --loop-id <id>` removes the tombstone so the Issue can be
     discovered/resumed as a fresh run again - the only prior recourse was deleting the
@@ -724,8 +708,6 @@ def test_purge_if_still_safe_reloads_state_and_skips_now_running(tmp_path: Path)
     _init_repo(tmp_path)
     loop_id = "a-issue-1"
     _seed_state(tmp_path, loop_id, status_value="passed", updated_at=_iso(31))
-    # Simulate the loop transitioning back to running in the window between candidate
-    # collection and deletion (state.json is the source of truth `_purge_if_still_safe` re-reads).
     state = lc.load_state(loop_id, str(tmp_path))
     state.status = "running"
     lc._write_state(state, str(tmp_path))
@@ -768,7 +750,7 @@ def test_purge_loop_is_a_noop_when_directory_already_gone(tmp_path: Path) -> Non
     _seed_state(tmp_path, loop_id, status_value="passed", updated_at=_iso(31))
     shutil.rmtree(lc.loop_dir(loop_id, str(tmp_path)))
 
-    status.purge_loop(loop_id, str(tmp_path))  # must not raise
+    status.purge_loop(loop_id, str(tmp_path))
 
 
 def test_purge_if_still_safe_holds_lock_flock_during_reload_and_purge(
@@ -864,8 +846,6 @@ def test_purge_if_still_safe_removes_placeholder_lock_when_purge_skipped(
     loop_id = "a-issue-1"
     _seed_state(tmp_path, loop_id, status_value="passed", updated_at=_iso(31))
     assert not lc.lock_path(loop_id, str(tmp_path)).exists()
-    # Simulate the loop transitioning back to running in the window between candidate
-    # collection and this call (mirrors `test_purge_if_still_safe_reloads_state_and_skips_now_running`).
     state = lc.load_state(loop_id, str(tmp_path))
     state.status = "running"
     lc._write_state(state, str(tmp_path))

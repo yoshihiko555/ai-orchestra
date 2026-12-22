@@ -23,15 +23,14 @@ import sys
 import tomllib
 from pathlib import Path
 
-# scripts/ ディレクトリをモジュール検索パスに追加（lib/ を解決するため）
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from lib.agent_model_patch import patch_all_agents_paths  # noqa: E402
-from lib.gitignore_sync import sync_gitignore as _sync_gitignore  # noqa: E402
-from lib.scaffold import ensure_claude_scaffold  # noqa: E402
-from lib.sync_engine import (  # noqa: E402
+from lib.agent_model_patch import patch_all_agents_paths
+from lib.gitignore_sync import sync_gitignore as _sync_gitignore
+from lib.scaffold import ensure_claude_scaffold
+from lib.sync_engine import (
     apply_codex_harness_config,
     build_facets,
     collect_facet_managed_paths,
@@ -44,7 +43,7 @@ from lib.sync_engine import (  # noqa: E402
     sync_hooks,
     sync_packages,
 )
-from lib.toml_merge import TomlMergeError  # noqa: E402
+from lib.toml_merge import TomlMergeError
 
 # 配布終了パッケージは導入一覧と台帳から外す（ADR-20260924-054、ADR-20261127-066）。
 REMOVED_PACKAGES = frozenset(
@@ -150,7 +149,6 @@ def main() -> None:
     data = read_hook_input()
     project_dir = Path(get_project_dir(data))
 
-    # orchestra.json を読み込み
     orch_path = project_dir / ".claude" / "orchestra.json"
     if not orch_path.exists():
         return
@@ -194,15 +192,12 @@ def main() -> None:
 
     claude_dir = project_dir / ".claude"
 
-    # facet composition で管理される skill/rule パスを収集（sync スキップ対象）
     facet_managed = collect_facet_managed_paths(orchestra_path, project_dir)
 
-    # パッケージ単位の同期（agents は orch の file_hashes 台帳でユーザー編集を保護）
     synced_count, synced_files = sync_packages(
         claude_dir, orchestra_path, installed_packages, facet_managed, orch
     )
 
-    # codex_files（.codex/ 配下配布物）の同期（ハッシュ保護付き、強制上書きなし）
     codex_synced_count = sync_codex_files(project_dir, orchestra_path, installed_packages, orch)
     synced_count += codex_synced_count
 
@@ -219,22 +214,18 @@ def main() -> None:
     if config_updated:
         print("[orchestra] .codex/config.toml updated with codex-harness settings")
 
-    # ファセットビルド
     facet_built_count = build_facets(orchestra_path, project_dir, installed_packages)
 
-    # 前回同期されたが今回は対象外のファイルを削除（facet 管理パスは除外）
     prev_synced = orch.get("synced_files", [])
     removed_count = remove_stale_files(claude_dir, prev_synced, synced_files, facet_managed)
 
-    # サブエージェント model パッチ（インストール済みパッケージ宣言分のみ）
     managed_agent_stems = collect_managed_agent_stems(orchestra_path, installed_packages)
     patched_paths = patch_all_agents_paths(project_dir, managed_agent_stems)
     patched_count = len(patched_paths)
-    # パッチ後の内容で file_hashes 台帳を更新し直す（PR #244: is_user_modified の誤判定防止）
+    # パッチ後の内容で file_hashes 台帳を更新し直す（is_user_modified の誤判定防止）
     if patched_paths:
         refresh_patched_agent_hashes(orch, claude_dir, patched_paths)
 
-    # orchestra.json を更新
     prev_set = set(prev_synced)
     needs_save = (
         synced_count > 0
@@ -249,10 +240,8 @@ def main() -> None:
         orch["synced_files"] = sorted(synced_files)
         write_orchestra_json(orch_path, orch)
 
-    # hooks 同期
     hooks_changed = sync_hooks(project_dir, orchestra_path, installed_packages)
 
-    # .gitignore 同期
     gitignore_updated = _sync_gitignore(project_dir)
 
     # SessionStart hook の stdout は Claude コンテキストに注入される

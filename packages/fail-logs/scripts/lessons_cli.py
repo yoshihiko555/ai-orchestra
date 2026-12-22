@@ -28,12 +28,12 @@ for _candidate in (
     if _candidate and os.path.isdir(_candidate) and _candidate not in sys.path:
         sys.path.insert(0, _candidate)
 
-import lessons_context as ctx  # noqa: E402
-import lessons_model as model  # noqa: E402
-import lessons_store as store_lib  # noqa: E402
-import masking  # noqa: E402
-import promotion  # noqa: E402
-from sanitize import ValidationError, frame, neutralize_json, one_line  # noqa: E402
+import lessons_context as ctx
+import lessons_model as model
+import lessons_store as store_lib
+import masking
+import promotion
+from sanitize import ValidationError, frame, neutralize_json, one_line
 
 DESCRIPTION = "fail-logs の教訓候補の CLI（読み取りと候補の追加だけ）"
 MAX_STDIN_BYTES = 64 * 1024
@@ -88,7 +88,7 @@ def _spooled_lessons(context: ctx.LessonsContext, masker: model.Masker | None) -
     for eid, raw in store_lib.read_spool(context.spool_dir):
         try:
             event = store_lib.normalize_spool_event(raw, eid, masker, [])
-        except Exception:  # noqa: BLE001 - 表示用。壊れたファイルは飛ばす
+        except Exception:  # 表示用。壊れたファイルは飛ばす
             event = None
         if event is None:
             continue

@@ -112,7 +112,6 @@ class TestWriteDump:
         for name in old_names:
             (shared_dir / name).write_text("x")
 
-        # 新規 dump は必ず old_names の最後より後ろに並ぶタイムスタンプにする
         fixed_stamp = "20991231T235959-999999Z"
         monkeypatch.setattr(precompact, "_now_stamp", lambda: fixed_stamp)
 
@@ -121,13 +120,10 @@ class TestWriteDump:
         remaining_names = sorted(
             p.name for p in shared_dir.iterdir() if p.name.startswith("precompact-")
         )
-        # 件数が MAX_DUMP_FILES 以内に収まっている
         assert len(remaining_names) == precompact.MAX_DUMP_FILES
-        # 新規 dump は必ず残る（固定スタンプが最後尾なので確実に保持される）
         assert Path(new_path).name == f"precompact-{fixed_stamp}.md"
         assert Path(new_path).exists()
         assert Path(new_path).name in remaining_names
-        # 最古のダンプ（先頭）は削除されている
         assert old_names[0] not in remaining_names
 
 
@@ -196,7 +192,6 @@ class TestMain:
         )
         (claude_dir / "Plans.md").write_bytes(b"\xfflegacy-unique-private-text")
 
-        # audit への副作用を遮断（テストは Markdown ダンプだけを検証する）
         emit_calls: list[tuple] = []
 
         def _fake_emit(*args, **kwargs) -> None:
@@ -211,7 +206,6 @@ class TestMain:
         }
         self._invoke(payload, monkeypatch)
 
-        # _emit_event は 1 回だけ呼ばれ、event_type と session_id が正しいこと
         assert len(emit_calls) == 1
         args, kwargs = emit_calls[0]
         assert args[0] == "precompact"

@@ -97,9 +97,7 @@ class _Result:
 @pytest.mark.parametrize(
     "missing",
     [
-        # pnpm exec: package.json の無いリポジトリ
         _Result(1, stdout="ERR_PNPM_RECURSIVE_EXEC_NO_PACKAGE  No package found in this workspace"),
-        # npm exec --no / npx --no-install: ツール未導入
         _Result(
             1,
             stderr='npm error npx canceled due to missing packages and no YES option: ["prettier"]',
@@ -110,15 +108,12 @@ class _Result:
             stderr="npm error code ENOTCACHED\nnpm error request to https://registry.npmjs.org/"
             "prettier failed: cache mode is 'only-if-cached'",
         ),
-        # npm 7〜9 は理由を付けず canceled だけを出す
         _Result(1, stderr="npm ERR! canceled\n\nnpm ERR! A complete log of this run can be found"),
-        # yarn: stdout に案内、stderr に未導入の理由
         _Result(
             1,
             stdout="yarn run v1.22.22\ninfo Visit https://yarnpkg.com/en/docs/cli/run",
             stderr='error Couldn\'t find a package.json file in "/repo/docs"',
         ),
-        # yarn berry: 依存にもスクリプトにも無い
         _Result(1, stdout='\x1b[31mUsage Error\x1b[39m: Couldn\'t find a script named "prettier".'),
     ],
     ids=[
@@ -150,9 +145,7 @@ def test_run_step_falls_back_to_next_launcher_when_tool_missing(
     "failure",
     [
         _Result(2, stderr="[error] doc.md: SyntaxError: Unexpected token"),
-        # canceled を含むだけの行は未導入扱いしない（npm 7〜9 の 1 行と完全一致のみ）
         _Result(2, stderr="[error] doc.md: request canceled by plugin"),
-        # 別々のストリームの断片を組み合わせて「command "x" not found」とみなさない
         _Result(2, stdout='Running command "lint"', stderr='[error] rule "semi" not found'),
     ],
     ids=["syntax-error", "partial-canceled", "fragments-across-streams"],
@@ -298,7 +291,7 @@ def test_main_reports_failures_with_successful_output(
 def test_main_stays_silent_when_no_launcher_has_the_tool(
     monkeypatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # 整形ツールが無い環境で編集のたびにエラーを出さない（EV-14）。
+    # EV-14
     payload = {"tool_name": "Edit", "tool_input": {"file_path": "docs/guide.md"}}
     monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(payload)))
 

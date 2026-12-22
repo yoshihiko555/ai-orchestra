@@ -27,13 +27,12 @@ from typing import Any
 
 import yaml
 
-# lib/ を import パスへ追加（scripts/ と lib/ は同一パッケージ配下）。
 _LIB_DIR = Path(__file__).resolve().parent.parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import codd_code as cx  # noqa: E402
-import codd_common as cc  # noqa: E402
+import codd_code as cx
+import codd_common as cc
 
 DEFAULT_CONFIG_PATH = Path(".claude/config/codd/codd.yaml")
 VERDICT_APPROVE = "APPROVE"
@@ -45,11 +44,6 @@ VERDICT_WARNING_LIMIT = 20
 VERDICT_REVIEW_LIMIT = 20
 
 
-# ---------------------------------------------------------------------------
-# ノード収集（scan / validate / graph で共有）
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class ScanResult:
     """走査結果。グラフ・収集ノード・frontmatter 欠落ファイル・注釈エラーを保持する。"""
@@ -57,8 +51,8 @@ class ScanResult:
     graph: cc.CoddGraph
     nodes: list[cc.CoddNode]
     missing_frontmatter: list[str]
-    # Issue #98 レビュー対応: 値の無いコード注釈（例: `codd:implements` のみ）を
-    # 黙って依存から除外せず、validate 側の malformed_annotation 検査として報告する。
+    # 値の無いコード注釈（例: `codd:implements` のみ）を黙って依存から除外せず、
+    # validate 側の malformed_annotation 検査として報告する（Issue #98）。
     malformed_annotations: list[str]
 
 
@@ -175,12 +169,12 @@ def scan_code_nodes(root: Path, config: cc.CoddConfig) -> tuple[list[cc.CoddNode
         rel = path.relative_to(root).as_posix()
         # 未対応拡張子（画像等）は読み込み前に除外する。混在ディレクトリを指す
         # code_scope glob（例: `src/**/*`）でも対応外ファイルを UTF-8 テキストとして
-        # 復号しようとしない（Issue #98 レビュー対応）。
+        # 復号しようとしない（Issue #98）。
         if not cx.is_supported_suffix(rel):
             continue
         text = _read_source_text(path)
         if text is None:
-            continue  # 復号失敗（UTF-16 等）は注釈なしとして黙ってスキップする
+            continue
         node, node_errors = cx.extract_code_node(rel, text, config.inline_confidence)
         if node is not None:
             nodes.append(node)
@@ -209,11 +203,6 @@ def scan_project(root: Path, config: cc.CoddConfig) -> ScanResult:
         missing_frontmatter=missing,
         malformed_annotations=malformed_annotations,
     )
-
-
-# ---------------------------------------------------------------------------
-# グラフの JSONL 永続化
-# ---------------------------------------------------------------------------
 
 
 def _dependency_to_record(dep: cc.Dependency) -> dict[str, Any]:
@@ -270,11 +259,6 @@ def write_graph_jsonl(result: ScanResult, output_path: Path) -> None:
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
-
-
-# ---------------------------------------------------------------------------
-# drift 用の時刻ソース（設計 4.5 / H-3）
-# ---------------------------------------------------------------------------
 
 
 def _git_output(root: Path, args: list[str]) -> str | None:
@@ -440,13 +424,10 @@ def _strip_repo_prefix(path: str, prefix: str) -> str | None:
     return path[len(prefix) :]
 
 
-# 1 回の `git log` 呼び出しに渡す pathspec 引数の安全上限（Issue #98 レビュー対応:
-# 11巡目 codd.py:440）。OS の ARG_MAX は環境依存（Linux は通常 2MB 前後、macOS は
-# 256KB 前後）だが、環境変数や他の argv 要素の分も考慮し、いずれの環境でも安全に
-# 収まる保守的な値を採用する。件数上限も別途設けるのは、1 件あたりの pathspec が
-# 短い場合でも `execve()` の引数個数自体に上限があるため（Linux は既定
-# `_POSIX_ARG_MAX` に加え `MAX_ARG_STRLEN` 等の制約もあるが、実務上は数万件規模でも
-# 安全なマージンを確保する目的で件数も制限する）。
+# 1 回の `git log` 呼び出しに渡す pathspec 引数の安全上限（Issue #98）。全パスを argv に
+# 展開すると OS の ARG_MAX（環境依存）を超えうるため、環境変数や他の argv 要素の分も
+# 考慮した保守的な値にする。pathspec が短く件数が多い場合にも安全なマージンを確保する
+# ため、件数も制限する。
 _GIT_ARG_BATCH_MAX_BYTES = 100_000
 _GIT_ARG_BATCH_MAX_COUNT = 4000
 
@@ -601,11 +582,6 @@ def batch_commit_times(root: Path, rel_paths: list[str]) -> dict[str, float]:
         except OSError:
             result[rel] = 0.0  # 取得不能なら最古扱い（drift の誤検知を防ぐ）
     return result
-
-
-# ---------------------------------------------------------------------------
-# validate（設計 4.5）
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -1076,11 +1052,6 @@ def run_checks(result: ScanResult, config: cc.CoddConfig, root: Path) -> list[Fi
     return applied
 
 
-# ---------------------------------------------------------------------------
-# サブコマンド
-# ---------------------------------------------------------------------------
-
-
 def cmd_scan(root: Path, config: cc.CoddConfig) -> int:
     result = scan_project(root, config)
     output_path = root / config.graph_path
@@ -1534,11 +1505,11 @@ def _scope_pattern_to_regex(pattern: str) -> re.Pattern[str]:
                 index += 2
                 if index < length and pattern[index] == "/":
                     index += 1
-                    out.append("(?:[^/]+/)*")  # 0 個以上のディレクトリセグメント
+                    out.append("(?:[^/]+/)*")
                 else:
-                    out.append(".*")  # 末尾の ** は残り全部にマッチ
+                    out.append(".*")
             else:
-                out.append("[^/]*")  # 単層: / を跨がない
+                out.append("[^/]*")
                 index += 1
         elif char == "?":
             out.append("[^/]")
@@ -1546,7 +1517,7 @@ def _scope_pattern_to_regex(pattern: str) -> re.Pattern[str]:
         elif char == "[":
             end = cc._find_char_class_end(pattern, index)
             if end is None:
-                out.append(re.escape(char))  # 閉じ ] が無い → リテラル [
+                out.append(re.escape(char))
                 index += 1
             else:
                 out.append(cc._char_class_to_regex(pattern[index + 1 : end]))
@@ -1790,7 +1761,7 @@ def _git_show_bytes_dereferencing_symlink(root: Path, ref: str, rel: str) -> byt
     for _ in range(_MAX_SYMLINK_HOPS):
         mode = _ref_blob_mode(root, ref, current_rel)
         if mode is None:
-            return None  # ref 側に存在しない
+            return None
         if mode != "120000":
             return _git_output_bytes(root, ["show", f"{ref}:{current_rel}"])
         link_bytes = _git_output_bytes(root, ["show", f"{ref}:{current_rel}"])
@@ -1801,7 +1772,7 @@ def _git_show_bytes_dereferencing_symlink(root: Path, ref: str, rel: str) -> byt
         if target is None:
             return None
         current_rel = target
-    return None  # symlink チェーンが深すぎる（循環の可能性）→ 安全側で諦める
+    return None
 
 
 def _old_node_id_at_ref(
@@ -1815,7 +1786,7 @@ def _old_node_id_at_ref(
     """
     if is_code:
         # working tree 側（scan_code_nodes）と同様、未対応拡張子（画像等）は
-        # `git show` で読み込む前に除外する（Issue #98 レビュー対応）。
+        # `git show` で読み込む前に除外する（Issue #98）。
         if not cx.is_supported_suffix(rel):
             return None
         data = _git_show_bytes_dereferencing_symlink(root, ref, rel)
@@ -1850,7 +1821,7 @@ def _is_dangling_deletion(
     """
     old_id = _old_node_id_at_ref(root, ref, rel, config, is_code=is_code)
     if not old_id:
-        return False  # CODD ノードでなかった → 依存元にならず dangling 化しない
+        return False
     return not graph.has(old_id)
 
 
@@ -1875,7 +1846,7 @@ def _broken_code_symlink_relpaths(root: Path, config: cc.CoddConfig) -> set[str]
     for pattern in config.code_include:
         for path in root.glob(pattern):
             if not path.is_symlink() or path.exists():
-                continue  # symlink でない、またはリンク切れでない（正常）
+                continue
             resolved_path = path.resolve()
             if not resolved_path.is_relative_to(resolved_root):
                 continue
@@ -1946,8 +1917,7 @@ def compute_impact_result(root: Path, config: cc.CoddConfig, ref: str) -> Impact
     }
     # code_scope 内の symlink alias 自体は変更されていなくても、リンク先だけが
     # 削除されると working tree 上で壊れた symlink になり、`git diff` の
-    # changed/deleted どちらにも現れないまま旧コードノードが消失しうる
-    # （Issue #98 レビュー対応: 8巡目 codd.py:77）。
+    # changed/deleted どちらにも現れないまま旧コードノードが消失しうる（Issue #98）。
     deleted_upstream_candidates |= {
         p
         for p in _broken_code_symlink_relpaths(root, config)
@@ -2185,11 +2155,6 @@ def cmd_verdict(
     return int(_should_fail(verdict, fail_on))
 
 
-# ---------------------------------------------------------------------------
-# エントリポイント
-# ---------------------------------------------------------------------------
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="codd", description="CODD 整合性 CLI")
     parser.add_argument(
@@ -2274,11 +2239,10 @@ def main(argv: list[str] | None = None) -> int:
     except (TypeError, ValueError) as exc:
         # scope.include / code_scope.include 等の設定検証エラー（ValueError）や、
         # impact.* に bool を渡した際の型エラー（TypeError。`_reject_bool_as_number`
-        # 参照）を、トレースバックではなく CLI の設定エラーとして整形する
-        # （Issue #98 レビュー対応）。`src/**.py` のような不正な再帰 glob は
-        # `cc.load_config` 完了後（scan/validate/impact の走査時）に `_glob_relpaths`
-        # から ValueError が送出されるため、コマンド実行全体を同じ try に含めて
-        # 捕捉する（Issue #98 レビュー対応: 8巡目）。
+        # 参照）を、トレースバックではなく CLI の設定エラーとして整形する（Issue #98）。
+        # `src/**.py` のような不正な再帰 glob（Python 3.12 の場合）は `cc.load_config` 完了後
+        # （scan/validate/impact の走査時）に `_glob_relpaths` から ValueError が送出されるため、
+        # コマンド実行全体を同じ try に含めて捕捉する。
         print(f"[codd] ERROR: {exc}", file=sys.stderr)
         return 2
 

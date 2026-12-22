@@ -18,18 +18,15 @@ def get_orchestra_dir() -> Path:
     1. インストール済みパッケージ（force-include で packages/ が同梱されている場合）
     2. リポジトリ直下（開発モード / editable install）
     """
-    pkg_dir = Path(__file__).resolve().parent  # ai_orchestra/
+    pkg_dir = Path(__file__).resolve().parent
 
-    # インストール済みパッケージ: ai_orchestra/packages/ が存在する
     if (pkg_dir / "packages").is_dir():
         return pkg_dir
 
-    # 開発モード: ai_orchestra/../packages/ （リポジトリルート）
     repo_root = pkg_dir.parent
     if (repo_root / "packages").is_dir():
         return repo_root
 
-    # フォールバック: 環境変数
     import os
 
     env_dir = os.environ.get("AI_ORCHESTRA_DIR", "")
@@ -55,7 +52,6 @@ def main() -> None:
         print(f"エラー: {script_path} が見つかりません", file=sys.stderr)
         sys.exit(1)
 
-    # orchestra-manager.py を動的にロードして main() を呼び出す
     spec = importlib.util.spec_from_file_location("orchestra_manager", script_path)
     if spec is None or spec.loader is None:
         print(f"エラー: {script_path} をロードできません", file=sys.stderr)

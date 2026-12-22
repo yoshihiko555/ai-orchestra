@@ -63,11 +63,10 @@ from pathlib import Path
 from typing import Any
 
 # Both bounds exist to keep this fixture's *total* worst-case runtime under the scenario's
-# ``command_timeout_ms: 60000`` (PR #381 review, round 5, P1): a case-serial oracle with no
-# upper bound on total time can overrun the scenario's outer timeout before it ever gets to
-# report a normal graded failure, turning what should be a graded fail into a hard
-# `oracle_error` when the outer harness kills the process mid-run. Two failure shapes need two
-# different bounds:
+# ``command_timeout_ms: 60000``: a case-serial oracle with no upper bound on total time can
+# overrun the scenario's outer timeout before it ever gets to report a normal graded failure,
+# turning what should be a graded fail into a hard `oracle_error` when the outer harness kills
+# the process mid-run. Two failure shapes need two different bounds:
 # - A hanging/blocked candidate call (e.g. an infinite loop) is caught by
 #   ``_CASE_TIMEOUT_SECONDS`` per subprocess, and ``check_behavior()`` stops immediately after
 #   the *first* such timeout (see its "stopping after first timeout" break) rather than
@@ -182,7 +181,7 @@ def check_behavior(
             if outcome.get("timed_out"):
                 # Fail fast rather than paying up to `_CASE_TIMEOUT_SECONDS` again for every
                 # remaining case against a candidate that has already demonstrated it can hang
-                # (PR #381 review, round 5, P1; see the module-level bounds comment).
+                # (see the comment on `_CASE_TIMEOUT_SECONDS`).
                 skipped = len(cases) - index - 1
                 problems.append(
                     f"stopping after {case_id}'s timeout to stay within the scenario's overall "
@@ -208,8 +207,8 @@ def check_behavior(
         if elapsed > _CASE_BUDGET_SECONDS and not is_last_case:
             # Catches the failure shape a per-case timeout cannot: a candidate whose individual
             # calls each complete under `_CASE_TIMEOUT_SECONDS` but whose cumulative runtime
-            # across many cases would still overrun the scenario's outer timeout (PR #381
-            # review, round 5, P1; see the module-level bounds comment).
+            # across many cases would still overrun the scenario's outer timeout (see the
+            # comment on `_CASE_TIMEOUT_SECONDS`).
             skipped = len(cases) - index - 1
             problems.append(
                 f"stopping after {case_id}: cumulative case runtime {elapsed:.1f}s exceeded the "

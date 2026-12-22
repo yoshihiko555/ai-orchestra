@@ -11,11 +11,6 @@ from tests.module_loader import load_module
 codd = load_module("codd_common", "packages/codd/lib/codd_common.py")
 
 
-# ---------------------------------------------------------------------------
-# frontmatter parser
-# ---------------------------------------------------------------------------
-
-
 def test_extract_frontmatter_block_reads_leading_block_only() -> None:
     text = "---\ncodd:\n  node_id: a\n---\n\n# 本文\n\n```\n---\n無視される\n---\n```\n"
     block = codd.extract_frontmatter_block(text)
@@ -61,11 +56,6 @@ def test_parse_codd_frontmatter_none_on_invalid_yaml() -> None:
     assert codd.parse_codd_frontmatter(text) is None
 
 
-# ---------------------------------------------------------------------------
-# node model
-# ---------------------------------------------------------------------------
-
-
 def test_build_node_parses_dependencies() -> None:
     block = {
         "node_id": "design:x",
@@ -90,7 +80,6 @@ def test_build_node_tolerates_missing_fields() -> None:
 
 
 def test_build_node_normalizes_yaml_null_to_empty() -> None:
-    # YAML の null（明示）が文字列 "None" にならず空文字へ正規化される。
     block = {
         "node_id": None,
         "kind": None,
@@ -104,11 +93,6 @@ def test_build_node_normalizes_yaml_null_to_empty() -> None:
     assert node.status == ""
     assert node.depends_on == (codd.Dependency(id="", relation=""),)
     assert node.owner is None
-
-
-# ---------------------------------------------------------------------------
-# graph model
-# ---------------------------------------------------------------------------
 
 
 def _node(node_id: str, deps: list[str], kind: str = "design") -> codd.CoddNode:
@@ -141,7 +125,6 @@ def test_find_cycles_detects_simple_cycle() -> None:
     graph = codd.build_graph([_node("a", ["b"]), _node("b", ["a"])])
     cycles = graph.find_cycles()
     assert len(cycles) == 1
-    # 「始点 == 終点」で閉じる契約を検証する。
     assert cycles[0][0] == cycles[0][-1]
     assert set(cycles[0][:-1]) == {"a", "b"}
 
@@ -177,11 +160,6 @@ def test_extract_frontmatter_block_none_for_empty_text() -> None:
     assert codd.parse_codd_frontmatter("") is None
 
 
-# ---------------------------------------------------------------------------
-# config loader
-# ---------------------------------------------------------------------------
-
-
 def test_valid_statuses_by_kind() -> None:
     assert "accepted" in codd.valid_statuses("adr")
     assert "draft" in codd.valid_statuses("design")
@@ -199,33 +177,28 @@ def test_node_id_prefix_extracts_prefix_before_colon() -> None:
 
 
 def test_node_id_prefix_none_without_colon() -> None:
-    # コロン無し node_id は `<kind>:<file-slug>` 形式を満たさない。
     assert codd.node_id_prefix("designarchitecture") is None
 
 
 def test_node_id_prefix_none_when_prefix_or_slug_empty() -> None:
-    assert codd.node_id_prefix(":architecture") is None  # プレフィックス空
-    assert codd.node_id_prefix("design:") is None  # スラッグ空
+    assert codd.node_id_prefix(":architecture") is None
+    assert codd.node_id_prefix("design:") is None
 
 
 def test_node_id_prefix_none_with_extra_separator() -> None:
-    # EV-12: コロンが複数個ある node_id（余分なセパレータ）は
-    # `<kind>:<file-slug>` 形式（コロンちょうど1個）を満たさず None になる。
+    # EV-12
     assert codd.node_id_prefix("design:foo:bar") is None
     assert codd.node_id_prefix("adr:ADR-20260624-010:extra") is None
 
 
 def test_node_id_prefix_still_accepts_valid_ids() -> None:
-    # EV-12: 既存の正当な node_id（file-slug 内にコロンを含まない）は
-    # 複数セパレータ拒否の追加後も引き続き受理される。
+    # EV-12
     assert codd.node_id_prefix("req:feature-list") == "req"
     assert codd.node_id_prefix("adr:ADR-20260624-010") == "adr"
     assert codd.node_id_prefix("design:codd-coherence-layer") == "design"
 
 
 def test_node_id_prefix_by_kind_matches_design_table() -> None:
-    # 設計 4.3 の表: requirement のみ "req" に略記、他は kind 名と同一。
-    # code/test は Issue #98（コード⇔ドキュメントのトレーサビリティ）で追加された kind。
     assert codd.NODE_ID_PREFIX_BY_KIND == {
         "requirement": "req",
         "design": "design",
@@ -276,7 +249,6 @@ def test_load_config_applies_local_override(tmp_path) -> None:
     config = codd.load_config(cfg_path)
     assert config.enabled is False
     assert config.checks["drift"] == "off"
-    # local で触れていない kinds は base が残る
     assert config.kinds == ["design"]
 
 
@@ -380,7 +352,7 @@ def test_load_config_inline_confidence_falls_back_on_non_numeric(tmp_path) -> No
 def test_load_config_inline_confidence_falls_back_on_bool(tmp_path) -> None:
     # bool は int のサブクラスのため float(False) == 0.0 が例外なく通ってしまい、
     # `inline_confidence: false` が全エッジ重みゼロ（一斉 Gray 化）に化ける
-    # 危険がある。bool は不正値として既定値へフォールバックする（Issue #98 レビュー対応）。
+    # 危険がある。bool は不正値として既定値へフォールバックする（Issue #98）。
     cfg_path = tmp_path / "codd.yaml"
     _write(cfg_path, "inline_confidence: false\n")
     config = codd.load_config(cfg_path)
@@ -395,14 +367,11 @@ def test_load_config_inline_confidence_true_falls_back_to_default(tmp_path) -> N
 
 
 def test_as_confidence_rejects_bool() -> None:
-    # depends_on.confidence も同じ bool 混入リスクがあるため、既定 1.0 へフォールバックする。
     assert codd._as_confidence(False) == 1.0
     assert codd._as_confidence(True) == 1.0
 
 
 def test_impact_config_from_dict_rejects_bool_numeric_fields() -> None:
-    # ImpactConfig.from_dict の数値フィールドに bool を渡すと TypeError で拒否する
-    # （int()/float() が bool を黙って受理するのを防ぐ。Issue #98 レビュー対応）。
     for field in (
         "decay",
         "max_hops",
@@ -426,9 +395,8 @@ def test_impact_config_from_dict_relation_weights_bool_falls_back_to_default() -
 def test_impact_config_from_dict_rejects_non_finite_int_fields_as_value_error() -> None:
     # `impact.max_hops: .inf`（YAML の `float("inf")`）を素朴に `int()` へ渡すと
     # `OverflowError`（ValueError のサブクラスではない）を送出し、`main()` の
-    # `except (TypeError, ValueError)` を素通りして未整形のトレースバックになる
-    # （P1 レビュー対応: codd_common.py:420）。ValueError として整形された
-    # 設定エラーになるべき。
+    # `except (TypeError, ValueError)` を素通りして未整形のトレースバックになる。
+    # ValueError として整形された設定エラーになるべき。
     for field in ("max_hops", "corroboration_min_origins"):
         with pytest.raises(ValueError):
             codd.ImpactConfig.from_dict({field: float("inf")})
@@ -437,17 +405,11 @@ def test_impact_config_from_dict_rejects_non_finite_int_fields_as_value_error() 
 
 
 def test_impact_config_from_dict_rejects_non_mapping_relation_weights() -> None:
-    # `impact.relation_weights: []`（マッピング以外）は `.items()` で
-    # `AttributeError` になり未整形のトレースバックになっていた
-    # （P1 レビュー対応: codd_common.py:420）。ValueError として整形される。
     with pytest.raises(ValueError, match="relation_weights"):
         codd.ImpactConfig.from_dict({"relation_weights": ["references"]})
 
 
 def test_load_config_rejects_non_mapping_impact_and_checks(tmp_path) -> None:
-    # `impact: []` / `checks: []`（マッピング以外）は `.get()` / `.items()` で
-    # `AttributeError` になり未整形のトレースバックになっていた
-    # （P1 レビュー対応: codd_common.py:420）。ValueError として整形される。
     cfg_path = tmp_path / "codd.yaml"
     _write(cfg_path, "impact:\n  - a\n  - b\n")
     with pytest.raises(ValueError, match="impact"):
@@ -474,7 +436,6 @@ def test_load_config_code_scope_include_accepts_single_string_as_list(tmp_path) 
 
 
 def test_load_config_scope_include_accepts_single_string_as_list(tmp_path) -> None:
-    # doc scope（`scope.include`）でも同じ正規化を適用し、コード側と扱いを一貫させる。
     cfg_path = tmp_path / "codd.yaml"
     _write(cfg_path, "scope:\n  include: 'docs/**/*.md'\n  exclude: []\n")
     config = codd.load_config(cfg_path)
@@ -496,7 +457,7 @@ def test_load_config_code_scope_include_rejects_list_with_non_string_items(tmp_p
 
 
 def test_load_config_scope_include_empty_string_means_no_targets(tmp_path) -> None:
-    # `scope.include: ""` で「対象なし」を表す既存設定との後方互換（P1 レビュー対応）。
+    # `scope.include: ""` で「対象なし」を表す既存設定との後方互換。
     # 単一文字列を単要素リスト化する変換を空文字列にも適用すると `[""]` になり、
     # 後続の `Path.glob("")` が ValueError で CLI をトレースバック終了させてしまう。
     cfg_path = tmp_path / "codd.yaml"
@@ -520,7 +481,7 @@ def test_load_config_code_scope_include_list_with_empty_string_element_is_droppe
     # `code_scope.include: ["", "src/**/*.py"]` のようにリスト**内**の空文字列要素も
     # 単独の空文字列と同じ「対象なし」の意味で扱い、除去する。除去せず `[""]` の
     # まま `Path.glob("")` に渡すと `ValueError: Unacceptable pattern: ''` になる
-    # （Issue #98 レビュー対応: codd_common.py:665）。
+    # （Issue #98）。
     cfg_path = tmp_path / "codd.yaml"
     _write(cfg_path, "code_scope:\n  include:\n    - ''\n    - 'src/**/*.py'\n")
     config = codd.load_config(cfg_path)
@@ -545,9 +506,6 @@ def test_load_config_code_scope_include_absent_defaults_to_empty_list(tmp_path) 
 
 
 def test_load_config_rejects_non_mapping_code_scope(tmp_path) -> None:
-    # `code_scope: oops`（文字列）は `code_scope.get("include")` で AttributeError に
-    # なり main() の (TypeError, ValueError) ハンドラを素通りしていた。mapping 以外は
-    # ValueError として整形すべき（Issue #98 レビュー対応）。
     cfg_path = tmp_path / "codd.yaml"
     _write(cfg_path, "code_scope: oops\n")
     with pytest.raises(ValueError, match="code_scope"):
@@ -555,8 +513,6 @@ def test_load_config_rejects_non_mapping_code_scope(tmp_path) -> None:
 
 
 def test_load_config_rejects_non_mapping_scope(tmp_path) -> None:
-    # doc scope（`scope`）でも同種問題が起きうるため同じ検証を適用する
-    # （Issue #98 レビュー対応）。
     cfg_path = tmp_path / "codd.yaml"
     _write(cfg_path, "scope:\n  - a\n  - b\n")
     with pytest.raises(ValueError, match="scope"):
@@ -586,11 +542,11 @@ def test_build_node_clamps_out_of_range_confidence() -> None:
 
 
 def test_codd_config_accepts_legacy_constructor_without_code_scope_fields() -> None:
-    # Issue #98 で `code_include` / `code_exclude` / `inline_confidence` を追加した際、
-    # デフォルト値なしの必須引数として追加すると、コード追跡機能を使わない既存の
-    # 直接コンストラクタ呼び出し（`CoddConfig(...)` を共有 config ライブラリとして
-    # 直接使う連携）が `TypeError` になり後方互換を破壊していた（レビュー対応: 8巡目）。
-    # 0.2.0 時点の全フィールド（新フィールドを含まない）だけで構築できることを確認する。
+    # `code_include` / `code_exclude` / `inline_confidence`（Issue #98）をデフォルト値なしの
+    # 必須引数にすると、コード追跡機能を使わない直接コンストラクタ呼び出し
+    # （`CoddConfig(...)` を共有 config ライブラリとして直接使う連携）が `TypeError` になり
+    # 後方互換が壊れる。0.2.0 時点の全フィールド（新フィールドを含まない）だけで構築できる
+    # ことを確認する。
     config = codd.CoddConfig(
         enabled=True,
         include=["docs/**/*.md"],

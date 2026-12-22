@@ -42,4 +42,4 @@ class TestRunIdUniqueness:
             ev.generate_run_id("cand-20260707-120000-slug-a1b2", "scenario-a", 1, now=moment)
             for _ in range(50)
         }
-        assert len(ids) == 50  # 全て一意（nonce による衝突回避）
+        assert len(ids) == 50
