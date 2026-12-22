@@ -88,7 +88,6 @@ def filter_nodes(
     if max_nodes is None:
         return nodes, edges
     degrees = compute_degrees(nodes, edges)
-    # Stable sort: highest degree first, ties by original order
     ranked = sorted(
         range(len(nodes)),
         key=lambda i: -degrees.get(nodes[i]["id"], 0),

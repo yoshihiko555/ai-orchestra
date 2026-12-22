@@ -769,8 +769,6 @@ class ContextMixin:
                     file=sys.stderr,
                 )
 
-    # --- gitignore ---
-
     def sync_gitignore(self, project_dir: Path, dry_run: bool = False) -> bool:
         """プロジェクトの .gitignore に AI Orchestra ブロックを追加/更新する。"""
         from lib import gitignore_sync

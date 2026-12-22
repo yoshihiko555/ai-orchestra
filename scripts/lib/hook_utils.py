@@ -16,7 +16,7 @@ from typing import Any
 HOOK_PYTHON_ENV_VAR = "AI_ORCHESTRA_PYTHON"
 HOOK_INTERPRETER = f'"${{{HOOK_PYTHON_ENV_VAR}:-python3}}"'
 
-# 旧形式（PATH の python3 直参照）。既存 settings.local.json の移行判定にのみ使う。
+# 旧形式（PATH の python3 直参照）。既存 settings.local.json の移行判定と hook コマンドの認識に使う。
 LEGACY_HOOK_INTERPRETER = "python3"
 
 # 認識するインタプリタ表記。新形式を先に置き、前方一致で判定する。
@@ -31,12 +31,10 @@ HOOK_COMMAND_TEMPLATE = (
     _ESCAPED_HOOK_INTERPRETER + ' "$AI_ORCHESTRA_DIR/packages/{pkg_name}/hooks/{filename}"'
 )
 
-# sync-orchestra.py（SessionStart hook）のスクリプト引数とコマンド全体。
 SYNC_HOOK_SCRIPT_ARG = '"$AI_ORCHESTRA_DIR/scripts/sync-orchestra.py"'
 SYNC_HOOK_COMMAND = f"{HOOK_INTERPRETER} {SYNC_HOOK_SCRIPT_ARG}"
 
 # manifest.json の hooks エントリで timeout 未指定/不正値の場合に使うデフォルト（秒）。
-# Claude Code の settings.local.json hook エントリの既定値と揃える。
 DEFAULT_HOOK_TIMEOUT = 5
 
 
@@ -138,7 +136,6 @@ def remove_hook_from_settings(
                 continue
         entry["hooks"] = [h for h in entry.get("hooks", []) if h.get("command") != command]
 
-    # hooks が空になったエントリを除去
     settings_hooks[event] = [e for e in settings_hooks[event] if e.get("hooks")]
 
 

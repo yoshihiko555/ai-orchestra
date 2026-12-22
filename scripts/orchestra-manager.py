@@ -17,7 +17,7 @@ import sys
 import tomllib
 from collections import deque
 from collections.abc import Callable
-from functools import cached_property  # noqa: F401 — used as decorator
+from functools import cached_property
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -54,14 +54,14 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-import lib.gitignore_sync as gitignore_sync  # noqa: E402
-from lib.facet_builder import FacetBuilder  # noqa: E402
-from lib.hook_utils import SYNC_HOOK_COMMAND as _SYNC_HOOK_COMMAND  # noqa: E402
-from lib.hook_utils import migrate_hook_interpreters  # noqa: E402
-from lib.orchestra_context import ContextMixin, ContextSpecEntry  # noqa: E402
-from lib.orchestra_hooks import HooksMixin  # noqa: E402
-from lib.orchestra_models import Package  # noqa: E402
-from lib.sync_engine import (  # noqa: E402
+import lib.gitignore_sync as gitignore_sync
+from lib.facet_builder import FacetBuilder
+from lib.hook_utils import SYNC_HOOK_COMMAND as _SYNC_HOOK_COMMAND
+from lib.hook_utils import migrate_hook_interpreters
+from lib.orchestra_context import ContextMixin, ContextSpecEntry
+from lib.orchestra_hooks import HooksMixin
+from lib.orchestra_models import Package
+from lib.sync_engine import (
     _is_within_project,
     apply_codex_harness_config,
     collect_manifest_compositions,
@@ -73,7 +73,7 @@ from lib.sync_engine import (  # noqa: E402
     record_file_hash,
     sync_codex_files,
 )
-from lib.toml_merge import TomlMergeError  # noqa: E402
+from lib.toml_merge import TomlMergeError
 
 
 class OrchestraManager(ContextMixin, HooksMixin):
@@ -484,11 +484,9 @@ class OrchestraManager(ContextMixin, HooksMixin):
                 continue
 
             if "/" in entry_clean:
-                # プレフィックス付き: .codex/config.toml → src は templates/codex/config.toml
                 _, rest = entry_clean.split("/", 1)
                 src = template_root / rest
             else:
-                # ルート直下: AGENTS.md など
                 src = template_root / entry_clean
 
             dst = project_dir / entry_clean
@@ -543,7 +541,6 @@ class OrchestraManager(ContextMixin, HooksMixin):
             print(f"スキップ（既存）: {label}")
             return False
         if any(not parent.is_dir() for parent in dst.parents if parent.exists()):
-            # 配置先の親がディレクトリでなく通常ファイルの場合は、install を中断せずスキップする。
             print(
                 f"警告: 親パスがディレクトリではないためスキップしました: {label}", file=sys.stderr
             )
@@ -1132,7 +1129,6 @@ class OrchestraManager(ContextMixin, HooksMixin):
             installed_count += 1
             print()
 
-        # パッケージインストール後に context ファイルを配布
         self.context_sync(project, dry_run)
 
         print("=== セットアップ完了 ===")
