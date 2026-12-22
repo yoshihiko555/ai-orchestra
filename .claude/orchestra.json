@@ -78,10 +78,10 @@
   "last_sync": "2026-11-29T12:27:42.829639+00:00",
   "file_hashes": {
     "core": {
-      "config/core/task-memory.yaml": "c059d1d84cd186fcf7f20bb9ffcb7475b3355784a3a0c890f1a39312f4ffe9b1"
+      "config/core/task-memory.yaml": "97ca8835db812a70e73375ed6221e504a62d2aea2b7280b9cd7f07981d1d2934"
     },
     "agent-routing": {
-      "config/agent-routing/cli-tools.yaml": "a6f55fb384e3e079a9dfa5490870db11e894ca2e5e0e5df69185c32241c4892b",
+      "config/agent-routing/cli-tools.yaml": "bc275339427763a5115ca56e1b7b62fec12b07f0d6608a402cf42511d29a9dc1",
       "agents/ai-architect.md": "187fa71b2e301c4e71e06457453762ab936d88b59f314cd606bf8236ce8c90cd",
       "agents/ai-dev.md": "fdaa7c5573b413c18b3e356c816b9320ac1388881006a9d25be61122ac6a53f4",
       "agents/api-designer.md": "a1e6d2c8e010ef7140d61e5d16483f359bf24446d79b68042e48b5dc0619186d",
@@ -117,7 +117,7 @@
       "config/audit/audit-flags.json": "b39f2cba905759c88c29db260ea940ee71a9202a4b4794b56d6f43f9edbbc399"
     },
     "codd": {
-      "config/codd/codd.yaml": "cae91ecf120cfa1be382a5d1303a1ffdd208d59033d5fb062ffa4353c0a9a7c9"
+      "config/codd/codd.yaml": "82dac8cb0f17c1839f1d0f521e577e4090de8cf2a1259f2035abee68d71544b3"
     },
     "git-workflow": {
       "config/git-workflow/sandbox-requirements.json": "4b2f9366201ed8f90d3f2f5e418502f75d977b4ca659f8dfc91b8369e5971e5e"
@@ -131,11 +131,11 @@
       "config/image-generation/styles/industrial-orange.md": "1b196042aec22a7d423b44d43df2976ec392ed117a4c0d50c1c27813776c9b51"
     },
     "loop-harness": {
-      "config/loop-harness/loop-harness.yaml": "628918f3c15b19de5b462969094be8b78bbffd00f192224138325a319d00acc1",
+      "config/loop-harness/loop-harness.yaml": "5bd2e8b579e624904f6f2fa3de0fc0ee4767cd493c5fe2b3fb09b1cca66aafda",
       "config/loop-harness/loops/issue-loop.yaml": "f0355b7d55a1dc603fbf65ec5721056511e7891a794d523934f02062832f5257"
     },
     "fail-logs": {
-      "config/fail-logs/fail-logs.yaml": "e05d0bb19d86ce9a517fea9308e50c9e9bb63249a4c1804d426274b59181eeda"
+      "config/fail-logs/fail-logs.yaml": "4f898f5bed22ef48c38a5eda7a1d57f2e7b2211299f7cb320484aa8359376dde"
     },
     "skill-evolution": {
       "config/skill-evolution/skill-evolution.yaml": "f265050f94eacd1d25bff0d75e5e051c5ac237c0a04931344c6726f80f8e7e25"
@@ -144,7 +144,7 @@
       "agents/reverse-coordinator.md": "eea364fc5bad0292d298fc270b03ba79ebb9a449579f9c5d4eae77cf30df49fc"
     },
     "meta-harness": {
-      "config/meta-harness/meta-harness.yaml": "c2e47e9dc54cf8d1d7f52e4549a6099bb4c1e65ce859879bcd9c3470955da8ab"
+      "config/meta-harness/meta-harness.yaml": "0e4d6440780b8571203ead5fa53a92b63f357f610c5762651ebd97d5c9ddd078"
     },
     "quality-gates": {
       "config/quality-gates/evaluation-set-mapping.yaml": "831e3804fa10c7823465e0ae081cdec88ab0a9d2a929d048e50b4690d48baa95",

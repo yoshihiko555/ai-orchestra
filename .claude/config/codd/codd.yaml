@@ -3,7 +3,6 @@
 # プロジェクト固有の上書きは codd.local.yaml で行う（config-loading ルール参照）。
 # scan が走査する対象・kind/relation 語彙・検査レベル・グラフ保存先を定義する。
 
-# 機能全体の有効/無効。
 enabled: true
 
 # scan が走査する対象ファイル（glob）。include から exclude を差し引く。
@@ -46,7 +45,6 @@ code_scope:
 # impact 分析では relation 重み × confidence がエッジ重みになる（4.5.1 参照）。
 inline_confidence: 0.7
 
-# 許可する kind 語彙（scope と整合させる）。
 kinds:
   - requirement
   - design
@@ -54,11 +52,9 @@ kinds:
   - plan
   - rule
   - instruction
-  # Issue #98: code_scope で抽出されるコード/テストノード。
   - code
   - test
 
-# 許可する relation 語彙。
 relations:
   - derives_from
   - refines
@@ -71,7 +67,6 @@ roots:
   - requirement
   - instruction
 
-# 依存グラフの保存形式と出力先。
 graph_store:
   format: jsonl
   path: ".claude/codd/graph.jsonl"

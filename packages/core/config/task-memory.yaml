@@ -1,5 +1,5 @@
 # task-memory パッケージ設定
-# プロジェクト固有の上書き: config/task-memory.local.yaml
+# プロジェクト固有の上書き: .claude/config/core/task-memory.local.yaml
 
 # plan ファイルは .claude/plans/<slug>.md に固定（ADR-20261027-059）。
 
