@@ -207,13 +207,10 @@ def test_generate_mermaid_escape_label_neutralizes_unescaped_quotes() -> None:
 
     assert proc.returncode == 0, proc.stderr
     lines = proc.stdout.rstrip("\n").splitlines()
-    # No injected extra syntax lines: header + exactly one node line.
     assert lines[0] == "graph TD"
     assert len(lines) == 2
     node_line = lines[1]
     assert re.match(r'^  N0\[".*"\]$', node_line), node_line
-    # Only the two delimiting quotes of N0["..."] may remain unescaped;
-    # every quote coming from the payload must be backslash-escaped.
     unescaped_quotes = re.findall(r'(?<!\\)"', node_line)
     assert len(unescaped_quotes) == 2, node_line
     assert dangerous_label not in node_line
@@ -248,13 +245,10 @@ def test_generate_mermaid_escape_label_neutralizes_newlines_and_control_chars() 
     proc = _run(GENERATE_MERMAID, ["-"], stdin=json.dumps(imports))
 
     assert proc.returncode == 0, proc.stderr
-    # Fixed: the newline/control char are stripped, so the node statement
-    # stays on exactly one output line.
     lines = proc.stdout.rstrip("\n").splitlines()
     assert lines[0] == "graph TD"
     assert len(lines) == 2, lines
     assert lines[1] == '  N0["evilinjected linectrl"]'
-    # The control character does not survive into the output.
     assert "\x01" not in proc.stdout
     assert "\n" not in lines[1]
 
@@ -280,7 +274,6 @@ def test_generate_mermaid_sanitize_cluster_name_strips_injection_chars() -> None
     sanitized_name = match.group(1)
     assert re.fullmatch(r"[A-Za-z0-9_\-./ ]+", sanitized_name), sanitized_name
     assert '"' not in sanitized_name
-    # No injected extra 'end' line beyond the single legitimate cluster close.
     assert lines.count("  end") == 1
 
 

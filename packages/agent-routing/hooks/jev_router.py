@@ -19,7 +19,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-# マスキング関数（mask_secrets）は audit パッケージのものを使う
 _orchestra_dir = os.environ.get("AI_ORCHESTRA_DIR", "")
 if _orchestra_dir:
     _audit_hooks = os.path.join(_orchestra_dir, "packages", "audit", "hooks")
