@@ -30,10 +30,8 @@ def test_readme_documents_hook_inventory() -> None:
 def test_readme_documents_responsibility_and_config_keys() -> None:
     content = _README_PATH.read_text(encoding="utf-8")
 
-    # 責務セクション
     assert "何をするか" in content
 
-    # 設定キー（quality_gate.*）
     assert "quality_gate.enabled" in content
     assert "quality_gate.block_on_failed_test" in content
 
@@ -50,7 +48,7 @@ def test_readme_json_examples_are_valid_json() -> None:
     assert json_blocks, "README に ```json コードブロックが見つかりません"
 
     for block in json_blocks:
-        json.loads(block)  # 無効な JSON なら json.JSONDecodeError で失敗する
+        json.loads(block)
 
 
 def test_readme_clarifies_threshold_scope() -> None:

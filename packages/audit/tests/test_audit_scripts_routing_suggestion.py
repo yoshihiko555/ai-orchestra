@@ -80,7 +80,6 @@ def test_kpi_report_ignores_routing_suggestion(tmp_path: Path) -> None:
 
     assert base.returncode == 0, base.stderr
     assert result.returncode == 0, result.stderr
-    # イベント総数だけが 1 増え、ルーティング・CLI・サブエージェント等の集計は変わらない
     assert "**Total events**: 3" in result.stdout
     assert result.stdout.replace("**Total events**: 3", "**Total events**: 2") == base.stdout
 

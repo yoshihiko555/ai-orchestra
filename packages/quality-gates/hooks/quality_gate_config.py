@@ -47,8 +47,8 @@ else:
     if str(_fallback_core_hooks) not in sys.path:
         sys.path.insert(0, str(_fallback_core_hooks))
 
-from hook_common import load_package_config, resolve_path_within  # noqa: E402
-from log_common import find_project_root  # noqa: E402
+from hook_common import load_package_config, resolve_path_within
+from log_common import find_project_root
 
 # Issue #153 で quality-gates 所有に分離。旧 audit-flags.local.json は読まない。
 QUALITY_GATES_CONFIG_PACKAGE = "quality-gates"

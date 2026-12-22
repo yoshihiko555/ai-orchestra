@@ -36,19 +36,9 @@ def _clean_state(tmp_path, monkeypatch):
     yield project_a, project_b
 
 
-# ---------------------------------------------------------------------------
-# count_lines
-# ---------------------------------------------------------------------------
-
-
 def test_count_lines_ignores_empty_lines() -> None:
     content = "line1\n\nline2\n  \nline3\n"
     assert post_implementation_review.count_lines(content) == 3
-
-
-# ---------------------------------------------------------------------------
-# should_suggest_review / is_suggestion_stale
-# ---------------------------------------------------------------------------
 
 
 def test_should_suggest_review_false_below_thresholds() -> None:
@@ -130,11 +120,6 @@ def test_should_suggest_review_true_after_ttl_when_thresholds_met_again() -> Non
     assert post_implementation_review.should_suggest_review(state)
 
 
-# ---------------------------------------------------------------------------
-# load_state / save_state (project isolation)
-# ---------------------------------------------------------------------------
-
-
 def test_state_is_isolated_per_project(_clean_state) -> None:
     project_a, project_b = _clean_state
     state_a = post_implementation_review.load_state(project_a)
@@ -165,11 +150,6 @@ def test_state_resolves_under_claude_state_dir(tmp_path, monkeypatch) -> None:
     assert expected.is_file()
 
 
-# ---------------------------------------------------------------------------
-# main() end-to-end
-# ---------------------------------------------------------------------------
-
-
 def _write_payload(monkeypatch, file_path: str, content: str, project_dir: str) -> None:
     payload = {
         "tool_name": "Write",
@@ -184,7 +164,6 @@ def test_main_suggests_review_once_then_suppresses_until_ttl(
 ) -> None:
     project_a, _project_b = _clean_state
 
-    # Large single edit crosses the line threshold immediately.
     big_content = "\n".join(f"line {i}" for i in range(150))
     _write_payload(monkeypatch, "src/big_module.py", big_content, project_a)
 
@@ -199,18 +178,15 @@ def test_main_suggests_review_once_then_suppresses_until_ttl(
     state = post_implementation_review.load_state(project_a)
     assert state["review_suggested"] is True
     assert state["suggested_at"] is not None
-    # Counters reset so the next accumulation window starts fresh.
     assert state["files"] == []
     assert state["total_lines"] == 0
 
-    # A second invocation right after should NOT suggest again.
     _write_payload(monkeypatch, "src/other_module.py", "line\n", project_a)
     with pytest.raises(SystemExit) as exc_info2:
         post_implementation_review.main()
     assert exc_info2.value.code == 0
     assert capsys.readouterr().out == ""
 
-    # Simulate TTL expiry by rewriting the saved suggested_at to an old timestamp.
     stale_state = post_implementation_review.load_state(project_a)
     ttl = post_implementation_review.REVIEW_SUGGESTION_TTL_SECONDS
     stale_state["suggested_at"] = time.time() - (ttl + 10)
@@ -304,7 +280,6 @@ def test_main_no_op_when_quality_gate_disabled(
 
     assert exc_info.value.code == 0
     assert capsys.readouterr().out == ""
-    # State must remain untouched (no accumulation happened).
     state = post_implementation_review.load_state(project_a)
     assert state == post_implementation_review._DEFAULT_IMPL_REVIEW_STATE
 
@@ -385,7 +360,7 @@ def test_hook_runs_without_ai_orchestra_dir_env_var(tmp_path: Path) -> None:
     }
     env = {k: v for k, v in os.environ.items() if k != "AI_ORCHESTRA_DIR"}
 
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [sys.executable, str(_HOOK_PATH)],
         input=json.dumps(payload),
         capture_output=True,

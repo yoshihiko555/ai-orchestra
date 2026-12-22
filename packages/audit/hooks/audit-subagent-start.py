@@ -41,12 +41,10 @@ def main() -> None:
 
     cwd = get_field(data, "cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
 
-    # 親のトレース ID と、同じセッションで起動中のスキル名を取得
     trace = load_trace_state(project_dir=cwd)
     parent_tid = trace.get("tid", "")
     skill = trace.get("skill") if trace.get("session_id") == session_id else None
 
-    # サブエージェント用の新しいトレース ID
     sub_tid = generate_id()
     save_subagent_trace(
         aid=agent_id,

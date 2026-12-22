@@ -17,9 +17,6 @@ calc_quality_stats = dashboard_stats.calc_quality_stats
 calc_event_distribution = dashboard_stats.calc_event_distribution
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture()
 def sample_events() -> list[dict]:
     """テスト用イベント群を返す。"""
@@ -84,9 +81,6 @@ def sample_events() -> list[dict]:
     ]
 
 
-# ---------------------------------------------------------------------------
-# TestCalcSessionStats
-# ---------------------------------------------------------------------------
 class TestCalcSessionStats:
     """calc_session_stats のテスト。"""
 
@@ -102,9 +96,6 @@ class TestCalcSessionStats:
         assert result["session_ends"] == 1
 
 
-# ---------------------------------------------------------------------------
-# TestCalcRouteStats
-# ---------------------------------------------------------------------------
 class TestCalcRouteStats:
     """calc_route_stats のテスト。"""
 
@@ -121,9 +112,6 @@ class TestCalcRouteStats:
         assert abs(result["match_rate"] - 66.7) < 0.1
 
 
-# ---------------------------------------------------------------------------
-# TestCalcCliStats
-# ---------------------------------------------------------------------------
 class TestCalcCliStats:
     """calc_cli_stats のテスト。"""
 
@@ -142,9 +130,6 @@ class TestCalcCliStats:
         assert "by_tool" in result
 
 
-# ---------------------------------------------------------------------------
-# TestCalcSubagentStats
-# ---------------------------------------------------------------------------
 class TestCalcCliStatsAgy:
     """EV-43: agy を codex と並べて CLI 別に集計する。"""
 
@@ -183,9 +168,6 @@ class TestCalcSubagentStats:
         assert result["by_agent_type"]["backend-python-dev"] == 1
 
 
-# ---------------------------------------------------------------------------
-# TestCalcQualityStats
-# ---------------------------------------------------------------------------
 class TestCalcQualityStats:
     """calc_quality_stats のテスト。"""
 
@@ -202,9 +184,6 @@ class TestCalcQualityStats:
         assert result["failed"] == 1
 
 
-# ---------------------------------------------------------------------------
-# TestCalcEventDistribution
-# ---------------------------------------------------------------------------
 class TestCalcEventDistribution:
     """calc_event_distribution のテスト。"""
 

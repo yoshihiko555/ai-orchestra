@@ -264,7 +264,6 @@ def test_get_unreported_pattern_findings_concurrent_calls_do_not_lose_updates(
     for t in threads:
         t.join()
 
-    # Every finding must be reported exactly once across all concurrent callers.
     reported_keys = [f["file_path"] for result in results for f in result]
     assert sorted(reported_keys) == sorted(f["file_path"] for f in findings)
 

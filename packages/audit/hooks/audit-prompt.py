@@ -40,18 +40,10 @@ from hook_common import (
 from route_config import _routing_request_clauses, detect_agent, get_agent_tool, load_config
 from secret_masking import mask_secrets as _mask_secrets
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
 DEFAULT_MAX_EXCERPT_CHARS = 160
 
 # `/name` または `/plugin:name` の後に空白か本文末尾が続くもの（`/Users/...` 等のパスは除く）
 SLASH_COMMAND_RE = re.compile(r"^/([A-Za-z0-9][\w.-]*(?::[\w.-]+)?)(?=\s|$)")
-
-# ---------------------------------------------------------------------------
-# Route prediction
-# ---------------------------------------------------------------------------
 
 
 def classify_prompt(prompt: str) -> tuple[str, str]:
@@ -125,11 +117,6 @@ def carry_over_route(previous: dict, session_id: str, policy: dict) -> tuple[str
     if not session_id or previous.get("session_id") != session_id:
         return default_route, ""
     return str(previous.get("expected_route") or default_route), str(previous.get("skill") or "")
-
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 
 
 @safe_hook_execution

@@ -14,9 +14,6 @@ from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# sys.path: hooks dir (event_logger) + scripts dir (dashboard_stats)
-# ---------------------------------------------------------------------------
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 HOOKS_DIR = os.path.join(os.path.dirname(SCRIPT_DIR), "hooks")
 if HOOKS_DIR not in sys.path:
@@ -24,7 +21,7 @@ if HOOKS_DIR not in sys.path:
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
-from dashboard_stats import (  # noqa: E402
+from dashboard_stats import (
     calc_cli_stats,
     calc_event_distribution,
     calc_quality_stats,
@@ -32,11 +29,8 @@ from dashboard_stats import (  # noqa: E402
     calc_session_stats,
     calc_subagent_stats,
 )
-from event_logger import iter_session_events  # noqa: E402
+from event_logger import iter_session_events
 
-# ---------------------------------------------------------------------------
-# Colour palette
-# ---------------------------------------------------------------------------
 COLORS = {
     "bg": "#0d1117",
     "card": "#161b22",
@@ -63,9 +57,6 @@ CHART_COLORS = [
 ]
 
 
-# ---------------------------------------------------------------------------
-# Safe stat helpers — never raise
-# ---------------------------------------------------------------------------
 def _safe_calc(fn: Callable[[list[dict]], dict], events: list[dict]) -> dict:
     """Call a calc function and return empty dict on failure."""
     try:
@@ -90,9 +81,6 @@ def _js_dumps(obj: object) -> str:
     return json.dumps(obj).replace("</", r"<\/")
 
 
-# ---------------------------------------------------------------------------
-# HTML building blocks
-# ---------------------------------------------------------------------------
 def _summary_card(label: str, value: str | int | float, color: str = COLORS["blue"]) -> str:
     return f"""
     <div class="card summary-card">
@@ -128,9 +116,6 @@ def _table(headers: list[str], rows: list[list[str]]) -> str:
     return f"<table><thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table>"
 
 
-# ---------------------------------------------------------------------------
-# Section builders
-# ---------------------------------------------------------------------------
 def _build_summary_cards(
     session: dict,
     route: dict,
@@ -240,14 +225,10 @@ def _build_distribution_section(dist: dict) -> str:
     return _section("Event Distribution", body)
 
 
-# ---------------------------------------------------------------------------
-# Chart.js config builder
-# ---------------------------------------------------------------------------
 def _build_chart_scripts(route: dict, cli: dict, sub: dict, quality: dict, dist: dict) -> str:
     """Return <script> block with Chart.js initialisations."""
     charts: list[str] = []
 
-    # Routing doughnut
     if route.get("total", 0) > 0:
         charts.append(f"""
         new Chart(document.getElementById('routeChart'), {{
@@ -260,7 +241,6 @@ def _build_chart_scripts(route: dict, cli: dict, sub: dict, quality: dict, dist:
           options: {{ responsive: true, plugins: {{ legend: {{ labels: {{ color: '{COLORS["text"]}' }} }} }} }}
         }});""")
 
-    # CLI bar
     if cli.get("total", 0) > 0:
         charts.append(f"""
         new Chart(document.getElementById('cliChart'), {{
@@ -276,7 +256,6 @@ def _build_chart_scripts(route: dict, cli: dict, sub: dict, quality: dict, dist:
                       plugins: {{ legend: {{ display: false }} }} }}
         }});""")
 
-    # Subagent horizontal bar
     by_type = sub.get("by_agent_type", {})
     if by_type:
         labels = _js_dumps(list(by_type.keys()))
@@ -295,7 +274,6 @@ def _build_chart_scripts(route: dict, cli: dict, sub: dict, quality: dict, dist:
                       plugins: {{ legend: {{ display: false }} }} }}
         }});""")
 
-    # Quality doughnut
     if quality.get("total", 0) > 0:
         charts.append(f"""
         new Chart(document.getElementById('qualityChart'), {{
@@ -308,7 +286,6 @@ def _build_chart_scripts(route: dict, cli: dict, sub: dict, quality: dict, dist:
           options: {{ responsive: true, plugins: {{ legend: {{ labels: {{ color: '{COLORS["text"]}' }} }} }} }}
         }});""")
 
-    # Distribution bar
     if dist:
         sorted_dist = dict(sorted(dist.items(), key=lambda x: -x[1]))
         d_labels = _js_dumps(list(sorted_dist.keys()))
@@ -332,9 +309,6 @@ def _build_chart_scripts(route: dict, cli: dict, sub: dict, quality: dict, dist:
     return "\n".join(charts)
 
 
-# ---------------------------------------------------------------------------
-# CSS
-# ---------------------------------------------------------------------------
 CSS = f"""
 :root {{
   --bg: {COLORS["bg"]};
@@ -371,9 +345,6 @@ footer {{ text-align: center; color: var(--text-secondary); font-size: 0.75rem; 
 """
 
 
-# ---------------------------------------------------------------------------
-# Main HTML generator
-# ---------------------------------------------------------------------------
 def generate_html(
     events: list[dict],
     title: str = "AI Orchestra Dashboard",
@@ -433,9 +404,6 @@ Chart.defaults.borderColor = '{COLORS["border"]}';
 </html>"""
 
 
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
 def main() -> int:
     """dashboard-html CLI entry point."""
     parser = argparse.ArgumentParser(
