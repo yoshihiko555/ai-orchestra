@@ -72,9 +72,6 @@ def git_repo(tmp_path: Path) -> Path:
     return repo
 
 
-# ---- 明示指定 ----
-
-
 def test_explicit_base_has_highest_priority(git_repo: Path, monkeypatch) -> None:
     monkeypatch.setenv(resolver.ENV_VAR, "stage")
     assert resolver.resolve(explicit="develop", cwd=git_repo) == "develop"
@@ -82,9 +79,6 @@ def test_explicit_base_has_highest_priority(git_repo: Path, monkeypatch) -> None
 
 def test_explicit_base_strips_origin_prefix(git_repo: Path) -> None:
     assert resolver.resolve(explicit="origin/staging", cwd=git_repo) == "staging"
-
-
-# ---- 環境変数 ----
 
 
 def test_env_var_used_when_no_explicit(git_repo: Path, monkeypatch) -> None:
@@ -99,11 +93,7 @@ def test_env_var_strips_origin_prefix(git_repo: Path, monkeypatch) -> None:
 
 def test_empty_env_var_is_ignored(git_repo: Path, monkeypatch) -> None:
     monkeypatch.setenv(resolver.ENV_VAR, "   ")
-    # main のみのリポジトリなので自動推定 or fallback で main になる
     assert resolver.resolve(cwd=git_repo) == "main"
-
-
-# ---- 自動推定 ----
 
 
 def test_auto_detect_main_only(git_repo: Path) -> None:
@@ -115,12 +105,9 @@ def test_auto_detect_main_only(git_repo: Path) -> None:
 
 def test_auto_detect_main_plus_stage_branched_from_stage(git_repo: Path) -> None:
     """stage から切った feature branch は stage を選ぶ。"""
-    # main にもう 1 コミット（stage と main が diverge するのを模す）
     _write_commit(git_repo, "m.txt", "main only\n", "main-side")
-    # stage を作り、別コミットを乗せる
     _git(["checkout", "-q", "-b", "stage", "HEAD~1"], git_repo)
     _write_commit(git_repo, "s.txt", "stage only\n", "stage-side")
-    # stage から feature branch
     _git(["checkout", "-q", "-b", "feat/foo"], git_repo)
     _write_commit(git_repo, "foo.txt", "foo\n", "feat")
 
@@ -129,10 +116,8 @@ def test_auto_detect_main_plus_stage_branched_from_stage(git_repo: Path) -> None
 
 def test_auto_detect_main_plus_stage_branched_from_main(git_repo: Path) -> None:
     """main+stage がある環境でも main から切ったブランチは main を選ぶ。"""
-    # stage を main から作る
     _git(["checkout", "-q", "-b", "stage"], git_repo)
     _write_commit(git_repo, "s.txt", "stage only\n", "stage-side")
-    # main に戻して main 先端から feature branch を作る
     _git(["checkout", "-q", "main"], git_repo)
     _write_commit(git_repo, "m.txt", "main only\n", "main-side")
     _git(["checkout", "-q", "-b", "feat/foo"], git_repo)
@@ -143,9 +128,7 @@ def test_auto_detect_main_plus_stage_branched_from_main(git_repo: Path) -> None:
 
 def test_auto_detect_prefers_stage_on_tie(git_repo: Path) -> None:
     """main と stage が同一コミットを指す場合、候補リストの先頭優先で stage を選ぶ。"""
-    # main から stage を作る（同一コミット、divergence なし）
     _git(["checkout", "-q", "-b", "stage"], git_repo)
-    # stage から feature branch を作る（これも同一コミット）
     _git(["checkout", "-q", "-b", "feat/foo"], git_repo)
     _write_commit(git_repo, "foo.txt", "foo\n", "feat")
 
@@ -156,16 +139,12 @@ def test_auto_detect_prefers_stage_on_tie(git_repo: Path) -> None:
 
 def test_auto_detect_excludes_current_branch(git_repo: Path) -> None:
     """現在ブランチが候補名と一致していても除外され、別の候補が選ばれる。"""
-    # main から develop / stage を順に作成する（全て同一コミット）
     _git(["checkout", "-q", "-b", "develop"], git_repo)
     _git(["checkout", "-q", "-b", "stage"], git_repo)
     # stage にいる状態で resolve
     # 除外ロジックが効かないと tie-break で stage (CANDIDATES 先頭近く) が返る。
     # 除外ロジックが効くと stage が候補から外れ、次に近い develop が選ばれる。
     assert resolver.resolve(cwd=git_repo) == "develop"
-
-
-# ---- Fallback ----
 
 
 def test_fallback_when_no_candidates(tmp_path: Path) -> None:
@@ -176,9 +155,6 @@ def test_fallback_when_no_candidates(tmp_path: Path) -> None:
     _write_commit(repo, "README.md", "# test\n", "init")
 
     assert resolver.resolve(cwd=repo) == "main"
-
-
-# ---- CLI ----
 
 
 def test_cli_prints_resolved_branch(git_repo: Path) -> None:
@@ -195,7 +171,6 @@ def test_cli_prints_resolved_branch(git_repo: Path) -> None:
 def test_cli_cwd_argument(git_repo: Path, tmp_path: Path) -> None:
     _git(["checkout", "-q", "-b", "feat/foo"], git_repo)
     _write_commit(git_repo, "foo.txt", "foo\n", "feat")
-    # 別ディレクトリから --cwd で対象 repo を指定
     result = subprocess.run(
         [sys.executable, str(SCRIPT_PATH), "--cwd", str(git_repo)],
         cwd=str(tmp_path),

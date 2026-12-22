@@ -401,7 +401,7 @@ class TestSafeHookExecution:
         def ok_func():
             pass
 
-        ok_func()  # 例外なし
+        ok_func()
 
     def test_exception_caught(self, capsys):
         """例外は stderr に出力され exit(0) する。"""

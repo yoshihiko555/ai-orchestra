@@ -42,18 +42,15 @@ class TestFacetBuild:
     def test_session_start_mtime_skip(self, e2e_project: Path) -> None:
         """#46: SessionStart 自動ビルド → mtime スキップ"""
         _setup_essential(e2e_project)
-        # 2nd: should skip
         result = run_session_start(e2e_project, "s2")
         assert result.stdout.strip() == ""
 
     def test_local_override(self, e2e_project: Path) -> None:
         """#47: ローカル上書き — .claude/facets/ 手動配置が優先"""
         _setup_essential(e2e_project)
-        # Create local policy override
         local_dir = e2e_project / ".claude" / "facets" / "policies"
         local_dir.mkdir(parents=True, exist_ok=True)
         (local_dir / "code-quality.md").write_text("# E2E LOCAL POLICY\n", encoding="utf-8")
-        # Rebuild
         run_orchex("facet", "build", "--name", "coding-principles", project=e2e_project)
         content = (e2e_project / ".claude" / "rules" / "coding-principles.md").read_text(
             encoding="utf-8"
@@ -68,7 +65,6 @@ class TestFacetBuild:
         instruction_path = orchestra_dir / "facets" / "instructions" / "tdd.md"
         original_instruction = instruction_path.read_text(encoding="utf-8")
         original = skill_path.read_text(encoding="utf-8")
-        # Edit instruction section
         edited = original.replace("Red-Green-Refactor", "E2E-EXTRACT-MARKER")
         assert edited != original
         skill_path.write_text(edited, encoding="utf-8")

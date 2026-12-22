@@ -68,11 +68,6 @@ def _meta_path(project: Path) -> Path:
     return project / ".claude" / "context" / "session" / "meta.json"
 
 
-# ===========================================================================
-# 1. Task State
-# ===========================================================================
-
-
 class TestTaskStateSummary:
     """テスト計画 1.1: SessionStart サマリー出力"""
 
@@ -196,11 +191,6 @@ class TestTaskStateCustomMarkers:
         assert "[task-memory]" in result.stdout
 
 
-# ===========================================================================
-# 2. Context Sharing
-# ===========================================================================
-
-
 class TestContextInit:
     """テスト計画 2.1: セッション初期化"""
 
@@ -216,7 +206,7 @@ class TestContextInit:
         meta = json.loads(_meta_path(tmp_path).read_text(encoding="utf-8"))
         assert "session_id" in meta
         assert "started_at" in meta
-        assert len(meta["session_id"]) == 36  # UUID format
+        assert len(meta["session_id"]) == 36
 
     def test_idempotent_session_id(self, tmp_path: Path) -> None:
         """#3: 2回目の呼び出しで session_id が変わらない"""
@@ -441,7 +431,6 @@ class TestInjectSharedContext:
         )
         output = json.loads(result.stdout)
         ctx = output["hookSpecificOutput"]["additionalContext"]
-        # 最新5件（agent-2〜agent-6）が注入、agent-0/agent-1 は含まれない
         assert "agent-0" not in ctx
         assert "agent-1" not in ctx
         assert "agent-2" in ctx
@@ -457,12 +446,10 @@ class TestInjectSharedContext:
         )
         output = json.loads(result.stdout)
         ctx = output["hookSpecificOutput"]["additionalContext"]
-        # agent-6 は 300文字のサマリー → 200文字 + "..." にトランケート
         assert "..." in ctx
 
     def test_includes_working_context(self, tmp_path: Path) -> None:
         """#17: working-context.json の内容が注入される"""
-        # working-context を作成
         shared_dir = tmp_path / ".claude" / "context" / "shared"
         shared_dir.mkdir(parents=True, exist_ok=True)
         (shared_dir / "working-context.json").write_text(
@@ -501,7 +488,6 @@ class TestCleanupSessionContext:
 
     def test_removes_session_dir(self, tmp_path: Path) -> None:
         """#19: session/ ディレクトリが削除される"""
-        # まず context を初期化
         _run_load_task_state(tmp_path)
         assert _meta_path(tmp_path).is_file()
 

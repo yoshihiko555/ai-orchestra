@@ -15,8 +15,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 ORCHESTRA_MANAGER = REPO_ROOT / "scripts" / "orchestra-manager.py"
 SYNC_ORCHESTRA = REPO_ROOT / "scripts" / "sync-orchestra.py"
 
-# Claude Code sandbox では tmp_path (プロジェクト配下) への git init が
-# Operation not permitted になる。sandbox 許可パスを優先して使う。
+# Claude Code sandbox では tmp_path への git init が Operation not permitted になる。
+# sandbox 許可パスを優先して使う。
 _SANDBOX_TMP = Path("/private/tmp/claude-501")
 
 
@@ -26,12 +26,11 @@ def orchestra_dir() -> Path:
     return REPO_ROOT
 
 
-# Issue #409: the Docker Checker mounts the checked-out source tree read-only, so a handful of
-# e2e tests that write directly under `REPO_ROOT` (e.g. `orchestra_dir`-fixture writes, or
-# `os.utime()` on a tracked source file to trigger a resync) fail there with `PermissionError`/
-# `OSError`, not because of a real regression -- there is nothing to fix, the source tree is
-# genuinely not writable in that environment. Skip only those tests rather than xfail-ing them,
-# since a writable checkout (host runs, most CI) must still run them for real.
+# Issue #409: the Docker Checker mounts the source tree read-only, so e2e tests that write
+# under `REPO_ROOT` (e.g. `orchestra_dir`-fixture writes, or `os.utime()` on a tracked file to
+# trigger a resync) fail there with `PermissionError`/`OSError`, not from a real regression.
+# Skip (not xfail) only those tests: writable checkouts (host runs, most CI) must still run
+# them for real.
 requires_writable_repo = pytest.mark.skipif(
     not os.access(REPO_ROOT, os.W_OK),
     reason="source tree is read-only (Docker Checker)",

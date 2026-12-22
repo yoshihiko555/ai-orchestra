@@ -21,7 +21,6 @@ build_facets = sync_mod.build_facets
 
 def _setup_minimal_facets(orchestra_dir: Path, project_dir: Path) -> None:
     """build_facets が動作する最小構成を作成する。"""
-    # composition
     compositions_dir = orchestra_dir / "facets" / "compositions"
     compositions_dir.mkdir(parents=True, exist_ok=True)
     (compositions_dir / "test-skill.yaml").write_text(
@@ -40,7 +39,6 @@ instruction: |
         encoding="utf-8",
     )
 
-    # policy
     policies_dir = orchestra_dir / "facets" / "policies"
     policies_dir.mkdir(parents=True, exist_ok=True)
     (policies_dir / "test-policy.md").write_text(
@@ -88,7 +86,6 @@ def _create_stale_generated(orchestra_dir: Path, project_dir: Path) -> None:
     skills_dir.mkdir(parents=True, exist_ok=True)
     skill_path = skills_dir / "SKILL.md"
     skill_path.write_text("old-content", encoding="utf-8")
-    # 生成物のタイムスタンプを未来に設定
     future_time = time.time() + 3600
     os.utime(skill_path, (future_time, future_time))
 
@@ -113,7 +110,6 @@ class TestBuildFacetsMtime:
         _setup_minimal_facets(orchestra_dir, project_dir)
         _create_stale_generated(orchestra_dir, project_dir)
 
-        # ソースのタイムスタンプを生成物より新しくする
         skill_path = project_dir / ".claude" / "skills" / "test-skill" / "SKILL.md"
         composition_path = orchestra_dir / "facets" / "compositions" / "test-skill.yaml"
         far_future = time.time() + 7200
@@ -150,7 +146,6 @@ class TestBuildFacetsMtime:
             json.dumps({"installed_packages": ["core"]}), encoding="utf-8"
         )
 
-        # .cache は未作成の状態から開始する
         assert not (claude_dir / ".cache").exists()
 
         build_facets(orchestra_dir, project_dir)

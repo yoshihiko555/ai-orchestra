@@ -14,9 +14,6 @@ CODEX_EXEC_RE = audit_cli.CODEX_EXEC_RE
 AGY_EXEC_RE = audit_cli.AGY_EXEC_RE
 
 
-# --- codex exec: 検知すべきケース ---
-
-
 @pytest.mark.parametrize(
     "command",
     [
@@ -56,9 +53,6 @@ AGY_EXEC_RE = audit_cli.AGY_EXEC_RE
 )
 def test_codex_detected(command: str) -> None:
     assert CODEX_EXEC_RE.search(command), f"Should detect codex exec: {command}"
-
-
-# --- codex: 検知してはいけないケース ---
 
 
 @pytest.mark.parametrize(
@@ -125,9 +119,6 @@ def test_codex_not_detected(command: str) -> None:
 )
 def test_agy_detected(command: str) -> None:
     assert AGY_EXEC_RE.search(command), f"Should detect agy -p: {command}"
-
-
-# --- agy: 検知してはいけないケース（agy models 等・gemini） ---
 
 
 @pytest.mark.parametrize(

@@ -17,7 +17,6 @@ class TestLifecycleNewProject:
 
     def test_setup_session_start_add_package(self, e2e_project: Path) -> None:
         """#68: setup → SessionStart → facet build → パッケージ追加 → SessionStart"""
-        # Step 1: setup essential
         result = run_orchex("setup", "essential", project=e2e_project)
         assert result.returncode == 0
 
@@ -26,20 +25,16 @@ class TestLifecycleNewProject:
         assert "agent-routing" in orch["installed_packages"]
         assert "quality-gates" in orch["installed_packages"]
 
-        # Step 2: SessionStart → facet build
         result = run_session_start(e2e_project, "s1")
         assert result.returncode == 0
         assert "facets built" in result.stdout
 
-        # Verify skills generated
         skills_dir = e2e_project / ".claude" / "skills"
         assert (skills_dir / "review" / "SKILL.md").is_file()
 
-        # Step 3: Add package
         result = run_orchex("install", "codex-suggestions", project=e2e_project)
         assert result.returncode == 0
 
-        # Step 4: SessionStart after add
         result = run_session_start(e2e_project, "s2")
         assert result.returncode == 0
         assert (skills_dir / "codex-system" / "SKILL.md").is_file()
@@ -49,11 +44,9 @@ class TestLifecycleNewProject:
         run_orchex("setup", "essential", project=e2e_project)
         run_session_start(e2e_project, "s1")
 
-        # 2nd: should produce no output (complete skip)
         result = run_session_start(e2e_project, "s2")
         assert result.stdout.strip() == ""
 
-        # 3rd: same
         result = run_session_start(e2e_project, "s3")
         assert result.stdout.strip() == ""
 
@@ -66,10 +59,8 @@ class TestLifecycleOrchestraUpdate:
         """#70: facet policy 変更 → SessionStart → 全参照 skill に伝播"""
         run_orchex("setup", "essential", project=e2e_project)
         run_session_start(e2e_project, "s1")
-        # Stabilize
         run_session_start(e2e_project, "s2")
 
-        # Modify policy
         policy_path = orchestra_dir / "facets" / "policies" / "code-quality.md"
         original = policy_path.read_text(encoding="utf-8")
         try:
@@ -95,14 +86,11 @@ class TestLifecycleUninstall:
         run_orchex("install", "codex-suggestions", project=e2e_project)
         run_session_start(e2e_project, "s1")
 
-        # Verify codex skills exist
         assert (e2e_project / ".claude" / "skills" / "codex-system" / "SKILL.md").is_file()
 
-        # Uninstall
         run_orchex("uninstall", "codex-suggestions", project=e2e_project)
         run_session_start(e2e_project, "s2")
 
-        # Facet artifacts removed
         assert not (e2e_project / ".claude" / "skills" / "codex-system" / "SKILL.md").exists()
         assert not (e2e_project / ".claude" / "rules" / "codex-delegation.md").exists()
 
@@ -115,10 +103,8 @@ class TestLifecycleUninstall:
         run_orchex("uninstall", "codex-suggestions", project=e2e_project)
         run_session_start(e2e_project, "s2")
 
-        # quality-gates skills still exist
         assert (e2e_project / ".claude" / "skills" / "review" / "SKILL.md").is_file()
 
-        # agent-routing hooks still present
         settings = json.loads(
             (e2e_project / ".claude" / "settings.local.json").read_text(encoding="utf-8")
         )

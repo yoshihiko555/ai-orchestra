@@ -19,11 +19,6 @@ def _make_stdin(data: dict, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(data)))
 
 
-# ======================================================================
-# check-plan-gate.py
-# ======================================================================
-
-
 class TestCheckPlanGateGetPath:
     """_get_gate_path のテスト。"""
 
@@ -171,11 +166,6 @@ class TestCheckPlanGateMain:
             check_gate.main()
 
 
-# ======================================================================
-# set-plan-gate.py
-# ======================================================================
-
-
 class TestSetPlanGateMain:
     """set-plan-gate main() のテスト。"""
 
@@ -314,11 +304,6 @@ class TestSetPlanGateMain:
             set_gate.main()
 
 
-# ======================================================================
-# clear-plan-gate.py
-# ======================================================================
-
-
 class TestClearPlanGateMain:
     """clear-plan-gate main() のテスト。"""
 
@@ -397,17 +382,11 @@ class TestClearPlanGateMain:
             clear_gate.main()
 
 
-# ======================================================================
-# 状態遷移の統合テスト
-# ======================================================================
-
-
 class TestPlanGateFlow:
     """plan gate の状態遷移フローテスト。"""
 
     def test_set_check_clear_flow(self, monkeypatch, tmp_path):
         """set → check blocks → clear → check passes の全フロー。"""
-        # 1. Plan 完了: gate を設定
         _make_stdin(
             {
                 "tool_name": "Agent",
@@ -423,7 +402,6 @@ class TestPlanGateFlow:
         gate_path = tmp_path / ".claude" / "state" / "plan-gate.json"
         assert gate_path.exists()
 
-        # 2. 実装エージェント呼び出し: ブロックされる
         _make_stdin(
             {
                 "tool_name": "Agent",
@@ -435,14 +413,12 @@ class TestPlanGateFlow:
         with pytest.raises(SystemExit, match="2"):
             check_gate.main()
 
-        # 3. ユーザーがメッセージ送信: gate を解除
         _make_stdin({"cwd": str(tmp_path)}, monkeypatch)
         with pytest.raises(SystemExit, match="0"):
             clear_gate.main()
 
         assert not gate_path.exists()
 
-        # 4. 実装エージェント呼び出し: 今度は通る
         _make_stdin(
             {
                 "tool_name": "Agent",

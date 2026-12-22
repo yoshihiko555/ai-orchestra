@@ -14,7 +14,6 @@ from unittest.mock import patch
 
 import pytest
 
-# Import the module under test
 from facets.scripts.handoff import (
     CODEX_MODEL_SAFE_PATTERN,
     INTEGRATION_BRANCHES,
@@ -34,10 +33,6 @@ from facets.scripts.handoff import (
     render_order_markdown,
     structural_exclusions,
 )
-
-# ---------------------------------------------------------------------------
-# parse_tasks
-# ---------------------------------------------------------------------------
 
 
 class TestParseTasks:
@@ -168,11 +163,6 @@ def test_structural_exclusions_frontmatter_closing_requires_unindented_delimiter
 
     assert {0, 1, 2, 3, 4, 5}.issubset(excluded)
     assert 6 not in excluded
-
-
-# ---------------------------------------------------------------------------
-# order sections
-# ---------------------------------------------------------------------------
 
 
 class TestParseOrderSections:
@@ -426,11 +416,6 @@ class TestRenderOrderMarkdown:
         assert render_order_markdown([{"name": "Empty"}]) == ""
 
 
-# ---------------------------------------------------------------------------
-# parse_decisions
-# ---------------------------------------------------------------------------
-
-
 class TestParseDecisions:
     def test_extracts_decisions(self) -> None:
         content = (
@@ -459,11 +444,6 @@ class TestParseDecisions:
         assert decisions == []
 
 
-# ---------------------------------------------------------------------------
-# filter_sensitive_lines
-# ---------------------------------------------------------------------------
-
-
 class TestFilterSensitiveLines:
     def test_removes_env_files(self) -> None:
         stat = " .env          | 3 +++\n src/main.py   | 5 ++---"
@@ -486,11 +466,6 @@ class TestFilterSensitiveLines:
         assert result.strip() == ""
 
 
-# ---------------------------------------------------------------------------
-# find_project_root
-# ---------------------------------------------------------------------------
-
-
 class TestFindProjectRoot:
     def test_finds_root_with_claude_dir(self, tmp_path: Path) -> None:
         (tmp_path / ".claude").mkdir()
@@ -507,11 +482,6 @@ class TestFindProjectRoot:
     def test_returns_cwd_when_no_claude_dir(self, tmp_path: Path) -> None:
         result = find_project_root(tmp_path)
         assert result == tmp_path
-
-
-# ---------------------------------------------------------------------------
-# collect_handoff_data
-# ---------------------------------------------------------------------------
 
 
 class TestCollectHandoffData:
