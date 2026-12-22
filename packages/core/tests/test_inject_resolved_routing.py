@@ -126,11 +126,6 @@ def _header_count(text: str, header: str) -> int:
     return sum(1 for line in text.splitlines() if line == header)
 
 
-# ---------------------------------------------------------------------------
-# SubagentStart: routing の解決と注入
-# ---------------------------------------------------------------------------
-
-
 def test_subagent_start_local_tool_override_keeps_base_sandbox_and_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -157,7 +152,6 @@ def test_subagent_start_without_local_override_uses_base_claude_direct(
 
     assert "- tool: claude-direct" in context
     assert "- codex." not in context
-    # local が無いときは見出しで local をマージ元として名乗らない
     assert "Resolved by hook from cli-tools.yaml. " in context
     assert "cli-tools.local.yaml" not in context
     assert "Call only the CLIs that have lines below." in context
@@ -253,7 +247,6 @@ def test_subagent_start_routing_follows_shared_context_in_single_output(
 
     assert context.startswith(SHARED_HEADER)
     assert context.index(SHARED_HEADER) < context.index(ROUTING_HEADER)
-    # routing は常に最後: 最後の見出し以降は routing の行だけ
     tail = context.rsplit(ROUTING_HEADER, 1)[1]
     assert "- agent: backend-python-dev" in tail.splitlines()
     assert SHARED_HEADER not in tail
@@ -529,11 +522,6 @@ def test_subagent_start_context_store_fallback_prefers_project_env(
     assert "- tool: codex" in context
 
 
-# ---------------------------------------------------------------------------
-# PreToolUse: オーケストレーターへの表示だけ（入力を書き換えない）
-# ---------------------------------------------------------------------------
-
-
 def test_pre_tool_use_returns_preview_without_updated_input(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -552,7 +540,6 @@ def test_pre_tool_use_returns_preview_without_updated_input(
     assert "- agent: backend-python-dev" in context.splitlines()
     assert "- tool: codex" in context.splitlines()
     assert "- codex.sandbox: workspace-write" in context.splitlines()
-    # 共有コンテキスト（信頼できない過去出力）と routing の見出しは表示しない
     assert SHARED_HEADER not in context
     assert "all checks passed" not in context
     assert ROUTING_HEADER not in context

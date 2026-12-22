@@ -15,7 +15,6 @@ from tests.module_loader import REPO_ROOT, load_module
 
 HOOKS_DIR = REPO_ROOT / "packages" / "core" / "hooks"
 
-# hook スクリプト内の `from hook_common import ...` を解決できるようにする
 if str(HOOKS_DIR) not in sys.path:
     sys.path.insert(0, str(HOOKS_DIR))
 

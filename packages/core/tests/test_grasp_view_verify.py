@@ -247,7 +247,6 @@ class TestParseDomMetrics:
         assert metrics.ready is False
 
     def test_counts_unrendered_mermaid_starting_with_percent_comment(self) -> None:
-        # %%{init: ...}%% ディレクティブから始まる Mermaid ソースも未描画として数えられる必要がある
         dom = (
             '<body data-page-height="500">'
             '<pre class="mermaid">%%{init: {"theme": "base"}}%%\ngraph TD; a --> b</pre>'
@@ -261,7 +260,6 @@ class TestParseDomMetrics:
         assert metrics.sources == 1
 
     def test_counts_unrendered_mermaid_starting_with_frontmatter_dashes(self) -> None:
-        # --- フロントマターから始まる Mermaid ソースも未描画として数えられる必要がある
         dom = (
             '<body data-page-height="500">'
             '<div class="mermaid">---\ntitle: x\n---\ngraph TD; a --> b</div>'
@@ -275,7 +273,6 @@ class TestParseDomMetrics:
         assert metrics.sources == 1
 
     def test_mermaid_box_wrapper_is_not_counted_as_unrendered_source(self) -> None:
-        # `.mermaid-box` は外枠のコンテナクラスであり、`.mermaid` 本体とは区別する必要がある。
         dom = (
             '<body data-page-height="500">'
             '<div class="mermaid-box"><div class="mermaid"><svg id="fig-0">x</svg></div></div>'
@@ -757,7 +754,6 @@ class TestMainExitCodes:
         html_file = tmp_path / "page.html"
         html_file.write_text(_render_template(), encoding="utf-8")
         dom_file = tmp_path / "dom.html"
-        # ready フラグが立っていない DOM は build_warnings が警告を返す
         dom_file.write_text(
             '<body data-page-height="900"><pre class="mermaid">graph TD; a --> b</pre></body>',
             encoding="utf-8",
@@ -915,8 +911,6 @@ class TestTemplateContract:
     def test_template_assigns_fig_prefixed_ids_to_mermaid_render(self) -> None:
         template = TEMPLATE_PATH.read_text(encoding="utf-8")
 
-        # DOM 走査は `<svg id="fig-N">` を前提とする。id を渡す箇所が
-        # 'fig-' プレフィックスを使い続けているかを確認する。
         assert "mermaid.render('fig-' + i" in template
 
     def test_template_emits_ready_flag_and_page_height_dataset_hooks(self) -> None:

@@ -35,9 +35,7 @@ __all__ = [
     "has_unchecked_ac",
 ]
 
-# Acceptance Criteria チェックボックス行の判定パターン（`- [ ]` / `- [x]` / `- [X]`）
 CHECKBOX_PATTERN = re.compile(r"^- \[([ xX])\]")
-# Acceptance Criteria セクションの見出し（strip 後の完全一致で判定する）
 AC_SECTION_HEADING = "#### Acceptance Criteria"
 _HEADING_PATTERN = re.compile(r"^(#{1,6})(?:\s|$)")
 
