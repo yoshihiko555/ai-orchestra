@@ -1083,8 +1083,6 @@ def test_resume_renumbers_open_pr_review_findings_to_avoid_iteration_collision(
     assert findings["sig-addressed"]["last_seen_iteration"] == 1
     assert findings["sig-dismissed"]["first_seen_iteration"] == 1
     assert findings["sig-dismissed"]["last_seen_iteration"] == 1
-    # Ties back to (a)/(b): the first post-resume round's `previous_iteration_findings` query
-    # (`iteration - 1 == 0`) now sees the renumbered open finding as previously-open.
     previous = lc.build_pr_iteration_findings(
         resumed.state.pr_review, 0, severities=lc.BLOCKING_SEVERITIES
     )
@@ -1734,7 +1732,6 @@ def test_wait_external_review_params_include_config_defaults(
         "pr_number": 123,
         "push_required": False,
         "verified_branch": "loop/issue-1",
-        # Issue #426: read-only snapshot of fenced pr_review state for LP-1 post-poll steps.
         "pr_review": {
             "iteration_head_sha": None,
             "iteration_head_action_id": None,
@@ -2414,7 +2411,7 @@ def test_start_opt_in_includes_remote_head_baseline_key(
 def test_initial_state_seeds_absent_sentinel_for_brand_new_branch(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     remote = tmp_path / "remote.git"
-    _init_repo_with_remote(repo, remote, "loop/issue-9")  # never pushed
+    _init_repo_with_remote(repo, remote, "loop/issue-9")
 
     state = lc._initial_state(
         "loop",
@@ -2443,7 +2440,6 @@ def test_apply_advance_phase_refreshes_remote_head_baseline(tmp_path: Path) -> N
         precedent_push_check=True,
     )
     assert state.remote_head_baseline == lc.LP1_REMOTE_HEAD_ABSENT
-    # Orchestrator performs the legitimate advance_phase push before calling complete().
     _git(["push", "origin", "loop/issue-1"], repo)
     new_head = _git(["rev-parse", "HEAD"], repo)
 
@@ -2570,7 +2566,6 @@ def test_wait_external_review_required_push_refreshes_baseline(
     )
     state.state_version = 1
     lc._write_state(state, project_dir)
-    # Orchestrator addresses PR review comments and pushes before completing this action.
     _git(["push", "origin", "loop/issue-1"], Path(project_dir))
     new_head = _git(["rev-parse", "HEAD"], Path(project_dir))
 
@@ -2619,7 +2614,6 @@ def test_wait_external_review_without_required_push_keeps_baseline(
     )
     state.state_version = 1
     lc._write_state(state, project_dir)
-    # No push happens on a pure polling re-proposal.
 
     lc.complete(
         "abcd1234-issue-1", project_dir, "act-wait-1", 1, {"completed": False}, lock.lease_token
@@ -2642,7 +2636,6 @@ def test_propose_warns_on_precedent_push_without_stopping_loop(
     state.state_version = 1
     lc._write_state(state, project_dir)
     assert state.remote_head_baseline == lc.LP1_REMOTE_HEAD_ABSENT
-    # Out-of-band push: e.g. a Maker Task pushed directly, never going through advance_phase.
     _git(["push", "origin", "loop/issue-1"], repo)
     rogue_head = _git(["rev-parse", "HEAD"], repo)
 
@@ -2859,7 +2852,6 @@ def test_complete_exit_failure_refreshes_baseline_so_resume_does_not_false_warn(
     state.state_version = 1
     lc._write_state(state, project_dir)
     assert state.remote_head_baseline == lc.LP1_REMOTE_HEAD_ABSENT
-    # Driver-owned failure-exit Draft PR push, landed before the CLI reports completion.
     _git(["push", "origin", "loop/issue-1"], repo)
     new_head = _git(["rev-parse", "HEAD"], repo)
 
@@ -3181,7 +3173,6 @@ def test_wait_external_review_proposal_snapshots_fenced_pr_review_state(
     state.pr_review = {
         "iteration_head_sha": "abc123",
         "iteration_head_action_id": "act-000007",
-        # Persisted shape: a dict keyed by signature (PR #447 Codex P1).
         "findings": {
             "s-addressed-open": {"status": "addressed"},
             "s-addressed-done": {"status": "addressed", "thread_resolved": True},

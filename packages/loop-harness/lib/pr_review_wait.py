@@ -23,8 +23,8 @@ _LIB_DIR = Path(__file__).resolve().parent
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import loop_common as lc  # noqa: E402
-import loop_definition as ld  # noqa: E402
+import loop_common as lc
+import loop_definition as ld
 
 DEFAULT_POLL_INTERVAL_SECONDS = 120
 DEFAULT_TIMEOUT_SECONDS = 3600
@@ -35,8 +35,6 @@ DEFAULT_LINE_BUCKET_SIZE = 5
 EXCERPT_LIMIT = 240
 NON_BLOCKING_EXCERPT_LIMIT = 200
 REVIEW_FINDINGS_SNAPSHOT_ARTIFACT = "review_findings.json"
-# v2 (#213) added `open_non_blocking` to the snapshot payload.
-# v3 (#424) added `open_blocking` to the snapshot payload.
 REVIEW_FINDINGS_SNAPSHOT_SCHEMA_VERSION = 3
 MAX_REVIEW_FINDINGS_SNAPSHOT_BYTES = 1024 * 1024
 REVIEW_SOURCES = frozenset({"review", "review_comment", "issue_comment"})
@@ -57,11 +55,6 @@ POSITIVE_REVIEW_SUMMARIES = frozenset(
 )
 BASELINE_ACTIONS = frozenset({lc.Action.ADVANCE_PHASE.value, lc.Action.WAIT_EXTERNAL_REVIEW.value})
 COLLECT_ACTIONS = frozenset({lc.Action.WAIT_EXTERNAL_REVIEW.value})
-# Issue #425 round-3 review (items 2 and 4): `draft_marked_pr_number` is written only from
-# `loop_driver._draft_pr` (dispatched exclusively under `exit_failure`) and read/cleared only
-# from `loop_driver._mark_pr_ready` (dispatched exclusively under `exit_success`) -- each write
-# path is fenced against the single action that can legitimately make it, mirroring how
-# `BASELINE_ACTIONS`/`COLLECT_ACTIONS` scope every other `pr_review` mutator above.
 _DRAFT_MARK_ACTIONS = frozenset({lc.Action.EXIT_FAILURE.value})
 _PR_MARK_READY_ACTIONS = frozenset({lc.Action.EXIT_SUCCESS.value})
 DISMISS_ACTIONS = frozenset({lc.Action.RUN_MAKER.value})
@@ -1047,11 +1040,10 @@ def collect_review_findings(
         if not _is_importable(item, baseline, processed):
             continue
         if _is_own_retrigger_comment(item, config):
-            # Defense-in-depth (Issue #274 follow-up): never import our own posted retrigger
-            # comment as a finding, even if an operator mistakenly allowlists the driver's own
-            # posting account (see `_is_own_retrigger_comment`'s docstring). Marked processed
-            # (not ignored-untrusted) since, unlike a genuinely untrusted comment, this one may
-            # legitimately pass `verify_origin` -- it just must never surface as a finding.
+            # Defense-in-depth (Issue #274): never import our own retrigger comment as a
+            # finding, even if an operator allowlists the driver's posting account (see
+            # `_is_own_retrigger_comment`). Marked processed (not ignored-untrusted): it may
+            # legitimately pass `verify_origin`, it just must never surface as a finding.
             processed.add(key)
             continue
         if not verify_origin(item.raw, config.reviewer_allowlist):
@@ -1070,8 +1062,6 @@ def collect_review_findings(
     state.pr_review = pr_review
     state.ignored_untrusted_comment_count += len(ignored_items)
     state.updated_at = lc.now_iso()
-    # All-severity summary, unchanged from prior behavior: kept for journal observability only
-    # (not fed into the no-progress guard).
     all_severity_iteration_findings = build_iteration_findings(pr_review, iteration)
     iteration_findings = lc.build_pr_iteration_findings(
         pr_review, iteration, severities=lc.BLOCKING_SEVERITIES
@@ -1487,14 +1477,13 @@ def resolve_addressed_findings(
     owner, _, name = repo.partition("/")
     try:
         fetch_result = git_workflow.fetch_review_threads(pr_number, project_dir, timeout_seconds)
-    except Exception:  # noqa: BLE001 - best-effort GitHub read, never fail the caller
+    except Exception:  # best-effort GitHub read, never fail the caller
         return AddressedFindingsResult((), (), git_workflow_unavailable=False)
-    # PR #276 review (medium): `fetch_review_threads()` degrades to an *unfiltered* result
-    # (every comment treated as trusted, `has_non_bot_comments` always False) and reports
-    # this via `origin_verified: False` whenever it cannot load the reviewer allowlist config
-    # or import `pr_review_wait` itself. Skip resolving anything in that case -- fail-closed,
-    # matching `fetch_review_threads`'s own bot-origin verification contract -- rather than
-    # reply-and-resolve threads whose bot origin was never actually verified.
+    # `fetch_review_threads()` degrades to an *unfiltered* result (every comment treated
+    # as trusted, `has_non_bot_comments` always False) with `origin_verified: False`
+    # when it cannot load the reviewer allowlist config or import `pr_review_wait`. Then
+    # resolve nothing (fail-closed, per its bot-origin verification contract), rather
+    # than reply-and-resolve threads whose bot origin was never verified.
     if not isinstance(fetch_result, dict) or not fetch_result.get("origin_verified"):
         return AddressedFindingsResult((), (), git_workflow_unavailable=False)
     comment_to_thread = _index_trusted_threads_by_comment(fetch_result)
@@ -1510,9 +1499,9 @@ def resolve_addressed_findings(
     newly_resolved_thread_ids: set[str] = set()
     updated_signatures: list[str] = []
     newly_resolved_signatures: list[str] = []
-    # PR #276 review (P2, round 2): re-check right before this GitHub write loop starts (not
-    # only once at function entry) so a lease that was already stale by the time the earlier
-    # fetch/state-load above finished is caught before the first reply/resolve call, not after.
+    # Re-check right before the GitHub write loop (not only at function entry) so a
+    # lease gone stale during the fetch/state-load above is caught before the first
+    # reply/resolve call.
     lease_expired = not lease_still_valid()
     for signature in candidates:
         if lease_expired:
@@ -1522,9 +1511,9 @@ def resolve_addressed_findings(
         if not isinstance(record, dict):
             continue
         if lc.finding_status(record) != "addressed":
-            # PR #447 Codex (P1): a candidate captured before the poll may have been re-raised
-            # during it (`_upsert_finding` flips it back to `open`). Never reply "addressed"
-            # to, or resolve, a thread whose finding is open again.
+            # A candidate captured before the poll may have been re-raised during it
+            # (`_upsert_finding` flips it back to `open`). Never reply "addressed" to, or
+            # resolve, a thread whose finding is open again.
             outcomes.append(AddressedThreadOutcome(signature, None, None, "not_addressed"))
             continue
         signature_outcomes = _resolve_addressed_signature_threads(
@@ -1542,9 +1531,6 @@ def resolve_addressed_findings(
         )
         outcomes.extend(signature_outcomes)
         if any(outcome.status == "lease_expired" for outcome in signature_outcomes):
-            # The lease went stale partway through this signature's threads (checked again
-            # inside `_resolve_addressed_signature_threads`, right before each GitHub write) --
-            # stop attempting any further signature's reply/resolve for the rest of this call.
             lease_expired = True
         newly_resolved_for_signature = {
             outcome.thread_id
@@ -1792,14 +1778,14 @@ def _resolve_one_trusted_thread(
             issue_comment=False,
             timeout=timeout_seconds,
         )
-    except Exception as exc:  # noqa: BLE001 - best-effort GitHub write, never raise
+    except Exception as exc:  # best-effort GitHub write, never raise
         return AddressedThreadOutcome(signature, thread_id, comment_id, "reply_failed", str(exc))
     finally:
         if tmp_path is not None:
             tmp_path.unlink(missing_ok=True)
     try:
         resolve_result = git_workflow.resolve_thread(thread_id, timeout_seconds)
-    except Exception as exc:  # noqa: BLE001 - best-effort GitHub write, never raise
+    except Exception as exc:  # best-effort GitHub write, never raise
         return AddressedThreadOutcome(signature, thread_id, comment_id, "resolve_failed", str(exc))
     # PR #276 review (round 3, P2): `resolveReviewThread` can succeed as a GraphQL mutation
     # while still returning `isResolved: false` (e.g. a race with a human re-opening the
@@ -2186,10 +2172,10 @@ def _is_issue_comment_completion_signal(
     runs.
     """
     if _is_own_retrigger_comment(item, config):
-        # Defense-in-depth (Issue #274 follow-up): this must never become a completion signal
-        # even if an operator mistakenly puts the driver's own posting account in
-        # `pr_review.reviewer_allowlist` -- `verify_origin` alone would then no longer exclude
-        # it. Matching by body content is checked unconditionally, before `verify_origin`.
+        # Defense-in-depth (Issue #274): this must never become a completion signal, even if
+        # an operator puts the driver's posting account in `pr_review.reviewer_allowlist`
+        # (`verify_origin` alone would not exclude it). Body-content matching is checked
+        # unconditionally, before `verify_origin`.
         return False
     iteration_sha = baseline.get("iteration_head_sha")
     if not isinstance(iteration_sha, str) or not iteration_sha:
@@ -2925,12 +2911,10 @@ def _upsert_finding(
             merged["status"] = "open"
             merged["addressed_at_commit"] = None
             merged["addressed_at_iteration"] = None
-            # PR #276 review (high): `resolved_thread_ids` recorded which GitHub threads
-            # `resolve_addressed_findings` already resolved for the *stale* addressed_at_*
-            # this reraise just cleared. Leaving them stale would make a later genuine
-            # re-fix's `_resolve_addressed_signature_threads` treat those thread ids as
-            # "already_resolved" and skip reply/resolve even for a thread GitHub has since
-            # reopened, so this reraise must clear them in lockstep with addressed_at_*.
+            # `resolved_thread_ids` records GitHub threads resolved for the *stale*
+            # addressed_at_* that this reraise just cleared. Clear it in lockstep, or a later
+            # re-fix's `_resolve_addressed_signature_threads` would treat those ids as
+            # "already_resolved" and skip reply/resolve even for a thread GitHub has reopened.
             merged["resolved_thread_ids"] = []
         findings_map[finding.signature] = merged
         return
@@ -3127,11 +3111,10 @@ def _open_non_blocking_findings(
             continue
         path = record.get("path")
         line = record.get("line")
-        # PR#228 review: normalize whitespace (collapse newlines/runs of spaces) *before*
-        # truncating, so a multi-line reviewer comment can never break a consumer's
-        # single-line bullet rendering (e.g. `loop_driver._exit_success_comment()`) and so the
-        # 200-char limit applies to the normalized text a reader actually sees, not to
-        # whatever's left after an arbitrary mid-newline cut.
+        # Normalize whitespace (collapse newlines/runs of spaces) *before* truncating, so a
+        # multi-line reviewer comment never breaks a consumer's single-line bullet (e.g.
+        # `loop_driver._exit_success_comment()`) and the 200-char limit applies to the text a
+        # reader sees, not to what is left after an arbitrary mid-newline cut.
         normalized_excerpt = " ".join(str(record.get("body_excerpt") or "").split())
         items.append(
             NonBlockingFinding(

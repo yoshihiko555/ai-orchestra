@@ -17,40 +17,35 @@ CONFIG_FILENAME = "loop-harness.yaml"
 _ID_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 _SIGNATURE_KINDS = {"implementation", "pr_review"}
 ISSUE_LOOP_IMPLEMENTATION_PASS_CRITERIA = {"critical": 0, "high": 0}
-# SEC-M1: defense-in-depth denylist for `mechanical.commands` command-position binaries. This
-# is independent of layer 3 (`claude -p --disallowedTools`, which only constrains the Maker's
-# own tool calls) — it constrains what loop-harness itself will execute directly via
-# `bash -lc` in the checker phase. Does not replace layer 2/3; loop definitions are
-# trusted-but-verified. The scan below normalizes common `bash -lc` bypasses (absolute paths,
-# tab/multi-space separators, `env`/`timeout`/`nice`/`command`/`bash -c`/`sh -c`/`exec` wrappers,
-# leading `VAR=value` env-assignment prefixes, surrounding quotes/parentheses, and
-# `;`/`&&`/`||`/`|`/`&`/`$(...)`/backtick command boundaries) but is not a full shell parser.
-# SN3-extra: also normalizes a `find ... -exec/-execdir/-ok/-okdir <cmd> ;`/`+` embedded
-# sub-command, an `env -S`/`--split-string '<cmd>'` embedded command string, and a
-# backslash-escaped binary name (e.g. `g\it`) - each of these previously slipped past the
-# scan entirely unchecked. This remains a best-effort, layer-2-primary normalization, not a
-# full shell parser (see module docstring above and each helper's own docstring for the exact
-# limitations still accepted as-is).
+# Defense-in-depth denylist for `mechanical.commands` command-position
+# binaries. Independent of layer 3 (`claude -p --disallowedTools`, which only
+# constrains the Maker's own tool calls): it constrains what loop-harness itself
+# runs via `bash -lc` in the checker phase. Does not replace layer 2/3; loop
+# definitions are trusted-but-verified. The scan normalizes common `bash -lc`
+# bypasses (absolute paths, tab/multi-space separators,
+# `env`/`timeout`/`nice`/`command`/`bash -c`/`sh -c`/`exec` wrappers, leading
+# `VAR=value` prefixes, surrounding quotes/parentheses, `;`/`&&`/`||`/`|`/`&`/
+# `$(...)`/backtick boundaries, `find ... -exec/-execdir/-ok/-okdir <cmd> ;`/`+`
+# sub-commands, `env -S`/`--split-string '<cmd>'` strings, and backslash-escaped
+# names such as `g\it`) but is not a full shell parser (see module docstring above
+# and each helper's docstring for the accepted limitations).
 #
-# SN3-accept (3巡目レビュー, 受容リスク化): further bypasses of this scan remain possible and
-# are *not* being patched one-by-one further - e.g. a nested `find -exec ... find -exec ... ;`
-# clause combination, piping the denylisted binary through `xargs` (`echo git push | xargs -I{}
-# sh -c '{}'`), a full `if/then/fi` (or other shell-grammar) construct wrapping the invocation,
-# a quoted-then-reassembled binary name split across shell-adjacent string literals
-# (`g''it push`), or an `env -Sfoo=bar` (attached, no space) form of the split-string flag. This
-# denylist is a best-effort static check over **trusted loop-definition authors'** YAML - its
-# purpose is to catch an accidental/careless denylisted binary in `mechanical.commands`, not to
-# withstand a deliberately adversarial author trying to bypass it. Preventing an actually
-# malicious/untrusted actor (the Maker) from running arbitrary commands is out of scope for this
-# denylist entirely; that boundary is enforced by layer 2 (env-based push-auth stripping,
-# EV-49/EV-83) and layer 3 (`--disallowedTools`/hook-based hard-deny, EV-49/EV-63), which do not
-# rely on any shell-text pattern matching. No further denylist-bypass patches are planned absent
-# a re-evaluation raising this above defense-in-depth severity for a *trusted-author* threat
-# model.
+# Accepted risk: further bypasses remain and are *not* patched one by one, e.g.
+# nested `find -exec ... find -exec ... ;` clauses, piping the binary through
+# `xargs` (`echo git push | xargs -I{} sh -c '{}'`), an `if/then/fi` (or other shell
+# grammar) wrapper, a quoted-then-reassembled name (`g''it push`), or the attached
+# `env -Sfoo=bar` form. This static check targets **trusted loop-definition
+# authors'** YAML, to catch an accidental/careless denylisted binary, not to
+# withstand a deliberately adversarial author. Stopping a malicious/untrusted actor
+# (the Maker) from running arbitrary commands is out of scope here; that boundary is
+# enforced by layer 2 (env-based push-auth stripping, EV-49/EV-83) and layer 3
+# (`--disallowedTools`/hook-based hard-deny, EV-49/EV-63), which do not rely on
+# shell-text pattern matching. No further bypass patches are planned unless a
+# re-evaluation raises this above defense-in-depth severity for the trusted-author
+# threat model.
 _MECHANICAL_COMMAND_DENYLIST = frozenset({"git", "gh", "ssh", "curl", "wget", "docker", "sudo"})
-# SN3: `exec` replaces the current shell with the given command (no subprocess spawned) - a
-# command-position wrapper exactly like `command`/`nice`, so `exec git push` must also be
-# unwrapped down to `git` instead of resolving to the literal name "exec".
+# `exec` replaces the shell with the given command: a command-position wrapper like
+# `command`/`nice`, so `exec git push` must unwrap to `git`, not resolve to "exec".
 _MECHANICAL_COMMAND_WRAPPERS = frozenset(
     {"env", "nice", "command", "timeout", "bash", "sh", "exec"}
 )
@@ -403,8 +398,8 @@ def _resolve_command_binary(tokens: list[str]) -> str | None:
                 remainder = tokens[index + 1 :]
                 return _resolve_command_binary(remainder) if remainder else None
             if current in value_flags:
-                # SN3: consume both the flag and its separate value argument (e.g. `-u FOO`)
-                # so the value itself is never mistaken for the wrapped command's binary.
+                # Consume both the flag and its separate value (e.g. `-u FOO`) so the value is never
+                # mistaken for the wrapped command's binary.
                 index += 2
                 continue
             if current.startswith("-") or _WRAPPER_NUMERIC_ARG_RE.match(current):
