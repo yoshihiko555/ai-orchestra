@@ -464,3 +464,13 @@ def test_shipped_repo_reader_resolves_without_local_overrides() -> None:
     assert settings.profile.timeout_sec == 120
     assert settings.profile.max_output_tokens == 16384
     assert set(config["api"]["profiles"]["repo-reader"]["limits"]) == {"max_output_tokens"}
+
+
+def test_shipped_claude_profile_resolves_without_local_overrides() -> None:
+    config_path = REPO_ROOT / "packages/agent-routing/config/cli-tools.yaml"
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    settings = _profiles().resolve_agent_settings(config, "claude")
+    profile = settings.profile
+    assert (profile.provider, profile.effort, settings.repo_read) == ("anthropic", None, True)
+    assert (profile.web_search, profile.attachments) == (False, True)
+    assert not {"limits", "effort"} & set(config["api"]["profiles"]["claude"])

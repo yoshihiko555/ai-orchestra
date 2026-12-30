@@ -81,7 +81,7 @@
       "config/core/task-memory.yaml": "97ca8835db812a70e73375ed6221e504a62d2aea2b7280b9cd7f07981d1d2934"
     },
     "agent-routing": {
-      "config/agent-routing/cli-tools.yaml": "bc275339427763a5115ca56e1b7b62fec12b07f0d6608a402cf42511d29a9dc1",
+      "config/agent-routing/cli-tools.yaml": "5c81107b5680a95c4fb4c6ab453a2752bdaa469163b81210899c6987584cae89",
       "agents/ai-architect.md": "187fa71b2e301c4e71e06457453762ab936d88b59f314cd606bf8236ce8c90cd",
       "agents/ai-dev.md": "fdaa7c5573b413c18b3e356c816b9320ac1388881006a9d25be61122ac6a53f4",
       "agents/api-designer.md": "a1e6d2c8e010ef7140d61e5d16483f359bf24446d79b68042e48b5dc0619186d",

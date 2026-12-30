@@ -506,7 +506,8 @@ orchex llm ask --profile research --attach ./report.pdf --output ./answer.txt "�
 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` が設定されていれば保存値より優先し、空なら保存値を使います。
 `auth status` は設定の有無だけを表示します。
 
-Anthropic / OpenAI も呼べます。`cli-tools.local.yaml` の `api.profiles` にプロファイルを追加してください。
+Anthropic は、`orchex auth set anthropic` でキーを登録すると、既定のプロファイル `claude` で呼べます（例: `orchex llm ask --profile claude "質問"`）。
+OpenAI を呼ぶときや設定を変えるときは、`cli-tools.local.yaml` の `api.profiles` にプロファイルを追加してください。
 既定では両社をエージェントへ結び付けません。モデル、検索・添付の許可、タイムアウト、出力上限と終了コードは
 [設定リファレンス](docs/reference/configuration.md#api-セクション)を参照してください。
 `--project` で設定を読むプロジェクトを指定できます。`--output` 指定時は回答をファイルに書きます。
