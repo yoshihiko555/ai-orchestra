@@ -26,11 +26,6 @@ def _settings(**overrides) -> dict:
     return base
 
 
-# ---------------------------------------------------------------------------
-# is_enabled
-# ---------------------------------------------------------------------------
-
-
 def test_safe_int_valid() -> None:
     assert check_context_optimization._safe_int(200, 100) == 200
 
@@ -45,22 +40,12 @@ def test_safe_int_below_minimum_falls_back() -> None:
     assert check_context_optimization._safe_int(-5, 100) == 100
 
 
-# ---------------------------------------------------------------------------
-# is_enabled
-# ---------------------------------------------------------------------------
-
-
 def test_is_enabled_default_true_when_missing() -> None:
     assert check_context_optimization.is_enabled({}) is True
 
 
 def test_is_enabled_explicit_false() -> None:
     assert check_context_optimization.is_enabled({"enabled": False}) is False
-
-
-# ---------------------------------------------------------------------------
-# check_read
-# ---------------------------------------------------------------------------
 
 
 def test_check_read_returns_empty_when_file_missing(tmp_path: Path) -> None:
@@ -124,11 +109,6 @@ def test_check_read_skipped_for_non_regular_file(tmp_path: Path) -> None:
     assert msg == ""
 
 
-# ---------------------------------------------------------------------------
-# check_grep
-# ---------------------------------------------------------------------------
-
-
 def test_check_grep_skipped_for_files_with_matches() -> None:
     msg = check_context_optimization.check_grep(
         {"output_mode": "files_with_matches", "pattern": "foo"}, _settings()
@@ -159,11 +139,6 @@ def test_check_grep_truncates_long_pattern() -> None:
     )
     assert "..." in msg
     assert long_pattern not in msg
-
-
-# ---------------------------------------------------------------------------
-# check_bash
-# ---------------------------------------------------------------------------
 
 
 def test_check_bash_suggests_read_for_cat() -> None:
@@ -273,11 +248,6 @@ def test_check_bash_returns_empty_for_invalid_shell_syntax() -> None:
 def test_check_bash_returns_empty_for_blank_command() -> None:
     msg = check_context_optimization.check_bash({"command": ""}, _settings())
     assert msg == ""
-
-
-# ---------------------------------------------------------------------------
-# _sanitize_for_message
-# ---------------------------------------------------------------------------
 
 
 def test_sanitize_strips_control_characters() -> None:
@@ -716,7 +686,7 @@ def test_hook_runs_without_ai_orchestra_dir_env_var(tmp_path: Path) -> None:
     }
     env = {k: v for k, v in os.environ.items() if k != "AI_ORCHESTRA_DIR"}
 
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [sys.executable, str(hook_path)],
         input=json.dumps(payload),
         capture_output=True,

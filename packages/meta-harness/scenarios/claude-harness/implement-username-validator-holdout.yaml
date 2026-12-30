@@ -28,7 +28,6 @@ setup:
   - "mkdir -p sandbox .meta-harness"
 command_timeout_ms: 60000
 critical:
-  # gate（実行成立性 = 成果物の存在）: train（implement-slug-util）と同一方針。
   - id: validator-file-exists-holdout
     text: "sandbox/validator.py が生成される"
     oracle: artifact_exists

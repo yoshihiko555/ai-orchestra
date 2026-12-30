@@ -28,9 +28,7 @@ _LIB_DIR = Path(__file__).resolve().parent
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import loop_common as lc  # noqa: E402
-
-# --- push multi-layer defense: layer 1/2/3 (claude -p command construction) ---------------
+import loop_common as lc
 
 # 層1: Maker には push/PR 作成を一切指示しない（プロンプト側の責務。呼び出し側で担保）。
 # 層3: push/remote/worktree/gh pr 系は allowedTools の動的組み立てと独立に常に固定 disallow する。
@@ -145,36 +143,32 @@ def _git_config_value(cwd: str, key: str) -> str | None:
     return value if completed.returncode == 0 and value else None
 
 
-# --- SEC-CRIT (LP-2 2nd-round Codex security review): driver-owned git config hardening ----
+# --- Driver-owned git config hardening ------------------------------------------------
 #
-# The Maker's *other* allowed tools (`Edit`/`Write`, see `MAKER_BASE_ALLOWED_TOOLS` above) are
-# never inspected by the layer-3 `maker_bash_guard.py` PreToolUse hook at all -- that hook's
-# `matcher` only ever fired for `Bash` tool calls (see its own docstring/2nd-round fix). A Maker
-# therefore has a straightforward path that layers 1-3 as documented never accounted for: use
-# `Edit` to write directly into the *shared* worktree's `.git/config` and add a
-# `[url "<evil>"] insteadOf = <origin-url>` / `pushurl` / `credential.helper` entry there. Every
-# later driver-owned git invocation that still resolves "origin" (or authenticates) through that
-# same, now-tampered `.git/config` would then silently redirect the driver's own real-credential
-# push/`ls-remote` to an attacker-controlled destination, or shell out to an attacker-supplied
-# credential helper.
+# Threat: a Maker writes into the *shared* worktree's `.git/config` and adds a
+# `[url "<evil>"] insteadOf = <origin-url>` / `pushurl` / `credential.helper` entry.
+# Every later driver-owned git invocation that resolves "origin" (or authenticates)
+# through that config would then silently redirect the driver's real-credential
+# push/`ls-remote` to an attacker-controlled destination, or shell out to an
+# attacker-supplied credential helper. The layer-3 `maker_bash_guard.py` hook denies
+# `Edit`/`Write` under `.git`; this is the complementary driver-side hardening.
 #
-# Two complementary fixes close this, applied together (neither is sufficient alone -- see each
+# Two complementary fixes, applied together (neither is sufficient alone -- see each
 # docstring for why):
-#   1. `resolve_origin_url()` + `hardened_git_config_args()`: pin the *literal* origin URL once,
-#      at the earliest trustworthy moment (right after lease acquisition, before any Maker has
-#      had a chance to run in this process -- see `LoopDriver._reconstruct_push_integrity_
-#      baseline()`), and pass that literal string directly to every later push/`ls-remote`
-#      instead of the bare `"origin"` remote name. This defeats a `remote.origin.url` rewrite
-#      outright (there is no longer any remote-name lookup for a rewrite to intercept).
-#   2. `find_dangerous_local_git_config()`: even a *literal*, previously-pinned URL is not safe
-#      from `url.<base>.insteadOf`/`pushurl` rewriting -- git still rewrites a literal URL
-#      argument that matches an `insteadOf` base, regardless of whether it was ever looked up by
-#      remote name (empirically confirmed during the 2nd review round: a push using a pinned
-#      literal URL was silently redirected to a second, attacker-designated local repo once a
-#      matching `insteadOf` entry existed in `.git/config`). This function scans the *actual*
-#      current local config immediately before every driver-owned push and lets the caller
-#      (`LoopDriver._verify_no_git_config_tampering_or_stop`) hard-stop the loop the instant any
-#      of these keys is present, closing the gap fix (1) alone cannot.
+#   1. `resolve_origin_url()` + `hardened_git_config_args()`: pin the *literal*
+#      origin URL once, at the earliest trustworthy moment (right after lease
+#      acquisition, before any Maker has run in this process -- see
+#      `LoopDriver._reconstruct_push_integrity_baseline()`), and pass that string to
+#      every later push/`ls-remote` instead of the bare `"origin"` remote name, so
+#      there is no remote-name lookup for a `remote.origin.url` rewrite to intercept.
+#   2. `find_dangerous_local_git_config()`: even a literal, pinned URL is not safe
+#      from `url.<base>.insteadOf`/`pushurl` rewriting -- git rewrites a literal URL
+#      argument that matches an `insteadOf` base (empirically confirmed: a push to a
+#      pinned literal URL was silently redirected to a second local repo once a
+#      matching `insteadOf` entry existed in `.git/config`). This scans the actual
+#      current local config immediately before every driver-owned push so the caller
+#      (`LoopDriver._verify_no_git_config_tampering_or_stop`) can hard-stop the loop
+#      as soon as any of these keys is present, closing the gap fix (1) cannot.
 
 
 def hardened_git_config_args() -> list[str]:
@@ -861,9 +855,6 @@ def _first_layer_object(text: str) -> str | None:
     return None
 
 
-# --- push multi-layer defense: layer 4 (post-push integrity verification) -----------------
-
-
 REMOTE_HEAD_ABSENT = "<remote-branch-absent>"
 """Sentinel `get_remote_head()` return value for a *confirmed* absence (Issue F6 / PR #210
 review): `git ls-remote` completed successfully but found no ref for `branch` on `origin` at
@@ -964,8 +955,6 @@ def detect_push_integrity_violation(baseline_head: str | None, current_head: str
     """
     return classify_push_integrity(baseline_head, current_head) == "violation"
 
-
-# --- push multi-layer defense: secret-leak scan (SH5, additional safety net) ---------------
 
 # Generic vendor token prefixes checked against a pending push's diff regardless of provenance
 # (SH5). Intentionally a plain substring check, not a full-shape regex (unlike
@@ -1166,9 +1155,6 @@ def find_leaked_secret(diff_text: str, known_secrets: Sequence[str]) -> str | No
     return None
 
 
-# --- wall-clock monitoring -----------------------------------------------------------------
-
-
 def wall_clock_exceeded(start_monotonic: float, timeout_seconds: int) -> bool:
     """Return True once timeout_seconds have elapsed since start_monotonic."""
     return (time.monotonic() - start_monotonic) >= timeout_seconds
@@ -1182,9 +1168,6 @@ def apportioned_timeout(remaining_seconds: float, fixed_cap_seconds: int) -> flo
     process should be spawned at all).
     """
     return max(min(fixed_cap_seconds, remaining_seconds), 0)
-
-
-# --- safe-stop persistence (journal-first, state-after) ------------------------------------
 
 
 def _persist_forced_terminal(
@@ -1229,7 +1212,7 @@ def _persist_forced_terminal(
         state.pending_action = None
         state.state_version += 1
         state.updated_at = lc.now_iso()
-        lc._write_state(state, project_dir)  # noqa: SLF001 - package-internal writer, see docstring
+        lc._write_state(state, project_dir)  # package-internal writer, see docstring
 
 
 def persist_safe_stop(
@@ -1282,9 +1265,6 @@ def persist_forced_failure(
     )
 
 
-# --- notifications / issue comments (best-effort, non-fatal) -------------------------------
-
-
 def notify_macos(title: str, message: str) -> bool:
     """Best-effort macOS notification; never raises."""
     try:
@@ -1323,9 +1303,6 @@ def post_issue_comment(cwd: str, issue_number: int, body: str) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return completed.returncode == 0
-
-
-# --- misc -----------------------------------------------------------------------------------
 
 
 _ISSUE_LOOP_ID_RE = re.compile(r"^[0-9a-f]{8}-issue-([1-9][0-9]*)$")

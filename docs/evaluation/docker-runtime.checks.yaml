@@ -1,6 +1,6 @@
 # Machine-readable oracle seed for docs/evaluation/docker-runtime.md.
-# The Markdown evaluation set remains the SSOT; this sidecar records Phase 1
-# runtime coverage that can be promoted into runnable checks.
+# The Markdown evaluation set remains the SSOT; this sidecar records runtime coverage that can
+# be promoted into runnable checks.
 
 - ev_id: EV-13
   phase: 1

@@ -24,7 +24,6 @@ import os
 import sys
 from typing import Any
 
-# sys.path に packages/core/hooks を追加
 _HOOK_DIR = os.path.dirname(os.path.abspath(__file__))
 if _HOOK_DIR not in sys.path:
     sys.path.insert(0, _HOOK_DIR)
@@ -68,15 +67,10 @@ try:
 except ImportError:
     _CONTEXT_STORE_AVAILABLE = False
 
-# 注入するエントリーの最大件数（最新 N 件）
 _MAX_ENTRIES = 5
-# 各エントリーの summary トランケート文字数
 _SUMMARY_TRUNCATE = 200
-# summary 以外の値（agent_id・task_name・working-context の各値）のトランケート文字数
 _FIELD_TRUNCATE = 200
-# working-context の追加フィールドの key のトランケート文字数
 _KEY_TRUNCATE = 50
-# modified_files の最大表示件数
 _MAX_MODIFIED_FILES = 20
 
 _SUBAGENT_START = "SubagentStart"
@@ -126,7 +120,6 @@ def build_entries_section(entries: list[dict[str, Any]]) -> str:
         reverse=True,
     )
     recent = sorted_entries[:_MAX_ENTRIES]
-    # 古い順に並び直して表示する
     recent = list(reversed(recent))
 
     lines = ["## Previous Agent Results"]
@@ -170,7 +163,6 @@ def build_working_context_section(working_ctx: dict[str, Any]) -> str:
         if value:
             lines.append(f"- {_inline(key, _KEY_TRUNCATE)}: {_inline(value)}")
 
-    # セクション本文が "## Working Context" のみなら空扱いにする
     if len(lines) == 1:
         return ""
 
@@ -378,10 +370,8 @@ def main() -> None:
     project_dir = resolve_project_dir(data)
 
     if event_name == _SUBAGENT_START:
-        # サブエージェントの会話に hook の文脈として届く
         additional_context = build_combined_injection(agent, project_dir)
     else:
-        # オーケストレーターへの表示だけ。入力（prompt）は書き換えない
         additional_context = build_routing_preview(agent, project_dir)
     if not additional_context:
         return

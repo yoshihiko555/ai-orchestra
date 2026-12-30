@@ -38,16 +38,16 @@ _LIB_DIR = _SCRIPT_DIR.parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import loop_action_executor as lae  # noqa: E402
-import loop_common as lc  # noqa: E402
-import loop_definition as ld  # noqa: E402
-import loop_docker_action as lda  # noqa: E402
-import loop_docker_config as ldc  # noqa: E402
-import loop_driver_support as lds  # noqa: E402
-import loop_git_ephemeral as lge  # noqa: E402
-import loop_maker_reports as lmr  # noqa: E402
-import pr_review_wait as prw  # noqa: E402
-import worktree_manager as wm  # noqa: E402
+import loop_action_executor as lae
+import loop_common as lc
+import loop_definition as ld
+import loop_docker_action as lda
+import loop_docker_config as ldc
+import loop_driver_support as lds
+import loop_git_ephemeral as lge
+import loop_maker_reports as lmr
+import pr_review_wait as prw
+import worktree_manager as wm
 
 DEFAULT_DEFINITION_ID = "issue-loop"
 MECHANICAL_CHECK_TIMEOUT_SECONDS = 1800
@@ -63,47 +63,46 @@ _TERMINAL_ACTIONS = frozenset(
     {lc.Action.EXIT_SUCCESS.value, lc.Action.EXIT_FAILURE.value, lc.Action.STOP.value}
 )
 
-# code #5: journal event/action_id used to persist the layer-4 push-integrity baseline so a
-# crash-restart can recover the last *known-good* remote HEAD instead of trusting whatever the
-# remote HEAD happens to be at restart time (which may already reflect an out-of-band push).
+# Journal event/action_id persisting the layer-4 push-integrity baseline so a crash
+# restart recovers the last *known-good* remote HEAD instead of trusting the HEAD at
+# restart time (which may already reflect an out-of-band push).
 _PUSH_BASELINE_JOURNAL_EVENT = "push_baseline_recorded"
 _PUSH_BASELINE_ACTION_ID = "__push_baseline__"
 
-# code DM1: journal event/action_id used to record the intended new head *before* a driver
-# push runs, so a crash between the push succeeding and `_persist_push_baseline` recording it
-# can be recovered on restart instead of misclassifying this driver's own legitimate push as
-# an out-of-band `push_integrity_violation`.
+# Journal event/action_id recording the intended new head *before* a driver push, so
+# a crash between the push and `_persist_push_baseline` is recovered on restart
+# instead of misclassifying this driver's own push as an out-of-band
+# `push_integrity_violation`.
 _PUSH_INTENT_JOURNAL_EVENT = "push_intent_recorded"
 _PUSH_INTENT_ACTION_ID = "__push_intent__"
 
-# I6 (PR #210 review round 5): journal event/action_id used to durably persist the pre-Maker
-# local HEAD (code H5's `self._pre_maker_head`) so a driver restart between `_run_maker` and
-# the following `commit`/LLM-reviewer step can recover it, instead of losing it as a purely
-# in-memory `None` that silently skips the no-op-Maker guard (`_verify_maker_commit`) and makes
-# the LLM reviewer fall back to a plain working-tree diff.
+# Journal event/action_id persisting the pre-Maker local HEAD
+# (`self._pre_maker_head`) so a restart between `_run_maker` and the following
+# `commit`/LLM-reviewer step recovers it; an in-memory `None` would silently skip the
+# no-op-Maker guard (`_verify_maker_commit`) and make the LLM reviewer fall back to a
+# plain working-tree diff.
 _PRE_MAKER_HEAD_JOURNAL_EVENT = "pre_maker_head_recorded"
 _PRE_MAKER_HEAD_ACTION_ID = "__pre_maker_head__"
 
-# Issue #219 P2-4 (SEC): journal event/action_id used to durably pin the *first* trustworthy
-# `remote.origin.url` this driver ever resolved for this loop, so a later driver restart can
-# detect a Maker-authored rewrite of `remote.origin.url` (made while no driver process was
-# running to catch it live) instead of silently re-pinning the rewritten value as if it were
-# trusted. See `LoopDriver._reconstruct_push_integrity_baseline`'s own docstring for why this
-# is checked before `self._trusted_origin_url` is ever (re)assigned on a restart.
+# Issue #219: journal event/action_id pinning the *first* trustworthy
+# `remote.origin.url` resolved for this loop, so a later restart detects a Maker
+# rewrite made while no driver process was running instead of silently re-pinning it.
+# See `LoopDriver._reconstruct_push_integrity_baseline` for why this is checked
+# before `self._trusted_origin_url` is (re)assigned on restart.
 _TRUSTED_ORIGIN_URL_JOURNAL_EVENT = "trusted_origin_url_recorded"
 _TRUSTED_ORIGIN_URL_ACTION_ID = "__trusted_origin_url__"
 
-# Issue #219 P2-5 (K2 crash-retry follow-up): journal event recording that a specific
-# `advance_phase` action_id already recorded the pre-creation zero review baseline and is
-# about to (or already did) create the PR for a branch -- see `_create_or_reuse_pr`'s own
-# docstring for why a crash-retry of the same action_id must recognize its own PR instead of
-# reusing/re-baselining it. Keyed per-action_id (not a fixed constant like the push-baseline
-# events above), mirroring `record_baseline`/`record_iteration_head`'s own G1 action_id fencing.
+# Issue #219: journal event recording that an `advance_phase` action_id already
+# recorded the pre-creation zero review baseline and is about to (or did) create the
+# PR -- see `_create_or_reuse_pr` for why a crash-retry of the same action_id must
+# recognize its own PR instead of reusing/re-baselining it. Keyed per action_id (not
+# a fixed constant like the push-baseline events above), mirroring the action_id
+# fencing of `record_baseline`/`record_iteration_head`.
 _PR_CREATION_INTENT_JOURNAL_EVENT = "pr_creation_intent_recorded"
-# Journaled *after* `gh pr create` returns successfully, proving this exact action_id actually
-# created the PR (not merely intended to). `created=True` on the existing-PR reuse path requires
-# BOTH this and the intent event, so an unrelated PR that appears on the same branch after a
-# *failed* `gh pr create` is not misattributed as ours (Issue #219 P2-5 follow-up).
+# Journaled *after* `gh pr create` succeeds, proving this action_id actually created
+# the PR (not merely intended to). `created=True` on the existing-PR reuse path
+# requires BOTH this and the intent event, so an unrelated PR appearing on the branch
+# after a *failed* `gh pr create` is not misattributed as ours (Issue #219).
 _PR_CREATION_CONFIRMED_JOURNAL_EVENT = "pr_creation_confirmed"
 
 
@@ -426,8 +425,6 @@ def _start_new_loop(
             ttl_seconds=ttl_seconds,
             phase=definition.phases[0].name,
             preacquired_lock=lock,
-            # Issue #208 (SEC-H2): pin the stronger re-verification baseline so
-            # `lc.is_repo_identity_verified()` prefers it over the legacy truncated-hash check.
             repo_identity_material_digest=worktree.repo_identity_material_digest,
             worktree_gitlink_digest=worktree.gitlink_fingerprint,
         )
@@ -483,15 +480,13 @@ class LoopDriver:
         self._child_pid: int | None = None
         self._kill_requested = False
         self._remote_head_baseline: str | None = None
-        # SEC-CRIT (LP-2 2nd-round Codex security review): the `origin` remote's literal URL,
-        # resolved exactly once via `lds.resolve_origin_url()` at the earliest trustworthy
-        # moment (`_reconstruct_push_integrity_baseline()`, called right after lease
-        # acquisition and before any Maker child has had a chance to run in this process).
-        # Threaded through to every later driver-owned push/`ls-remote` call as an explicit URL
-        # argument instead of the bare `"origin"` remote name, so a later Maker `Edit` write
-        # into the shared worktree's `.git/config` (e.g. `remote.origin.url`) cannot redirect
-        # them. `None` until that first resolution runs (or if it fails to resolve at all, in
-        # which case callers fall back to the bare `"origin"` name, matching pre-fix behavior).
+        # The `origin` remote's literal URL, resolved once via
+        # `lds.resolve_origin_url()` in `_reconstruct_push_integrity_baseline()` (right after
+        # lease acquisition, before any Maker child has run in this process). Passed to every
+        # later driver-owned push/`ls-remote` as an explicit URL instead of the bare
+        # `"origin"` name, so a later Maker `Edit` of the shared worktree's `.git/config`
+        # (e.g. `remote.origin.url`) cannot redirect them. `None` until that resolution; if
+        # it fails to resolve, the loop stops (`_stop_for_unresolvable_origin_url()`).
         self._trusted_origin_url: str | None = None
         # code H5: the *local* worktree HEAD captured immediately before the most recent
         # `_run_maker` invocation. Distinct from `_remote_head_baseline` (a *remote* HEAD
@@ -514,8 +509,6 @@ class LoopDriver:
         # process skips the flag instead of repeating the same argument-parsing failure.
         self._reviewer_json_schema_supported: bool = True
 
-    # -- lifecycle -----------------------------------------------------------------------
-
     def _remaining_wall_clock_seconds(self) -> float:
         """Return the wall-clock budget left before `wall_clock_timeout_seconds` (code H1)."""
         elapsed = time.monotonic() - self._start_monotonic
@@ -529,12 +522,8 @@ class LoopDriver:
         timeout_seconds = self._wall_clock_timeout_seconds
         try:
             try:
-                # RC3 (LP-2 3rd-round Codex security review): pass `first_proposal` through so
-                # a tampering/unresolvable-origin stop detected here (see
-                # `_reconstruct_push_integrity_baseline()`'s own docstring) can be persisted
-                # against a real, live pending action_id rather than `None`, and joins the same
-                # `except DriverTerminated: return EXIT_OK` contract every other safe-stop path
-                # in this method already uses.
+                # Pass `first_proposal` through so a tampering/unresolvable-origin stop detected here can be
+                # persisted against a real, live pending action_id rather than `None`.
                 self._reconstruct_push_integrity_baseline(first_proposal)
             except DriverTerminated:
                 return EXIT_OK
@@ -617,47 +606,34 @@ class LoopDriver:
         state = lc.load_state(self.loop_id, self.project_dir)
         if not state.branch:
             return
-        # RC3 (LP-2 3rd-round Codex security review): scan for tampering *before* trusting
-        # anything this reconstruction reads out of `.git/config`, including the very act of
-        # resolving `remote.origin.url` immediately below. This method's whole purpose is to
-        # run on a driver restart/attach/resume, at which point the shared worktree (and
-        # therefore its `.git/config`) already existed -- possibly already Maker-tampered --
-        # *before* this process even started, so there is no meaningfully "earlier" trustworthy
-        # moment than this to check first. Without this, a restart could pin an
-        # already-tampered `remote.origin.url` as if it were the trusted baseline the
-        # module-level SEC-CRIT comment above `hardened_git_config_args()` describes, defeating
-        # the whole point of pinning it "at the earliest trustworthy moment".
+        # Scan for tampering *before* trusting anything read from `.git/config`, including
+        # the resolution of `remote.origin.url` below. This method runs on restart/attach/
+        # resume, when the shared worktree (and its `.git/config`) already existed, possibly
+        # Maker-tampered, so there is no earlier trustworthy moment to check. Otherwise a
+        # restart could pin an already-tampered URL as the trusted baseline, defeating the
+        # pinning described in the comment above `hardened_git_config_args()`.
         self._verify_no_git_config_tampering_or_stop(proposal, state)
-        # SEC-CRIT: resolve+pin the trusted origin URL here, first — this is the earliest
-        # trustworthy moment in this process (right after lease acquisition, before any Maker
-        # child has run), so no Maker `Edit` write into `.git/config` could have happened yet
-        # to taint this resolution. See `self._trusted_origin_url`'s own comment and
-        # `lds.resolve_origin_url()`'s docstring.
+        # Resolve+pin the trusted origin URL first: right after lease
+        # acquisition, before any Maker child runs in this process. A rewrite made before
+        # this process started is checked against the persisted fingerprint below. See
+        # `self._trusted_origin_url` and `lds.resolve_origin_url()`.
         resolved_origin_url = lds.resolve_origin_url(state.worktree_path)
         if resolved_origin_url is None:
-            # RH1 (LP-2 3rd-round Codex security review): a driver that cannot resolve
-            # `origin`'s URL at all must never silently proceed and let a later driver-owned
-            # push/`ls-remote` fall back to trusting the bare `"origin"` remote name instead
-            # (which is exactly the name-resolution indirection layer 1 of this defense --
-            # pinning a literal URL -- exists to bypass in the first place, see RC1's comment
-            # on `_DANGEROUS_LOCAL_CONFIG_KEY_RE`). Fail closed instead of proceeding.
+            # A driver that cannot resolve `origin`'s URL must never proceed and let a later
+            # push/`ls-remote` fall back to the bare `"origin"` name: that name-resolution
+            # indirection is what pinning a literal URL exists to bypass (see
+            # `_DANGEROUS_LOCAL_CONFIG_KEY_RE`). Fail closed.
             self._stop_for_unresolvable_origin_url(proposal, state)
-        # Issue #219 P2-4 (SEC): a *this-process-only* `self._trusted_origin_url` re-resolution
-        # is not enough to defeat a `remote.origin.url` rewrite that happened while no driver
-        # process was alive to catch it (e.g. a Maker `Edit`-write right before a crash, then a
-        # scheduler restart/attach): the fresh resolution above would simply read the
-        # already-rewritten URL and this method would go on to pin *that* as trusted, exactly
-        # the failure `resolve_origin_url()`'s "earliest trustworthy moment" framing assumes
-        # cannot happen. Cross-process durability requires comparing against a value persisted
-        # outside this process's memory -- the journal (mirrors `_persist_push_baseline`'s own
-        # crash-recovery rationale), which lives under `.claude/loop/<loop_id>/` in
-        # `project_dir`, not inside the shared worktree the Maker's `Edit` tool can reach.
+        # Issue #219: re-resolving `self._trusted_origin_url` in this process alone
+        # cannot defeat a `remote.origin.url` rewrite made while no driver was alive (e.g. a
+        # Maker `Edit` right before a crash, then a scheduler restart/attach): the fresh
+        # resolution would read the rewritten URL and pin *that* as trusted. So compare
+        # against a value persisted outside process memory: the journal (as
+        # `_persist_push_baseline` does for crash recovery), under `.claude/loop/<loop_id>/`
+        # in `project_dir`, not in the shared worktree the Maker's `Edit` tool can reach.
         pinned_fingerprint = self._load_persisted_trusted_origin_fingerprint()
         resolved_fingerprint = _origin_url_fingerprint(resolved_origin_url)
         if pinned_fingerprint is None:
-            # First resolution ever for this loop: nothing to compare against yet, so pin (and
-            # durably journal) this one, matching `_persist_push_baseline`'s own "first live
-            # read becomes the trusted value" precedent.
             self._persist_trusted_origin_url(resolved_origin_url)
         elif pinned_fingerprint != resolved_fingerprint:
             # The previously-pinned origin URL fingerprint no longer matches what `.git/config`
@@ -667,13 +643,8 @@ class LoopDriver:
                 proposal, state, pinned_fingerprint, resolved_fingerprint
             )
         self._trusted_origin_url = resolved_origin_url
-        # I6: restore the pre-Maker local HEAD (code H5) journaled by `_persist_pre_maker_head()`
-        # so a driver restart/attach recovers it instead of leaving `self._pre_maker_head` at its
-        # in-memory `None` default -- see both methods' own docstrings. Runs unconditionally,
-        # before every baseline-branch return below, so it applies regardless of which baseline
-        # path (recovered-from-intent / persisted / fresh) this reconstruction takes. A brand-new
-        # loop that has never run `_run_maker` yet simply has nothing journaled, so this is a
-        # no-op `None` in that case, matching the constructor's own default.
+        # Restore the pre-Maker local HEAD journaled by `_persist_pre_maker_head()`. Keep
+        # this before the baseline-branch returns below so it applies on every recovery path.
         self._pre_maker_head = self._load_persisted_pre_maker_head()
         recovered = self._recover_baseline_from_pending_push_intent(
             state.worktree_path, state.branch
@@ -803,11 +774,10 @@ class LoopDriver:
             _TRUSTED_ORIGIN_URL_JOURNAL_EVENT,
             "driver",
             _TRUSTED_ORIGIN_URL_ACTION_ID,
-            # PR #226 review P1: journal a SHA-256 fingerprint, never the raw URL -- the raw
-            # value would be redacted by `append_journal_event()` whenever it embeds
-            # credentials, making the round-tripped comparison value unstable (a guaranteed
-            # false `origin_url_rewritten` stop on the next restart) and needlessly writing
-            # credential-shaped material into the journal. See `_origin_url_fingerprint`.
+            # Journal a SHA-256 fingerprint, never the raw URL: `append_journal_event()` would
+            # redact an embedded credential, making the round-tripped value unstable (a false
+            # `origin_url_rewritten` stop on the next restart), and credential-shaped material
+            # would needlessly be written. See `_origin_url_fingerprint`.
             {"origin_url_sha256": _origin_url_fingerprint(url)},
         )
 
@@ -907,8 +877,6 @@ class LoopDriver:
             lds.kill_process_tree(pid)
         self._action_executor.cancel()
 
-    # -- audit (FT-11 / NF-03: loop_iteration + loop_stop, in addition to loop_start) --------
-
     def _emit_iteration_and_stop_audit(
         self, action_id: str, phase: str, action: str, result: dict[str, Any]
     ) -> None:
@@ -958,8 +926,6 @@ class LoopDriver:
             },
         )
 
-    # -- wall-clock timeout ----------------------------------------------------------------
-
     def _handle_wall_clock_timeout(self, proposal: lc.ProposeResult) -> None:
         """Kill-tree the current child and force-fail the loop out (not a safety stop).
 
@@ -1005,8 +971,6 @@ class LoopDriver:
             return ["notify"]
         return [str(step) for step in steps]
 
-    # -- dispatch ----------------------------------------------------------------------------
-
     def _dispatch(self, proposal: lc.ProposeResult, state: lc.LoopState) -> dict[str, Any]:
         """Execute exactly the action proposal.action names, nothing else."""
         params = proposal.context.get("params", {})
@@ -1028,12 +992,10 @@ class LoopDriver:
                 remaining_wall_clock_seconds=self._remaining_wall_clock_seconds,
                 host_child_runner=self._run_host_child,
                 params=params,
-                # Codex review, PR #262, P1 (round 8, fence #2): threaded through to
-                # `DockerActionRequest.lease_lost` so `DockerActionRuntime.finish()` (which
-                # `abort()` also routes through) can re-check lease loss itself, immediately
-                # before Maker git finalize, instead of relying solely on the two point-in-time
-                # checks in this method. See that method's own docstring for the full race it
-                # closes.
+                # Threaded through to `DockerActionRequest.lease_lost` so
+                # `DockerActionRuntime.finish()` (which `abort()` also routes through) can re-check
+                # lease loss itself immediately before Maker git finalize, instead of relying only on
+                # this method's two point-in-time checks. See that method's docstring for the race.
                 lease_lost=self._lease_lost.is_set,
             )
         except ldc.DockerConfigError as exc:
@@ -1106,13 +1068,10 @@ class LoopDriver:
             try:
                 executor.abort()
             except (lda.DockerActionSafetyStop, lge.EphemeralGitSafetyStop) as abort_safety_exc:
-                # Codex review, PR #262, P2 (round 8): symmetric with the other `_dispatch()`
-                # except block below (`DockerActionError`/`EphemeralGitInfrastructureError`),
-                # which already catches a second SafetyStop raised from its own `abort()` call.
-                # Without this, a second SafetyStop here (e.g. cleanup after an
-                # already-safety-stopping action also finds the container cleanup
-                # unconfirmed) would escape this except block uncaught and crash the process
-                # in `main()` instead of persisting the *original* safety stop below.
+                # As in the `DockerActionError`/`EphemeralGitInfrastructureError` except block of
+                # `_dispatch()`, catch a second SafetyStop raised by cleanup (e.g. container cleanup
+                # unconfirmed): otherwise it escapes and crashes the process in `main()` instead of
+                # persisting the *original* safety stop below.
                 exc.add_note(f"abort() raised a second safety stop: {abort_safety_exc}")
             except (lda.DockerActionError, lge.EphemeralGitInfrastructureError) as cleanup_exc:
                 exc.add_note(f"action cleanup also failed: {cleanup_exc}")
@@ -1202,11 +1161,10 @@ class LoopDriver:
         """
         if not self._lease_lost.is_set():
             return None
-        # Codex review, PR #262, P2 (pre-push dry-check, round 11): once `finish()` has already
-        # latched `_finished`, the `executor.discard()` below is a no-op and
-        # `_docker_infrastructure_result()` only prints `str(exc)` -- a
+        # Once `finish()` has latched `_finished`, the `executor.discard()` below is a no-op
+        # and `_docker_infrastructure_result()` only prints `str(exc)`, so a
         # `DockerActionSafetyStop.details` payload (e.g. the broker/network `cleanup_errors`
-        # that triggered it) would otherwise vanish without ever reaching the operator.
+        # behind it) would never reach the operator.
         details = getattr(exc, "details", None)
         if details:
             print(
@@ -1288,12 +1246,12 @@ class LoopDriver:
                         metadata={"execution_backend": "docker"},
                     )
                 )
-            # Codex review, PR #262, High: a custom loop phase may define a mechanical checker
-            # with no `checker.llm_review` block (the definition validator allows this). Mirror
-            # `_run_checker()`'s own `has_llm_review` gating here: unconditionally requiring an
-            # `llm_review` layer and calling `lc.checker_pass_criteria()` made a Docker/config
-            # failure during such a phase crash with `DefinitionValidationError` instead of
-            # producing this infrastructure-failure result for the guard/retry logic to handle.
+            # A custom loop phase may define a mechanical checker with no `checker.llm_review`
+            # (the definition validator allows it). Mirror `_run_checker()`'s `has_llm_review`
+            # gating: requiring an `llm_review` layer and calling `lc.checker_pass_criteria()`
+            # unconditionally makes a Docker/config failure in such a phase crash with
+            # `DefinitionValidationError` instead of producing this infrastructure-failure
+            # result for the guard/retry logic.
             has_llm_review = isinstance(params.get("llm_review"), dict)
             mechanical = lc.CheckResult(
                 passed=False,
@@ -1367,8 +1325,6 @@ class LoopDriver:
         self._emit_loop_stop_audit(stopped_state, "stop", stop_reason)
         raise DriverTerminated(stop_reason)
 
-    # -- run_maker (push multi-layer defense lives here) --------------------------------------
-
     def _run_maker(
         self, proposal: lc.ProposeResult, state: lc.LoopState, params: dict[str, Any]
     ) -> dict[str, Any]:
@@ -1381,10 +1337,9 @@ class LoopDriver:
         maker_agent = self._resolve_maker_agent(state, params)
         live_remote_head = self._verify_maker_push_baseline_or_stop(proposal, state)
         self._persist_push_baseline(live_remote_head, state.branch)
-        # code H5: capture the *local* HEAD right before the Maker runs, so `_verify_maker_commit`
-        # can detect a no-op Maker by comparing against this instead of the *remote* baseline
-        # above (which is `REMOTE_HEAD_ABSENT`, never equal to a real local sha, on a brand-new
-        # branch that has never been pushed).
+        # Capture the *local* HEAD right before the Maker runs so `_verify_maker_commit`
+        # detects a no-op Maker against it rather than the *remote* baseline above, which is
+        # `REMOTE_HEAD_ABSENT` (never equal to a local sha) on a never-pushed branch.
         self._persist_pre_maker_head(_local_head(state.worktree_path))
         timeout_seconds = lds.apportioned_timeout(
             self._remaining_wall_clock_seconds(), MAKER_TIMEOUT_SECONDS
@@ -1419,7 +1374,7 @@ class LoopDriver:
                 result["infrastructure_failure"] = True
             else:
                 if completed.returncode != 0:
-                    # code #6 / Issue #405: 異常終了の調査に使う stdout/stderr を保存する。
+                    # Issue #405: 異常終了の調査に使う stdout/stderr を保存する。
                     self._save_claude_failure_artifacts(proposal.action_id, "maker", completed)
                     result["infrastructure_failure"] = True
                 else:
@@ -1558,7 +1513,7 @@ class LoopDriver:
         try:
             route_config = _load_route_config()
             agent_name, _trigger = route_config.detect_agent(issue_text, allowed_agents)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             # Deliberately broad: covers not just the cron/launchd import failure this guard
             # was added for, but also runtime errors inside `detect_agent()` itself (e.g. a
             # corrupt cli-tools.yaml). Routing is a best-effort refinement, so any of these
@@ -1609,10 +1564,9 @@ class LoopDriver:
             return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
         except subprocess.TimeoutExpired:
             lds.kill_process_tree(proc.pid)
-            # Codex review, PR #262, High (round 4): capture rather than discard this partial
-            # output. `execute_claude()` callers still only catch `ClaudePTimeoutError` and never
-            # inspect it, but `execute_mechanical()` (Docker) needs it to report an ordinary
-            # `(output, 124)` mechanical timeout result instead of losing the command's output.
+            # Capture this partial output rather than discard it. `execute_claude()` callers
+            # only catch `ClaudePTimeoutError` and never inspect it, but `execute_mechanical()`
+            # (Docker) needs it to report an ordinary `(output, 124)` mechanical timeout result.
             timeout_stdout, timeout_stderr = proc.communicate()
             raise lds.ClaudePTimeoutError(
                 f"claude -p timed out after {timeout_seconds}s",
@@ -1622,18 +1576,13 @@ class LoopDriver:
         finally:
             with self._child_lock:
                 self._child_pid = None
-                # code DM2(2): once the lease is lost, leave `_kill_requested` latched
-                # (sticky) instead of unconditionally clearing it here. The heartbeat thread
-                # that sets `_lease_lost` and calls `_kill_current_child()` only fires once
-                # and then stops; if this reset ran unconditionally, a *later* child started
-                # after this one (e.g. `_run_llm_reviewers` iterating to the next reviewer,
-                # which does not itself check `_lease_lost` between reviewers) would see
-                # `_kill_requested is False` at registration and run unchecked to its own
-                # full timeout, despite the lease already being gone.
+                # Once the lease is lost, leave `_kill_requested` latched (sticky). The heartbeat
+                # thread that sets `_lease_lost` and calls `_kill_current_child()` fires only once,
+                # so resetting here would let a *later* child (e.g. the next reviewer in
+                # `_run_llm_reviewers`, which does not check `_lease_lost` between reviewers) see
+                # `_kill_requested is False` at registration and run to its full timeout unchecked.
                 if not self._lease_lost.is_set():
                     self._kill_requested = False
-
-    # -- run_checker (sealed artifact contract) -----------------------------------------------
 
     def _run_checker(
         self, proposal: lc.ProposeResult, state: lc.LoopState, params: dict[str, Any]
@@ -1644,10 +1593,9 @@ class LoopDriver:
         has_llm_review = isinstance(params.get("llm_review"), dict)
 
         def heartbeat_and_check() -> None:
-            # code G5: raise (rather than only flipping `_lease_lost` and returning) so
-            # `run_mechanical_checks`'s `finally` block skips this command's own
-            # `artifact_writer` call too, and the exception unwinds out of the mechanical
-            # loop entirely, skipping every remaining command's write as well.
+            # Raise (rather than only set `_lease_lost` and return) so `run_mechanical_checks`'s
+            # `finally` block skips this command's `artifact_writer` call, and the exception
+            # unwinds out of the mechanical loop, skipping every remaining write too.
             if not lc.heartbeat(self.loop_id, self.project_dir, self.lease_token):
                 self._lease_lost.set()
                 raise _MechanicalLeaseLostError("lease lost during mechanical checks")
@@ -1661,20 +1609,17 @@ class LoopDriver:
                 )
             )
 
-        # SEC-P1 (PR #210 review round 5): mechanical checks execute code the Maker just wrote
-        # (pytest/ruff), so they must never see the operator's Claude Code OAuth session — use
-        # `checker_scratch_home()` (a credential-free directory) rather than `maker_scratch_home()`
-        # (which the Maker/LLM-reviewer children share and always populate with copied auth
-        # files); see `checker_scratch_home()`'s own docstring for why a separate directory,
-        # not just skipping the copy on this call site, is required.
+        # Mechanical checks execute code the Maker just wrote (pytest/ruff), so they must
+        # never see the operator's Claude Code OAuth session: use `checker_scratch_home()`
+        # (credential-free), not `maker_scratch_home()` (shared by Maker/LLM-reviewer
+        # children and always populated with copied auth files). See
+        # `checker_scratch_home()` for why a separate directory, not just skipping the copy
+        # here, is required.
         checker_env = lds.maker_env(
             os.environ,
             scratch_home=lds.checker_scratch_home(self.project_dir, self.loop_id),
             cwd=state.worktree_path,
         )
-        # code #7: cap the mechanical layer's per-command timeout by the wall-clock budget
-        # remaining, not just the fixed MECHANICAL_CHECK_TIMEOUT_SECONDS cap, so a run_checker
-        # started with little budget left cannot itself blow through the 2h wall-clock limit.
         mechanical_timeout_seconds = lds.apportioned_timeout(
             self._remaining_wall_clock_seconds(), MECHANICAL_CHECK_TIMEOUT_SECONDS
         )
@@ -1687,21 +1632,19 @@ class LoopDriver:
                 artifact_writer=save_mechanical_log,
                 env=checker_env,
                 on_start=self._set_current_child,
-                # Issue #219 P2-2: `mechanical_timeout_seconds` above only caps against the
-                # budget remaining *before this whole run_checker call started*. Re-evaluating
-                # `self._remaining_wall_clock_seconds()` before *each* command in `commands`
-                # (this callback) prevents N commands from each independently spending up to
-                # that same fixed cap and collectively overshooting the wall-clock deadline by
-                # up to N times over.
+                # Issue #219: `mechanical_timeout_seconds` above only caps against the budget
+                # remaining *before this run_checker call started*. Re-evaluating
+                # `self._remaining_wall_clock_seconds()` before *each* command (this callback) stops
+                # N commands from each spending up to that cap and overshooting the wall-clock
+                # deadline by up to N times.
                 remaining_budget=self._remaining_wall_clock_seconds,
                 command_runner=self._action_executor.mechanical_runner,
             )
         except _MechanicalLeaseLostError:
-            # code G5: lease already lost; `self._lease_lost` is set, so `run()`'s dispatch
-            # loop returns EXIT_FOREIGN_LEASE without calling `lc.complete()` regardless of
-            # what this returns. Return without building/writing `check_result.json` (or
-            # running any LLM reviewer) so a restarted worker never sees stale artifacts from
-            # a run whose lease was already lost partway through.
+            # Lease already lost: `run()`'s dispatch loop returns EXIT_FOREIGN_LEASE without
+            # calling `lc.complete()` whatever this returns. Return without building/writing
+            # `check_result.json` or running any LLM reviewer, so a restarted worker never sees
+            # stale artifacts from a run whose lease was lost partway through.
             return {}
         mechanical = lc.CheckResult(
             passed=not failures,
@@ -1737,17 +1680,14 @@ class LoopDriver:
             metadata={**combined.metadata, **metadata},
         )
         if self._lease_lost.is_set():
-            # code DH3: mirror the mechanical layer's `_MechanicalLeaseLostError` handling
-            # above for the LLM-review phase too. An LLM reviewer's `claude -p` child can be
-            # killed by the background heartbeat thread's loss-detection (`_heartbeat_loop`)
-            # mid-review without raising a lease-loss-specific error -- it just surfaces as an
-            # ordinary `ClaudeChildFailedError` -> infra-failure `CheckResult` from
-            # `_run_one_llm_reviewer`'s own except clause, with no `_lease_lost` check anywhere
-            # in that path. Without this guard immediately before the save below, a lease lost
-            # mid-LLM-review would still durably write `check_result.json`; `run()`'s dispatch
-            # loop would correctly skip `lc.complete()` for *this* worker (code G5's own
-            # `_lease_lost` check), but a restarted worker's `reconcile()` would find this
-            # artifact and treat it as a legitimate result instead of an aborted run.
+            # Mirror the `_MechanicalLeaseLostError` handling above for the LLM-review phase.
+            # The heartbeat's loss detection (`_heartbeat_loop`) can kill a reviewer's `claude
+            # -p` mid-review without a lease-specific error: it surfaces as an ordinary
+            # `ClaudeChildFailedError` -> infra-failure `CheckResult` in
+            # `_run_one_llm_reviewer`, with no `_lease_lost` check on that path. Without this
+            # guard before the save below, `check_result.json` would still be written; this
+            # worker skips `lc.complete()`, but a restarted worker's `reconcile()` would treat
+            # the artifact as a legitimate result instead of an aborted run.
             return {}
         payload = lc.redact_payload(lc.phase_check_to_dict(sealed))
         lc.save_artifact(
@@ -1966,12 +1906,11 @@ class LoopDriver:
         self, state: lc.LoopState, action_id: str, reviewer: str
     ) -> lc.CheckResult:
         """Run one reviewer via `claude -p`; any failure becomes an infra-failure CheckResult."""
-        # code H10: diff against the pre-Maker base commit (captured by `_run_maker`, code H5)
-        # rather than a plain working-tree `git diff`. The Maker commits its own changes before
-        # the Checker runs, so a plain `git diff` (uncommitted changes only) is empty on the
-        # normal successful path, letting a reviewer vacuously pass an empty diff as "no
-        # findings". Falls back to a plain working-tree diff (with a warning) when no pre-Maker
-        # base is known in-memory (e.g. after a driver restart), rather than fail-closed.
+        # Diff against the pre-Maker base commit (captured by `_run_maker`) rather than a
+        # plain working-tree `git diff`. The Maker commits its changes before the Checker
+        # runs, so a plain `git diff` is empty on the normal successful path and a reviewer
+        # would vacuously report "no findings". With no pre-Maker base recorded, fall back
+        # to the working-tree diff with a warning rather than fail closed.
         if self._pre_maker_head is None:
             print(
                 f"loop_driver: no pre-Maker base commit recorded for {reviewer}; "
@@ -2041,11 +1980,6 @@ class LoopDriver:
                     infrastructure_failure=True,
                 )
         if completed.returncode != 0:
-            # Issue #405: a `claude -p` process failure (e.g. every request budget-rejected by
-            # the Docker credential broker) previously vanished into an opaque, artifact-free
-            # `infrastructure_failure` -- diagnosable only by `docker exec`-ing into a still-
-            # running container. Persist its stdout/stderr tail so the cause is visible from
-            # `artifacts/<action_id>/` alone.
             self._save_claude_failure_artifacts(action_id, reviewer, completed)
             return lc.CheckResult(
                 passed=False,
@@ -2089,14 +2023,13 @@ class LoopDriver:
             name,
             json.dumps(lc.check_result_to_dict(check_result), ensure_ascii=False),
         )
-        # code J5: redact secret-like text in each finding's summary *before* computing the
-        # llm_review signature (dedup key). `save_artifact` above already redacts the raw
-        # artifact on disk, but `check_result.findings` here is still the unredacted `claude -p`
-        # output. `_run_checker`'s later `lc.redact_payload(...)` call redacts the sealed
-        # `check_result.json` payload for storage, and `validate_implementation_checker_result`
-        # recomputes the signature from those *redacted* findings on read-back. Computing the
-        # signature here from unredacted findings would produce a value that mismatches that
-        # recomputation, tripping "sealed checker LLM signature is inconsistent" and forcing a
+        # Redact secret-like text in each finding's summary *before* computing the
+        # llm_review signature (dedup key). `save_artifact` above redacts only the raw
+        # artifact on disk; `check_result.findings` is still unredacted `claude -p` output.
+        # `_run_checker` later redacts the sealed `check_result.json` payload via
+        # `lc.redact_payload(...)`, and `validate_implementation_checker_result` recomputes
+        # the signature from those *redacted* findings. A signature from unredacted findings
+        # would mismatch, trip "sealed checker LLM signature is inconsistent" and force a
         # restart instead of surfacing the finding.
         redacted_findings = [
             dataclasses.replace(finding, summary=lc.redact(finding.summary))
@@ -2110,8 +2043,6 @@ class LoopDriver:
             raw_artifact_path=path,
             infrastructure_failure=check_result.infrastructure_failure,
         )
-
-    # -- wait_external_review -----------------------------------------------------------------
 
     def _run_wait_external_review(
         self, proposal: lc.ProposeResult, state: lc.LoopState, params: dict[str, Any]
@@ -2196,12 +2127,11 @@ class LoopDriver:
                 if shortcut is not None:
                     return shortcut
                 state = lc.load_state(self.loop_id, self.project_dir)
-            # code H8: a driver-owned push here is just as capable of racing an out-of-band
-            # remote change as `advance_phase`'s own push, so it must be gated by the same
-            # layer-4 integrity check (previously only `advance_phase` performed this).
+            # A driver-owned push here can race an out-of-band remote change just like
+            # `advance_phase`'s, so it gets the same layer-4 integrity check.
             self._verify_no_git_config_tampering_or_stop(proposal, state)  # SEC-CRIT
             self._verify_push_integrity_or_stop(proposal, state, verified_branch)
-            self._scan_for_leaked_secrets_or_stop(proposal, state)  # SH5
+            self._scan_for_leaked_secrets_or_stop(proposal, state)
             self._push_verified_branch(state.worktree_path, verified_branch)
             if pr_number is not None:
                 # Issue #274 "新規事項 6": some external reviewer bots (e.g. GitHub Codex) do
@@ -2226,8 +2156,6 @@ class LoopDriver:
                     lease_token=self.lease_token,
                     action_id=action_id,
                 )
-                # code H9: record the just-pushed PR head so the poll below cannot mistake a
-                # review of a *previous* push's head for one covering this iteration's fix.
                 prw.record_iteration_head(
                     self.loop_id,
                     self.project_dir,
@@ -2236,18 +2164,17 @@ class LoopDriver:
                     self.lease_token,
                     action_id=action_id,
                     iteration=proposal.iteration,
-                    # Issue #442: wait for the API to report the SHA just pushed above.
                     expected_sha=_pushed_head_or_raise(state.worktree_path),
                 )
                 state = lc.load_state(self.loop_id, self.project_dir)
-        # code F12: a `wait_external_review` proposal's own params (built by `propose()` from
-        # the loop definition's phase yaml) take precedence over the packaged `pr_review`
-        # config for poll_interval_seconds/timeout_seconds, so a loop definition author's
-        # phase-specific override is not silently shadowed by the generic config.
+        # A `wait_external_review` proposal's own params (built by `propose()` from the loop
+        # definition's phase yaml) take precedence over the packaged `pr_review` config for
+        # poll_interval_seconds/timeout_seconds, so a phase-specific override is not
+        # silently shadowed.
         config = _apply_wait_external_review_param_overrides(config, params)
-        # code #7: cap the external-review poll's own timeout by the wall-clock budget
-        # remaining, so a `wait_external_review` started with little budget left cannot poll
-        # up to its full configured `pr_review.timeout_seconds` and blow the 2h wall-clock cap.
+        # Cap the external-review poll's timeout by the remaining wall-clock budget, so a
+        # `wait_external_review` started with little budget left cannot poll up to its full
+        # `pr_review.timeout_seconds` and blow the 2h wall-clock cap.
         config = dataclasses.replace(
             config,
             timeout_seconds=int(
@@ -2266,9 +2193,9 @@ class LoopDriver:
         baseline = state.pr_review if isinstance(state.pr_review, dict) else {}
 
         def heartbeat_or_lose_lease() -> None:
-            # code H13: raise (rather than only flip `_lease_lost` and let `wait_for_completion`
-            # keep polling with a discarded `bool` return) so lease loss during the poll aborts
-            # the wait immediately, mirroring `_run_checker`'s `_MechanicalLeaseLostError` (G5).
+            # Raise (rather than only set `_lease_lost` and let `wait_for_completion` keep
+            # polling, discarding the `bool` return) so lease loss aborts the wait immediately,
+            # like `_MechanicalLeaseLostError` in `_run_checker`.
             if not lc.heartbeat(self.loop_id, self.project_dir, self.lease_token):
                 self._lease_lost.set()
                 raise _ExternalReviewLeaseLostError("lease lost during external review wait")
@@ -2282,11 +2209,10 @@ class LoopDriver:
                 heartbeat=heartbeat_or_lose_lease,
             )
         except _ExternalReviewLeaseLostError:
-            # code H13: lease already lost (`self._lease_lost` set above); `run()`'s dispatch
-            # loop returns EXIT_FOREIGN_LEASE without calling `lc.complete()` regardless of
-            # what this returns. Return without recording ignored reviews / findings / journal
-            # so a restarted worker never sees stale artifacts from a wait whose lease was
-            # already lost partway through (EV-50).
+            # Lease already lost (`self._lease_lost` set above): `run()`'s dispatch loop returns
+            # EXIT_FOREIGN_LEASE without calling `lc.complete()` whatever this returns. Return
+            # without recording ignored reviews / findings / journal, so a restarted worker never
+            # sees stale artifacts from a wait whose lease was lost partway through (EV-50).
             return {}
         prw.record_ignored_untrusted_reviews(
             self.loop_id, self.project_dir, outcome, self.lease_token, action_id=action_id
@@ -2308,10 +2234,9 @@ class LoopDriver:
         prw.save_review_findings_snapshot(
             self.loop_id, self.project_dir, action_id, result, self.lease_token
         )
-        # code DC4: only mark explicit-severity findings processed once this durable snapshot
-        # exists, so a crash between `collect_review_findings` and this point safely
-        # re-surfaces them on retry instead of silently dropping them (see
-        # `confirm_review_findings_reported`'s docstring).
+        # Mark explicit-severity findings processed only once this durable snapshot exists,
+        # so a crash between `collect_review_findings` and here re-surfaces them on retry
+        # instead of dropping them (see `confirm_review_findings_reported`).
         prw.confirm_review_findings_reported(
             self.loop_id, self.project_dir, result, self.lease_token, action_id=action_id
         )
@@ -2349,17 +2274,16 @@ class LoopDriver:
         # signature), so any resolved-candidate signature appearing there is provably still
         # open and must never be auto-marked "addressed" / auto-resolved on GitHub.
         demoted_still_open = {item.signature for item in result.open_non_blocking}
-        # PR #276 review (round 3, P2): a signature can also drop out of `iteration_findings`
-        # when it reraises this round without an explicit severity marker (`needs_classification
-        # =True`) and severity classification never completes -- e.g. `_classify_pending_findings`
-        # raises `DockerActionError`, caught above, leaving `result` as the pre-classification
-        # snapshot. `_upsert_finding` (pr_review_wait.py) already records that reraise as a
-        # fail-safe "high" (blocking) finding in `result.findings`, but only bumps the persisted
-        # record's `last_seen_iteration` -- which `iteration_findings` is keyed on -- once
-        # `_apply_classification_to_state` actually runs. Any signature still
-        # `needs_classification` in this round's `result.findings` is therefore still an open,
-        # blocking finding that never got a chance to update `iteration_findings`, and must never
-        # be auto-marked "addressed" / auto-resolved on GitHub.
+        # A signature can also drop out of `iteration_findings` when it reraises this round
+        # without an explicit severity marker (`needs_classification=True`) and
+        # classification never completes (e.g. `_classify_pending_findings` raises
+        # `DockerActionError`, caught above, leaving `result` as the pre-classification
+        # snapshot). `_upsert_finding` (pr_review_wait.py) records that reraise as a
+        # fail-safe "high" (blocking) finding in `result.findings`, but the persisted
+        # record's `last_seen_iteration` (which keys `iteration_findings`) is bumped only
+        # when `_apply_classification_to_state` runs. So any signature still
+        # `needs_classification` in this round's `result.findings` is an open, blocking
+        # finding and must never be auto-marked "addressed" / auto-resolved on GitHub.
         still_pending_classification = {
             item.signature for item in result.findings if item.needs_classification
         }
@@ -2378,15 +2302,12 @@ class LoopDriver:
         commit_sha = baseline.get("iteration_head_sha")
         actually_addressed: tuple[str, ...] = ()
         if resolved_signatures:
-            # Issue #424 (Codex P2, PR #427 follow-up): `mark_addressed_findings` only ever
-            # flips a candidate signature's persisted `status` when it is currently `"open"`
-            # (its own docstring) -- a record with a missing/unexpected `status` is silently
-            # skipped. `_open_blocking_findings` (Issue #424) fails *closed* on exactly that
-            # same missing/unexpected `status` by still treating it as open/blocking. Using the
-            # candidate `resolved_signatures` set below (rather than what this call actually
-            # returned) would resolve a GitHub thread for, and hide from `open_blocking`, a
-            # finding this call never actually marked addressed -- reintroducing a false pass
-            # for that one malformed-but-genuinely-still-open record.
+            # Issue #424: `mark_addressed_findings` only flips a candidate whose persisted
+            # `status` is `"open"` -- a record with a missing/unexpected `status` is silently
+            # skipped, while `_open_blocking_findings` fails *closed* and still treats it as
+            # open/blocking. Using the candidate `resolved_signatures` set below (instead of what
+            # this call returned) would resolve the GitHub thread of, and hide from
+            # `open_blocking`, a finding never actually marked addressed: a false pass.
             actually_addressed = prw.mark_addressed_findings(
                 self.loop_id,
                 self.project_dir,
@@ -2413,16 +2334,14 @@ class LoopDriver:
                         if item.signature not in actually_addressed
                     ),
                 )
-        # Issue #424 (Codex P2, PR #427 round 2): a driver crash between `mark_addressed_findings`
-        # (above, or on an earlier action entirely) and `resolve_addressed_findings` leaves a
-        # record `status: "addressed"` with its GitHub thread never resolved --
-        # `addressed_findings_missing_thread_resolution` selects exactly those records so this
-        # retries on every wait completion, not just the round that first flipped them, until the
-        # thread is actually confirmed resolved (`AddressedThreadOutcome`'s idempotent
-        # `"already_resolved"` status makes re-resolving an already-resolved thread harmless).
-        # Reload state fresh rather than reusing the possibly-stale `state.pr_review` captured
-        # earlier in this method (`_classify_pending_findings` above, or `mark_addressed_findings`
-        # just above, can each have written a newer `pr_review` snapshot since then).
+        # Issue #424: a crash between `mark_addressed_findings` (above, or in an earlier
+        # action) and `resolve_addressed_findings` leaves a record `status: "addressed"`
+        # with an unresolved GitHub thread. `addressed_findings_missing_thread_resolution`
+        # selects those, so this retries on every wait completion until the thread is
+        # confirmed resolved (the idempotent `"already_resolved"` status of
+        # `AddressedThreadOutcome` makes re-resolving harmless). Reload state rather than
+        # reuse the earlier `state.pr_review`: `_classify_pending_findings` or
+        # `mark_addressed_findings` above may have written a newer snapshot.
         pr_review_for_retry = lc.load_state(self.loop_id, self.project_dir).pr_review
         pending_thread_resolution = prw.addressed_findings_missing_thread_resolution(
             pr_review_for_retry
@@ -2440,9 +2359,9 @@ class LoopDriver:
                 action_id=action_id,
             )
             self._journal_addressed_findings_outcome(addressed_result, action_id)
-        # Issue #424: this is the one call site that opts into `include_persisted_open_blocking`
-        # -- see `phase_check_from_review_findings`'s own docstring for why only this call site
-        # (guarded by `pushed_this_action` above) may safely do so.
+        # Issue #424: the only call site that opts into `include_persisted_open_blocking`,
+        # guarded by `pushed_this_action` above -- see
+        # `phase_check_from_review_findings`'s docstring for why.
         return lc.phase_check_to_dict(
             prw.phase_check_from_review_findings(result, include_persisted_open_blocking=True)
         )
@@ -2534,8 +2453,8 @@ class LoopDriver:
         prw.save_review_findings_snapshot(
             self.loop_id, self.project_dir, action_id, drained, self.lease_token
         )
-        # code DC4: see `_run_wait_external_review`'s matching call for why this must happen
-        # only after the snapshot above durably exists.
+        # Only after the snapshot above durably exists; see the matching call in
+        # `_run_wait_external_review`.
         prw.confirm_review_findings_reported(
             self.loop_id, self.project_dir, drained, self.lease_token, action_id=action_id
         )
@@ -2547,19 +2466,14 @@ class LoopDriver:
             try:
                 drained = self._classify_pending_findings(state, action_id, drained, config)
             except lda.DockerActionError:
-                # Codex review, PR #262, High (round 5): confirm_review_findings_reported()
-                # above already durably marked this batch's explicit-severity comments as
-                # processed, exactly like `_run_wait_external_review`'s matching classifier
-                # call. Without this fallback, a classifier Docker failure here would propagate
-                # past this method (this caller, unlike that one, had no try/except of its own)
-                # into `_dispatch`'s DockerActionError handler, which returns
-                # `_docker_infrastructure_result()`'s *empty* PhaseCheckResult for
-                # wait_external_review -- discarding these already-confirmed drained findings
-                # outright, exactly the bug that call's own comment describes. Falling back to
-                # the pre-classification `drained` is safe for the same reason: every
-                # `needs_classification` finding already carries `classify_severity()`'s
-                # fail-safe "high" (blocking) placeholder until actually classified, so this
-                # never under-reports.
+                # confirm_review_findings_reported() above already marked this batch's
+                # explicit-severity comments processed. Without this fallback, a classifier Docker
+                # failure would propagate (this caller has no other try/except) to `_dispatch`'s
+                # DockerActionError handler, whose `_docker_infrastructure_result()` returns an
+                # *empty* PhaseCheckResult for wait_external_review, discarding these confirmed
+                # drained findings. Falling back to the pre-classification `drained` never
+                # under-reports: each `needs_classification` finding already carries
+                # `classify_severity()`'s fail-safe "high" (blocking) placeholder.
                 pass
         # code H4 / issue #213+#228 review: only a *blocking* (critical/high) finding drained
         # against the old baseline must be surfaced immediately, not silently swallowed by
@@ -2583,20 +2497,18 @@ class LoopDriver:
         )
         if not drained_check.passed:
             return lc.phase_check_to_dict(drained_check)
-        # code H12: no drained findings and no new Maker commit means there is nothing worth
-        # pushing/polling for yet; short-circuit the same way LP-1's no_new_commit shortcut
-        # does instead of burning a full push + poll_interval/timeout cycle on a no-op push.
+        # No drained findings and no new Maker commit means nothing to push or poll for:
+        # short-circuit like LP-1's no_new_commit shortcut instead of burning a push plus
+        # poll_interval/timeout cycle on a no-op push.
         delta = prw.detect_pr_review_push_delta(self.loop_id, self.project_dir, state.worktree_path)
         if delta.status == "no_new_commit":
             outcome = prw.no_new_commit_completion_outcome(delta)
             return lc.phase_check_to_dict(prw.phase_check_from_completion_outcome(outcome))
-        # code F7: refresh the review baseline right before pushing the Maker's fix, so
-        # `wait_for_completion` below cannot mistake an *existing* (pre-fix) review — already
-        # `<= baseline_review_id` at push time — for the "new review" signal it is waiting
-        # for; without this, a review submitted before this iteration's push could be misread
-        # as covering the just-pushed fix. Recording it here (immediately before push, after
-        # the drain above has already imported anything pending) keeps that guarantee while no
-        # longer losing pre-push comments to the drain gap (G2).
+        # Refresh the review baseline right before pushing the Maker's fix, so
+        # `wait_for_completion` below cannot take an existing pre-fix review (already
+        # `<= baseline_review_id` at push time) as the "new review" signal and misread it as
+        # covering the pushed fix. Recording it here, after the drain above has imported
+        # pending items, also loses no pre-push comments.
         prw.record_baseline(
             self.loop_id,
             self.project_dir,
@@ -2759,10 +2671,10 @@ class LoopDriver:
             timeout=60,
             check=True,
         )
-        # code F21: journal the refreshed baseline (not just an in-memory attribute update) so
-        # a crash immediately after this push cannot make the restarted driver's
-        # `_reconstruct_push_integrity_baseline()` recover a *stale* pre-push baseline and
-        # misclassify this very push as an out-of-band `push_integrity_violation`.
+        # Journal the refreshed baseline (not just update the attribute) so a crash right
+        # after this push cannot make the restarted
+        # `_reconstruct_push_integrity_baseline()` recover a stale pre-push baseline and
+        # misclassify this push as an out-of-band `push_integrity_violation`.
         self._persist_push_baseline(
             lds.get_remote_head(worktree_path, branch, origin_url=self._trusted_origin_url),
             branch,
@@ -2786,8 +2698,8 @@ class LoopDriver:
             state.worktree_path, verified_branch, origin_url=self._trusted_origin_url
         )
         if current_remote_head is None:
-            # SEC-H1: retry once before treating remote-HEAD lookup as unverifiable, to
-            # tolerate a single transient `git ls-remote` blip without a spurious safe stop.
+            # Retry once before treating remote-HEAD lookup as unverifiable, so one
+            # transient `git ls-remote` blip does not cause a spurious safe stop.
             current_remote_head = lds.get_remote_head(
                 state.worktree_path, verified_branch, origin_url=self._trusted_origin_url
             )
@@ -2942,8 +2854,8 @@ class LoopDriver:
             self.lease_token,
             action_id,
             stop_reason,
-            # Fingerprints only (PR #226 review P1): stable under journal redaction and free of
-            # credential material, unlike the raw URLs they stand in for.
+            # Fingerprints only: stable under journal redaction and free of credential material,
+            # unlike the raw URLs.
             {
                 "pinned_origin_url_sha256": pinned_fingerprint,
                 "detected_origin_url_sha256": resolved_fingerprint,
@@ -3005,8 +2917,6 @@ class LoopDriver:
         self._emit_loop_stop_audit(stopped_state, "stop", stop_reason)
         raise DriverTerminated(stop_reason)
 
-    # -- advance_phase (driver-owned push, layer 4 integrity check) --------------------------
-
     def _run_advance_phase(
         self, proposal: lc.ProposeResult, state: lc.LoopState, params: dict[str, Any]
     ) -> dict[str, Any]:
@@ -3016,9 +2926,9 @@ class LoopDriver:
         repo_identity_ok = lc.is_repo_identity_verified(state)
         if not (branch_ok and repo_identity_ok):
             return {"push_guard": {"branch_ok": branch_ok, "repo_identity_ok": repo_identity_ok}}
-        self._verify_no_git_config_tampering_or_stop(proposal, state)  # SEC-CRIT
+        self._verify_no_git_config_tampering_or_stop(proposal, state)
         self._verify_push_integrity_or_stop(proposal, state, verified_branch)
-        self._scan_for_leaked_secrets_or_stop(proposal, state)  # SH5
+        self._scan_for_leaked_secrets_or_stop(proposal, state)
         try:
             pr_number = self._execute_advance_exec(
                 list(params.get("exec") or []), state, verified_branch, proposal.action_id
@@ -3141,7 +3051,6 @@ class LoopDriver:
             elif step == "record_iteration_head":
                 if pr_number is not None:
                     repo = _repo_name_with_owner(state.worktree_path)
-                    # code G1: same action_id fencing as record_baseline above.
                     prw.record_iteration_head(
                         self.loop_id,
                         self.project_dir,
@@ -3149,7 +3058,7 @@ class LoopDriver:
                         prw.GhApiClient(repo),
                         self.lease_token,
                         action_id=action_id,
-                        expected_sha=_pushed_head_or_raise(state.worktree_path),  # #442
+                        expected_sha=_pushed_head_or_raise(state.worktree_path),
                     )
             elif step == "notify":
                 self._notify(state, "advance_phase")
@@ -3408,16 +3317,13 @@ class LoopDriver:
             return False
         return created_at >= intent_at
 
-    # -- terminal actions -----------------------------------------------------------------------
-
     def _run_stop(self, state: lc.LoopState, params: dict[str, Any]) -> dict[str, Any]:
         """Safe-stop terminal action: no repository writes, notify, conditional Issue comment."""
         stop_reason = str(params.get("stop_reason") or state.stop_reason or "safety_stop")
         self._notify(state, stop_reason)
-        # code C2 / design §2.6 step 5: `_maybe_comment` already gates on
-        # `lc.is_repo_identity_verified(state)`, so a `repo_identity_mismatch` stop naturally
-        # posts no comment (that mismatch is itself why identity verification fails) without
-        # any extra special-casing here.
+        # Design §2.6 step 5: `_maybe_comment` already gates on
+        # `lc.is_repo_identity_verified(state)`, so a `repo_identity_mismatch` stop posts no
+        # comment without special-casing here.
         self._maybe_comment(state, f"loop-harness: {state.loop_id} stopped safely ({stop_reason}).")
         return {}
 
@@ -3616,8 +3522,6 @@ class LoopDriver:
             )
             return
 
-        # Codex review P2 (item 2): validate the lease/pending action is still ours right
-        # before the mutation; raises uncaught on failure (see the docstring above).
         prw.validate_exit_success_pr_mark_ready_fence(
             self.loop_id, self.project_dir, self.lease_token, action_id
         )
@@ -3706,15 +3610,15 @@ class LoopDriver:
         (`prw.record_draft_marked_pr`) so a later `exit_success`'s `pr_mark_ready` only ever
         un-drafts a PR this loop itself drafted.
         """
-        self._verify_no_git_config_tampering_or_stop(proposal, state)  # SEC-CRIT
+        self._verify_no_git_config_tampering_or_stop(proposal, state)
         self._verify_push_integrity_or_stop(proposal, state, state.branch)
-        self._scan_for_leaked_secrets_or_stop(proposal, state)  # SH5
+        self._scan_for_leaked_secrets_or_stop(proposal, state)
         self._push_verified_branch(state.worktree_path, state.branch)
         existing_pr_number = _lookup_open_pr_number(state.worktree_path, state.branch)
         if existing_pr_number is not None:
-            # Codex review P4: check the PR's Draft state *before* `--undo`, so the marker is
-            # only set when this call is what actually converts it (a PR already Draft here --
-            # e.g. a human drafted it themselves -- must not be claimed as "drafted by loop").
+            # Check the PR's Draft state *before* `--undo`, so the marker is set only when this
+            # call actually converts it: a PR already Draft (e.g. drafted by a human) must not
+            # be claimed as "drafted by loop".
             pre_view, _pre_error_type = _run_gh_step(
                 [
                     "gh",
@@ -3773,9 +3677,8 @@ class LoopDriver:
         )
         if create_result.returncode != 0:
             return
-        # Mirrors `_create_or_reuse_pr`'s own post-`gh pr create` number resolution (re-query
-        # rather than parse `gh pr create`'s stdout URL) so both PR-number-after-creation call
-        # sites stay consistent.
+        # As in `_create_or_reuse_pr`, re-query the PR number rather than parse
+        # `gh pr create`'s stdout URL.
         created_pr_number = _lookup_open_pr_number(state.worktree_path, state.branch)
         if created_pr_number is not None:
             prw.record_draft_marked_pr(
@@ -3785,8 +3688,6 @@ class LoopDriver:
                 self.lease_token,
                 action_id=proposal.action_id,
             )
-
-    # -- notifications / comments --------------------------------------------------------------
 
     def _notify(self, state: lc.LoopState, reason: str) -> None:
         """Fire the mandatory macOS notification (best-effort, never raises).
@@ -3807,9 +3708,6 @@ class LoopDriver:
         if issue_number is None:
             return
         lds.post_issue_comment(state.worktree_path, issue_number, lc.redact(body))
-
-
-# -- module-level helpers (state/definition-derived, no driver instance needed) -----------------
 
 
 def _current_branch(worktree_path: str) -> str:
@@ -4173,11 +4071,11 @@ def _apply_wait_external_review_param_overrides(
     return dataclasses.replace(config, **overrides)
 
 
-# code J3: mirrors the path-pattern table in the issue-fix skill's "スキル内レビューのレビュアー選定"
-# section (`.claude/skills/issue-fix/SKILL.md`; moved from the skill-review-policy rule,
-# ADR-20261219-081). Order matters: `_skill_review_policy_reviewers` walks this in order and stops at the
-# first match, matching the policy's stated priority (security > code(baseline) > performance
-# > ux) for the one extra reviewer slot MAX_LLM_REVIEWERS leaves beyond the baseline.
+# Mirrors the path-pattern table in the issue-fix skill's
+# "スキル内レビューのレビュアー選定" section (`.claude/skills/issue-fix/SKILL.md`;
+# ADR-20261219-081). `_skill_review_policy_reviewers` collects every matching rule
+# and picks the one extra reviewer MAX_LLM_REVIEWERS leaves beyond the baseline by
+# `_REVIEWER_PRIORITY`, so the order of these rules does not matter.
 _REVIEWER_PATH_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(r"(?:^|/)packages/core/|(?:^|/)packages/[^/]+/hooks/"),
@@ -4567,11 +4465,10 @@ def _exit_success_comment(state: lc.LoopState, params: dict[str, Any]) -> str:
             path = item.get("path") or "(no path)"
             line = item.get("line")
             location = f"{path}:{line}" if line is not None else str(path)
-            # PR#228 review: a multi-line body_excerpt would otherwise break the `- [...]: ...`
-            # bullet across lines, corrupting the Markdown list. `_open_non_blocking_findings()`
-            # already normalizes this at the source; this is a second, independent
-            # normalization so the comment is correct even if `params["non_blocking_open"]`
-            # came from elsewhere.
+            # A multi-line body_excerpt would break the `- [...]: ...` Markdown bullet.
+            # `_open_non_blocking_findings()` already normalizes it; this second, independent
+            # normalization keeps the comment correct even if `params["non_blocking_open"]` came
+            # from elsewhere.
             excerpt = " ".join(str(item.get("body_excerpt") or "").split())
             lines.append(f"- [{severity}] {location}: {excerpt}")
     matrix = _format_pr_review_findings_matrix(state)
@@ -4839,10 +4736,10 @@ def _reviewer_prompt(
         f"[Role] You are the {reviewer} reviewing the diff at {state.worktree_path} "
         f"(branch {state.branch}).\n"
         f"[Task] Review `{diff_instruction}` for Critical/High/Medium/Low findings.\n"
-        # Issue #410: a reviewer previously spent turns repeatedly retrying `pytest`/`git show`
-        # (denied by `allowedTools`) before ever replying. EV-182 now enforces the bare-object
-        # response shape via `--json-schema`, while EV-166's fallback prompt (structured_output=
-        # False, used when the CLI rejects `--json-schema`) keeps the bare-JSON wording instead.
+        # Issue #410: a reviewer can spend turns retrying `pytest`/`git show` (denied by
+        # `allowedTools`) before ever replying. EV-182 enforces the bare-object response
+        # shape via `--json-schema`; EV-166's fallback prompt (structured_output=False, used
+        # when the CLI rejects `--json-schema`) keeps the bare-JSON wording instead.
         "[Constraints] Only single, unpiped `git diff`/`git log` Bash commands are allowed "
         "(no `&&`, `;`, `|`, or env-var prefixes); do not run tests or linters (a separate "
         "mechanical check layer already does that).\n"

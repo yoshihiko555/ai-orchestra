@@ -1,4 +1,3 @@
-# order スキルのファセット構成定義
 name: order
 description: 対話の結論を発注書（plan ファイル / Issue）に書き出す
 

@@ -19,8 +19,8 @@ if str(_LIB_DIR) not in sys.path:
 if str(_DOCKER_RUNTIME_LIB) not in sys.path:
     sys.path.insert(0, str(_DOCKER_RUNTIME_LIB))
 
-import docker_runtime_profile as runtime  # noqa: E402
-import meta_harness_common as mh  # noqa: E402
+import docker_runtime_profile as runtime
+import meta_harness_common as mh
 
 _DEFAULT_INPUT_BYTES_PER_TOKEN = mh.DEFAULTS["evaluate"]["isolation"]["broker"][
     mh.BROKER_INPUT_BYTES_PER_TOKEN_KEY
@@ -29,22 +29,22 @@ _DEFAULT_MAX_TOTAL_TOKENS = mh.DEFAULTS["evaluate"]["isolation"]["broker"][
     mh.BROKER_MAX_TOTAL_TOKENS_KEY
 ]
 
-# Single source of truth for the broker env fallback prices (Issue #261 PR2 review
-# round 4): broker_env() must never hardcode its own price literals, or a
-# partial/`.local.yaml`-overridden config that nulls out one pricing key would
-# silently fall back to a value that has drifted from mh.DEFAULTS (e.g. the retired
-# Opus-tier ceiling) instead of the currently pinned Sonnet-tier default.
+# Single source of truth for the broker env fallback prices: broker_env() must never
+# hardcode its own price literals, or a partial/`.local.yaml`-overridden config that
+# nulls out one pricing key would silently fall back to a value that has drifted from
+# mh.DEFAULTS (e.g. the retired Opus-tier ceiling) instead of the currently pinned
+# Sonnet-tier default.
 _DEFAULT_PRICING_UPPER_BOUND_USD_PER_MILLION = mh.DEFAULTS["evaluate"]["isolation"]["broker"][
     "pricing_upper_bound_usd_per_million"
 ]
 
-# Fixed, safe request/budget envelope for the dedicated negative-probe broker session
-# (Issue #261 PR2 review round 6, High). That session exists purely to prove the
-# broker enforces model_allowlist and never spends the user's real run budget, so it
-# must not inherit the user's configured max_requests/budget: a tight
-# `max_requests: 1` (or an exhausted budget) would let the first probe consume the
-# only slot and reject the second (count_tokens) probe via the request envelope
-# before it ever reaches the allowlist check, reporting a false "enforced" pass.
+# Fixed, safe request/budget envelope for the dedicated negative-probe broker session.
+# That session exists purely to prove the broker enforces model_allowlist and never
+# spends the user's real run budget, so it must not inherit the user's configured
+# max_requests/budget: a tight `max_requests: 1` (or an exhausted budget) would let the
+# first probe consume the only slot and reject the second (count_tokens) probe via the
+# request envelope before it ever reaches the allowlist check, reporting a false
+# "enforced" pass.
 ALLOWLIST_PROBE_MAX_REQUESTS = 8
 ALLOWLIST_PROBE_BUDGET_USD = mh.DEFAULTS["scenario_run"]["max_budget_usd_default"]
 

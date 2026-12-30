@@ -39,8 +39,8 @@ else:
     if str(_fallback_core_hooks) not in sys.path:
         sys.path.insert(0, str(_fallback_core_hooks))
 
-from log_common import find_project_root  # noqa: E402
-from quality_gate_config import (  # noqa: E402
+from log_common import find_project_root
+from quality_gate_config import (
     DEFAULT_TEST_GATE_STATE,
     get_project_state_key,
     is_quality_gate_enabled,  # noqa: F401 (re-export; kept for external/test callers)
@@ -55,10 +55,8 @@ from quality_gate_config import (  # noqa: E402
 # resolved per-project via quality_gate_config.resolve_state_path().
 STATE_FILENAME = "test-gate-checker.json"
 
-# Code file extensions to track
 CODE_EXTENSIONS = {".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java"}
 
-# Default thresholds (overridden by quality-gates.json)
 DEFAULT_FILE_THRESHOLD = 3
 DEFAULT_LINE_THRESHOLD = 100
 
@@ -127,14 +125,12 @@ def main() -> None:
         data = json.load(sys.stdin)
         tool_name = data.get("tool_name", "")
 
-        # Only process Edit/Write tool calls
         if tool_name not in ("Edit", "Write"):
             sys.exit(0)
 
         tool_input = data.get("tool_input", {})
         file_path = tool_input.get("file_path", "")
 
-        # Skip non-code files
         if not is_code_file(file_path):
             sys.exit(0)
 
@@ -143,20 +139,17 @@ def main() -> None:
         raw_project_dir = data.get("cwd", "") or os.environ.get("CLAUDE_PROJECT_DIR", "")
         project_dir = find_project_root(raw_project_dir) if raw_project_dir else find_project_root()
 
-        # Read quality-gates.json once and reuse it for the enabled check, the
-        # threshold lookup, and resolve_state_path()'s paths.state_dir lookup
-        # below (avoids re-reading the same config file up to 4x per
-        # Edit/Write event; code review: architecture-reviewer, Issue #154).
+        # Read quality-gates.json once and reuse it for the enabled check, the threshold lookup,
+        # and resolve_state_path()'s paths.state_dir lookup below (avoids re-reading the same
+        # config file up to 4x per Edit/Write event).
         config = load_quality_gates_config(project_dir)
         quality_gate = config.get("features", {}).get("quality_gate", {})
         if not resolve_quality_gate_enabled(quality_gate):
             sys.exit(0)
 
-        # Calculate lines changed
         content = tool_input.get("content", "") or tool_input.get("new_string", "")
         lines_changed = count_lines(content)
 
-        # Update state
         state = load_test_gate_state(project_dir, config=config)
         modified_files = state.get("files_modified_since_test", [])
         if file_path not in modified_files:
@@ -166,7 +159,6 @@ def main() -> None:
             state.get("lines_modified_since_test", 0) + lines_changed
         )
 
-        # Check thresholds (reuses the config already read above)
         file_threshold = quality_gate.get("test_file_threshold", DEFAULT_FILE_THRESHOLD)
         line_threshold = quality_gate.get("test_line_threshold", DEFAULT_LINE_THRESHOLD)
         file_count = len(modified_files)

@@ -8,8 +8,6 @@
 #     codex:
 #       model: o3-pro
 
-# OpenAI Codex CLI (https://github.com/openai/codex)
-# 設計判断・デバッグ・コードレビューなど深い推論が必要な場面で使用
 codex:
   # false にすると全 codex エージェントが claude-direct にフォールバック
   # .local.yaml で codex.enabled: false にすれば CLI 未インストール環境でも利用可能
@@ -106,7 +104,6 @@ api:
       limits:
         max_output_tokens: 16384
 
-# エージェント提案（agent-router.py）の判定エンジン（ADR-20261029-062）
 router:
   # keyword: 依頼の形をした文だけでトリガー語を照合する（既定。外部へは送らない）
   # jev: TypeSafe の Jev で判定する。.local.yaml で jev にし、API キー（環境変数
@@ -159,7 +156,6 @@ implementation_routing:
   # 例: [{ pattern: "server/**", agent: general-purpose }]
   paths: []
 
-# Claude Code サブエージェントの設定
 subagent:
   # 全エージェント .md のフロントマター model に適用されるデフォルトモデル
   # sync-orchestra.py が SessionStart 時にこの値で .md を自動パッチする
@@ -167,15 +163,11 @@ subagent:
   # 選択肢: sonnet, opus, haiku
   default_model: sonnet
 
-# 言語プロトコル
 language:
   # Codex への質問に使う言語（英語の方が精度が高い傾向）
   cli_query: english
-  # ユーザーへの出力に使う言語
   user_output: japanese
 
-# Review ループ設定
-# /review スキルの自動修正ループを制御する
 review:
   # 最大ループ回数（レビュー → 修正 → 再レビューのサイクル上限）
   # コスト制御のため .local.yaml で変更可能
@@ -198,7 +190,6 @@ review:
 #   - auto: タスクに応じて codex / antigravity / claude-direct を使い分け
 #   - api: api_profile のプロファイルで API を呼ぶ（利用不可時は claude-direct）
 agents:
-  # --- レビュー・設計分析系（Claude Code 直接）---
   adversarial-reviewer:
     tool: claude-direct
   architect:
@@ -226,7 +217,6 @@ agents:
     tool: claude-direct
     sandbox: read-only
 
-  # --- 実装・開発系（Codex CLI）---
   ai-dev:
     tool: codex
     sandbox: workspace-write
@@ -252,7 +242,6 @@ agents:
     tool: codex
     sandbox: workspace-write
 
-  # --- マルチツール系（状況に応じて使い分け）---
   ai-architect:
     tool: auto
     model: null
@@ -267,12 +256,10 @@ agents:
   reverse-coordinator:
     tool: antigravity
 
-  # --- リサーチ系（Antigravity CLI。API で調べるなら .local.yaml で tool: api と api_profile: research）---
   researcher:
     tool: antigravity
     model: null
 
-  # --- その他（Claude Code 直接）---
   docs-writer:
     tool: claude-direct
   planner:
@@ -287,7 +274,6 @@ agents:
     tool: claude-direct
   testing-reality-checker:
     tool: claude-direct
-  # --- agency-agents パッケージ（upstream から取り込み）---
   engineering-privacy-engineer:
     tool: claude-direct
   engineering-identity-access-engineer:

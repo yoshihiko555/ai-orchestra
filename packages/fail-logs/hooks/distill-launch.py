@@ -31,7 +31,7 @@ try:
     )
 
     _AVAILABLE = True
-except Exception:  # noqa: BLE001 - 部品が欠けてもセッションの終了を止めない
+except Exception:  # 部品が欠けてもセッションの終了を止めない
     _AVAILABLE = False
 
 WORKER_PATH = os.path.join(_lib_dir, "distill_worker.py")

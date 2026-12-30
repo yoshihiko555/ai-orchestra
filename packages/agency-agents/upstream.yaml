@@ -22,7 +22,7 @@ agents:
   specialized/specialized-mcp-builder:
     profile: implementer
   support/support-executive-summary-generator:
-  # 2026-10-28 追加。助言・レビュー用途は readonly、最小差分の実装だけ implementer
+  # 助言・レビュー用途は readonly、最小差分の実装だけ implementer
   engineering/engineering-privacy-engineer:
   engineering/engineering-identity-access-engineer:
   engineering/engineering-payments-billing-engineer:

@@ -45,19 +45,19 @@ else:
     if str(_fallback_audit_hooks) not in sys.path:
         sys.path.insert(0, str(_fallback_audit_hooks))
 
-from hook_common import (  # noqa: E402
+from hook_common import (
     is_test_path,
     read_hook_input,
     safe_hook_execution,
 )
-from log_common import find_project_root  # noqa: E402
-from quality_gate_config import (  # noqa: E402
+from log_common import find_project_root
+from quality_gate_config import (
     load_quality_gates_config,
     resolve_quality_gate_enabled,
     resolve_state_path,
     update_locked_json_state,
 )
-from secret_masking import mask_secrets  # noqa: E402
+from secret_masking import mask_secrets
 
 SKIP_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -79,7 +79,6 @@ SUPPRESSION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 DELETE_COMMAND_PATTERN = re.compile(r"\b(?:rm|git\s+rm)\b")
 RELEVANT_TOOL_NAMES = {"Edit", "Write", "Bash", "Delete", "MultiEdit"}
 
-# State filename resolved per-project via quality_gate_config.resolve_state_path().
 STATE_FILENAME = "test-tampering-detector.json"
 DEFAULT_STATE: dict = {"reported_deleted_files": {}, "reported_pattern_findings": {}}
 

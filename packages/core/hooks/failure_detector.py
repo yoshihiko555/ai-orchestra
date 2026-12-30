@@ -15,21 +15,15 @@ from __future__ import annotations
 
 import re
 
-# ---------------------------------------------------------------------------
-# 失敗種別 / エラー分類の定数
-# ---------------------------------------------------------------------------
-
 FAILURE_TOOL_ERROR = "tool_error"
 FAILURE_TEST = "test_failure"
 FAILURE_LINT = "lint_failure"
 FAILURE_CLI = "cli_failure"
 
-# 検知根拠（detected_by）
 BY_EXIT_CODE = "exit_code"
 BY_OUTPUT_PATTERN = "output_pattern"
 BY_TOOL_ERROR = "tool_error"
 
-# コマンド種別（command_kind）
 KIND_TEST = "test"
 KIND_LINT = "lint"
 KIND_CLI = "cli"
@@ -39,11 +33,8 @@ KIND_NONE = "none"
 # timeout コマンドの慣用終了コード（GNU coreutils）
 TIMEOUT_EXIT_CODE = 124
 
-# ---------------------------------------------------------------------------
-# コマンド分類パターン
-# ---------------------------------------------------------------------------
-
-# テスト実行コマンド（quality-gates の TEST_COMMAND_PATTERNS と互換）
+# テスト実行コマンド（quality-gates の TEST_COMMAND_PATTERNS から ruff check と mypy を
+# 除いた内容。この 2 つは LINT_COMMAND_PATTERNS で扱う）
 TEST_COMMAND_PATTERNS = [
     re.compile(r"\bpytest\b"),
     re.compile(r"\bnpm\s+test\b"),
@@ -57,7 +48,6 @@ TEST_COMMAND_PATTERNS = [
     re.compile(r"\bmake\s+test\b"),
 ]
 
-# Lint / 型チェックコマンド
 LINT_COMMAND_PATTERNS = [
     re.compile(r"\bruff\s+check\b"),
     re.compile(r"\bruff\s+format\b"),
@@ -68,29 +58,19 @@ LINT_COMMAND_PATTERNS = [
     re.compile(r"\bgolangci-lint\b"),
 ]
 
-# 外部 CLI（深い推論・リサーチ委譲）
 CLI_COMMAND_PATTERNS = [
     re.compile(r"\bcodex\s+exec\b"),
 ]
 
-# ---------------------------------------------------------------------------
-# 出力からの失敗マーカー
-# ---------------------------------------------------------------------------
-
 # 「0 failed」「no errors」を誤検知しないよう、非ゼロ件数や明示マーカーに限定する
 FAILURE_MARKERS = [
-    re.compile(r"\b[1-9]\d*\s+failed\b", re.IGNORECASE),  # pytest "1 failed"
-    re.compile(r"^FAILED\b", re.MULTILINE),  # pytest FAILED 行
+    re.compile(r"\b[1-9]\d*\s+failed\b", re.IGNORECASE),
+    re.compile(r"^FAILED\b", re.MULTILINE),
     re.compile(r"\bAssertionError\b"),
     re.compile(r"Traceback \(most recent call last\)"),
-    re.compile(r"\b[1-9]\d*\s+error(?:s)?\b", re.IGNORECASE),  # "2 errors" / ruff,mypy
-    re.compile(r"^E\s+\w*Error", re.MULTILINE),  # pytest エラー行
+    re.compile(r"\b[1-9]\d*\s+error(?:s)?\b", re.IGNORECASE),
+    re.compile(r"^E\s+\w*Error", re.MULTILINE),
 ]
-
-
-# ---------------------------------------------------------------------------
-# 公開 API
-# ---------------------------------------------------------------------------
 
 
 def classify_command(command: str) -> str:
@@ -192,11 +172,6 @@ def analyze(
     return _detect_tool_error(tool_response)
 
 
-# ---------------------------------------------------------------------------
-# 内部ヘルパー
-# ---------------------------------------------------------------------------
-
-
 def _failure_type_for_kind(kind: str) -> str:
     """コマンド種別を失敗種別にマッピングする。"""
     if kind == KIND_TEST:
@@ -227,7 +202,6 @@ def _detect_bash(command: str, exit_code: int | None, output: str) -> dict | Non
     """
     kind = classify_command(command)
 
-    # 1. 終了コードによる判定
     if exit_code is not None and exit_code != 0:
         return _result(
             _failure_type_for_kind(kind),
@@ -236,7 +210,6 @@ def _detect_bash(command: str, exit_code: int | None, output: str) -> dict | Non
             kind,
         )
 
-    # 2. 出力パターンによる判定（test/lint のみ・パイプマスク対策）
     if kind in (KIND_TEST, KIND_LINT) and has_failure_markers(output):
         return _result(
             _failure_type_for_kind(kind),

@@ -1,4 +1,3 @@
-# plan-run スキルのファセット構成定義
 name: plan-run
 description: plan ファイルを完了まで回す（完了は Stop hook が plan ファイルを読んで判定する）
 

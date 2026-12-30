@@ -1,6 +1,6 @@
 # Machine-readable oracle seed for docs/evaluation/meta-harness.md.
-# The Markdown evaluation set remains the SSOT; this sidecar records Phase 2/3
-# must-item coverage that can be promoted into runnable checks.
+# The Markdown evaluation set remains the SSOT; this sidecar records must-item coverage that
+# can be promoted into runnable checks.
 
 - ev_id: EV-18
   phase: 3

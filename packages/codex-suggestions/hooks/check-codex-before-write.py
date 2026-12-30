@@ -21,16 +21,15 @@ if _orchestra_dir:
     if _core_hooks not in sys.path:
         sys.path.insert(0, _core_hooks)
 
-from hook_common import (  # noqa: E402
+from hook_common import (
     has_project_config,
     is_cli_enabled,
     load_package_config,
     open_directory_nofollow,
     read_regular_file_bytes,
 )
-from suggestion_common import claim_suggestion, is_subagent_context  # noqa: E402
+from suggestion_common import claim_suggestion, is_subagent_context
 
-# Input validation constants
 MAX_PATH_LENGTH = 4096
 MAX_CONTENT_LENGTH = 1_000_000
 SOURCE_EXTENSIONS = {".py", ".pyi", ".ts", ".tsx", ".js", ".jsx", ".java"}
@@ -88,7 +87,6 @@ CONTRACT_DECLARATION = re.compile(
     re.MULTILINE,
 )
 
-# Files that are typically simple edits (skip suggestion)
 SIMPLE_EDIT_PATTERNS = [
     ".gitignore",
     "README.md",

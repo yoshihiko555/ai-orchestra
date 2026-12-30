@@ -15,16 +15,11 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PACKAGES_DIR = REPO_ROOT / "packages"
 
-# 全パッケージの manifest をロード
 _MANIFESTS: dict[str, dict] = {}
 for _manifest_path in sorted(PACKAGES_DIR.glob("*/manifest.json")):
     with open(_manifest_path, encoding="utf-8") as _f:
         _MANIFESTS[_manifest_path.parent.name] = json.load(_f)
 
-
-# ---------------------------------------------------------------------------
-# manifest エントリの実在チェック
-# ---------------------------------------------------------------------------
 
 _RESOURCE_ENTRIES: list[tuple[str, str, str]] = []
 for _pkg_name, _manifest in _MANIFESTS.items():
@@ -49,11 +44,6 @@ class TestManifestEntriesExist:
         )
 
 
-# ---------------------------------------------------------------------------
-# 孤立ファイル検出
-# ---------------------------------------------------------------------------
-
-
 def _collect_actual_resources(pkg_name: str) -> set[str]:
     """パッケージ内の agents/skills/rules ファイルを収集。"""
     pkg_dir = PACKAGES_DIR / pkg_name
@@ -65,16 +55,13 @@ def _collect_actual_resources(pkg_name: str) -> set[str]:
             continue
 
         if category == "agents":
-            # agents はフラットな .md ファイル
             for f in cat_dir.glob("*.md"):
                 actual.add(f"{category}/{f.name}")
         elif category == "skills":
-            # skills はディレクトリ単位（SKILL.md を含むディレクトリ）
             for skill_dir in cat_dir.iterdir():
                 if skill_dir.is_dir() and (skill_dir / "SKILL.md").exists():
                     actual.add(f"{category}/{skill_dir.name}")
         elif category == "rules":
-            # rules はフラットな .md ファイル
             for f in cat_dir.glob("*.md"):
                 actual.add(f"{category}/{f.name}")
 

@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-# sync_engine は scripts/ からの相対 import を使うため sys.path にスクリプトルートを追加
+# sync_engine は `from lib...` で import するため、sys.path にスクリプトルートを追加
 _repo_root = Path(__file__).resolve().parents[2]
 _scripts_dir = str(_repo_root / "scripts")
 if _scripts_dir not in sys.path:
@@ -36,7 +36,6 @@ class TestNeedsSync:
 
         dst = tmp_path / "dst.txt"
         dst.write_text("old")
-        # mtime を古くする
         old_time = time.time() - 10
         os.utime(dst, (old_time, old_time))
 
@@ -788,7 +787,6 @@ class TestCoreInjectSharedContextRegistration:
         assert (None, command) in self._registered(settings_hooks, "SubagentStart")
         assert ("Agent|Task", command) in self._registered(settings_hooks, "PreToolUse")
 
-        # 2 回目の同期では何も変わらない（登録が重複しない）
         assert sync_engine.sync_hooks(project_dir, _repo_root, ["core"]) == 0
         settings_hooks = json.loads(settings_path.read_text(encoding="utf-8"))["hooks"]
         assert self._registered(settings_hooks, "SubagentStart").count((None, command)) == 1

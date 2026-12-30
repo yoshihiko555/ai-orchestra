@@ -141,8 +141,8 @@ class TestExecuteCodex:
         assert "--sandbox" in captured["cmd"]
         assert "read-only" in captured["cmd"]
         assert "--dangerously-bypass-hook-trust" in captured["cmd"]
-        # Non-interactive runs pin approval_policy=never so the interactive
-        # `on-failure` default in config.toml cannot turn this into an
+        # Non-interactive runs pin approval_policy=never so the `on-request` value that
+        # config.toml sets for interactive use cannot turn this into an
         # escalation-prompting run (EV-53).
         assert "-c" in captured["cmd"]
         assert "approval_policy=never" in captured["cmd"]
@@ -244,7 +244,6 @@ class TestRunValidation:
         codex_dir.mkdir()
         config = {"commands": [{"command": "true", "timeout": 5}]}
         (codex_dir / "validation.json").write_text(json.dumps(config), encoding="utf-8")
-        # No .claude/orchestra.json / ledger entry recorded.
         run_dir = tmp_path / "run"
         run_dir.mkdir()
 

@@ -42,12 +42,12 @@ _LIB_DIR = Path(__file__).resolve().parent
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import artifact_reader as artifacts  # noqa: E402
-import meta_harness_common as mh  # noqa: E402
-import redaction  # noqa: E402
-import scenario_isolation as siso  # noqa: E402
-import scenario_process as sproc  # noqa: E402
-import skill_targets  # noqa: E402
+import artifact_reader as artifacts
+import meta_harness_common as mh
+import redaction
+import scenario_isolation as siso
+import scenario_process as sproc
+import skill_targets
 
 SubprocessRunner = Callable[..., subprocess.CompletedProcess]
 
@@ -124,14 +124,13 @@ RUN_ID_NONCE_BYTES = 4
 EVALUATION_ID_NONCE_BYTES = 4
 ROUTING_CONFIG_SSOT_RELATIVE = Path("packages/agent-routing/config/cli-tools.yaml")
 # 候補の最終応答テキストを critical/checks オラクル（rubric_judge 等）が worktree_dir 経由で
-# 検証できるようにするブリッジ先（Issue #297 / PR #326 レビュー指摘: rubric_judge は worktree_dir
-# 上のファイルしか参照できず、rubric がファイル名を明示しない限り候補の自然文応答を採点できな
-# かった）。このファイル1本だけを worktree 作成直後に `_ensure_bridge_artifact_ignored` が実行時
-# に ignore 対象へ加えるため、collateral-scope oracle の git diff ベース検査には現れない
+# 検証できるようにするブリッジ先（Issue #297: rubric_judge は worktree_dir 上のファイルしか
+# 参照できず、rubric がファイル名を明示しない限り候補の自然文応答を採点できない）。
+# このファイル1本だけを worktree 作成直後に `_ensure_bridge_artifact_ignored` が実行時に
+# ignore 対象へ加えるため、collateral-scope oracle の git diff ベース検査には現れない
 # （`.claude/plans/<slug>.md` と同様の扱い）。`.claude/meta-harness-oracle/` ディレクトリ自体は
 # root .gitignore で除外しない（候補が bypassPermissions で同じディレクトリ配下に書いた他の
-# ファイルを collateral-scope の untracked-file 検査から隠さないため。PR #326 レビュー round 4,
-# Codex P1）。
+# ファイルを collateral-scope の untracked-file 検査から隠さないため）。
 CANDIDATE_FINAL_REPORT_RELATIVE_PATH = Path(".claude/meta-harness-oracle/final-report.md")
 
 ZERO_COST: dict[str, Any] = {
@@ -150,11 +149,6 @@ ZERO_COST: dict[str, Any] = {
     "cache_read_input_tokens": 0,
     "cache_neutral_source": "cli",
 }
-
-
-# ---------------------------------------------------------------------------
-# エラー型（Sec1-4 error taxonomy）
-# ---------------------------------------------------------------------------
 
 
 class EvaluatorStageError(RuntimeError):
@@ -177,11 +171,6 @@ class RegressionBudgetExceeded(EvaluationBatchError):
     def __init__(self, message: str, results: list[dict]):
         super().__init__(message)
         self.results = results
-
-
-# ---------------------------------------------------------------------------
-# CLI capability gate（Sec2-7）
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -451,11 +440,6 @@ def _capability_gate_failure_reason(
     return None
 
 
-# ---------------------------------------------------------------------------
-# worktree ライフサイクル（Sec2-1）
-# ---------------------------------------------------------------------------
-
-
 def worktree_root(main_root: Path, config: dict) -> Path:
     rel = (config.get("evaluate") or {}).get("worktree_root", ".worktrees/meta")
     return main_root / rel
@@ -548,9 +532,9 @@ _TRUSTED_ORACLE_FIXTURES_STAGING_DIRNAME = "trusted-oracle-fixtures"
 # だけを続け、日本語の説明文などは挟まない（PR #380 レビュー対応、P2: カンマ区切りはファイル名
 # 自体にカンマを含む候補制御パスと曖昧になり機械可読性が壊れるため）。
 _ORACLE_FIXTURES_TAMPER_MESSAGE_PREFIX = "oracle-fixtures-tampered:"
-# 改ざん検出の候補側ファイルを全文メモリ保持しないための上限（PR #380 レビュー対応、P1:
-# candidate-controlled な worktree 側ファイルは Docker workspace 上限（512MB 近く）まで
-# 巨大化しうり、read_bytes() で全内容を辞書に持つと evaluator プロセスが OOM する）。
+# 改ざん検出の候補側ファイルを全文メモリ保持しないための上限（candidate-controlled な
+# worktree 側ファイルは Docker workspace 上限（512MB 近く）まで巨大化しうり、read_bytes() で
+# 全内容を辞書に持つと evaluator プロセスが OOM する）。
 # trusted oracle fixtures は全て小さいプレーンテキストのため、この上限を超えるファイルの
 # 存在自体が改ざんの証拠になる。内容を読まずサイズだけで「改ざん」と判定してよい。
 _TAMPER_DETECTION_MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -1053,8 +1037,7 @@ def _apply_config_patch(
     # oracle は隔離実行され、worktree の外(meta-harness store 上の overlay/config-patch.json
     # 本体)を参照できないため、「候補がどのキーを実際に patch したか」をここで worktree 内に
     # 残しておかないと、oracle 側は materialize 済み `.local.yaml` の全リーフを見るしかなく、
-    # プロジェクト固有の無関係な既存 local override まで誤って候補由来として判定してしまう
-    # (PR #252 R2-4 レビュー指摘)。
+    # プロジェクト固有の無関係な既存 local override まで誤って候補由来として判定してしまう。
     applied_patch_path = worktree_dir / ".claude" / "meta-harness" / "applied-config-patch.json"
     _atomic_write_worktree_file(
         applied_patch_path,
@@ -1317,11 +1300,6 @@ def _run_setup_command(
         )
 
 
-# ---------------------------------------------------------------------------
-# ヘッドレス実行（Sec2-2）
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class HeadlessRunResult:
     events_path: Path
@@ -1470,7 +1448,7 @@ def run_headless_scenario(
             in_flight_error = sys.exc_info()[0] is not None
             try:
                 _persist_refreshed_isolation_metadata(launch, staging_dir)
-            except Exception as exc:  # noqa: BLE001 - preserve the original failed-run error
+            except Exception as exc:  # preserve the original failed-run error
                 _mark_isolation_metrics_stale(staging_dir)
                 if not in_flight_error:
                     raise
@@ -1481,10 +1459,10 @@ def run_headless_scenario(
                 )
             try:
                 siso.cleanup_scenario_isolation(launch)
-            except Exception as exc:  # noqa: BLE001 - preserve the original failed-run error
+            except Exception as exc:  # preserve the original failed-run error
                 try:
                     _mark_isolation_anomaly(staging_dir, "scenario isolation cleanup failed")
-                except Exception:  # noqa: BLE001 - preserve the original failed-run error
+                except Exception:  # preserve the original failed-run error
                     _LOGGER.error(
                         "could not persist failed-run cleanup failure",
                         exc_info=True,
@@ -1717,11 +1695,6 @@ def _effective_scenario_execution(scenario: dict, config: dict) -> dict[str, Any
     }
 
 
-# ---------------------------------------------------------------------------
-# コスト抽出（Sec2-2, Sec14-1 注意点1・2）
-# ---------------------------------------------------------------------------
-
-
 def _iter_jsonl(path: Path) -> Iterator[dict]:
     if not path.is_file():
         return
@@ -1823,10 +1796,6 @@ def extract_cost(events_path: Path) -> dict:
         "cache_neutral_source": cache_neutral_source,
     }
 
-
-# ---------------------------------------------------------------------------
-# self-report のパース + ペナルティ（Sec3-1。skill-evolution のパーサロジックを流用）
-# ---------------------------------------------------------------------------
 
 _SELF_REPORT_RE = re.compile(r"\[skill-self-report\](.*?)\[/skill-self-report\]", re.DOTALL)
 
@@ -2016,11 +1985,6 @@ def compute_self_report_and_penalty(events_path: Path, config: dict) -> tuple[di
     return clean, float(penalty)
 
 
-# ---------------------------------------------------------------------------
-# oracle 判定（Sec3, check_result 形状は result.schema.json）
-# ---------------------------------------------------------------------------
-
-
 def _check_result(check: dict, passed: bool, detail: str) -> dict:
     return {"id": check["id"], "passed": passed, "oracle": check["oracle"], "detail": detail}
 
@@ -2155,18 +2119,13 @@ def run_oracle(
     raise ValueError(f"unknown oracle: {oracle!r}")
 
 
-# ---------------------------------------------------------------------------
-# rubric_judge の pluggable backend（Sec3-3）
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class JudgeVerdict:
     passed: bool
     reason: str
     backend: str
     error: bool = False
-    # Issue #354 / PR #355 レビュー指摘: リトライは一過性のプロセス実行失敗に限定する。
+    # Issue #354: リトライは一過性のプロセス実行失敗に限定する。
     # 恒久的なセットアップ不備（認証情報欠落等）は retryable=False のまま即 fail-closed。
     retryable: bool = False
 
@@ -2407,10 +2366,10 @@ def run_rubric_judge(
     )
     # Issue #354: verdict.error かつ retryable（一過性のプロセス実行失敗）のときだけ
     # 同一 backend で 1 回だけリトライする。恒久的なセットアップ不備（認証情報欠落等・
-    # retryable=False）は待機せず即 fail-closed（PR #355 レビュー指摘）。rubric の
-    # pass/fail 判定はリトライしない（判定セマンティクス不変）。別 backend への降格も
-    # しない（fail-closed・暗黙フォールバック禁止の維持）。意図的に単純な if 分岐にして
-    # いる（回数を増やす場合は初回 reason の保持とネスト抑止を再設計すること）。
+    # retryable=False）は待機せず即 fail-closed。rubric の pass/fail 判定はリトライしない
+    # （判定セマンティクス不変）。別 backend への降格もしない（fail-closed・暗黙フォールバック
+    # 禁止の維持）。意図的に単純な if 分岐にしている（回数を増やす場合は初回 reason の保持と
+    # ネスト抑止を再設計すること）。
     if verdict.error and verdict.retryable:
         first_reason = verdict.reason
         time.sleep(JUDGE_UNAVAILABLE_RETRY_DELAY_SECONDS)
@@ -2605,10 +2564,6 @@ def _extract_nested_result(payload: Any) -> Any:
     return result
 
 
-# ---------------------------------------------------------------------------
-# run_id 採番（Sec2-4）
-# ---------------------------------------------------------------------------
-
 _CAND_ID_PREFIX_RE = re.compile(r"^cand-\d{8}-\d{6}-")
 
 
@@ -2631,11 +2586,6 @@ def generate_evaluation_id(*, now: datetime | None = None) -> str:
     moment = now or datetime.now()
     nonce = os.urandom(EVALUATION_ID_NONCE_BYTES).hex()
     return f"eval-{moment:%Y%m%d}-{moment:%H%M%S}-{nonce}"
-
-
-# ---------------------------------------------------------------------------
-# hash 算出（Sec1-2 hash 定義）
-# ---------------------------------------------------------------------------
 
 
 def compute_scenario_hash(scenario_path: Path) -> str:
@@ -2730,7 +2680,7 @@ def evaluator_execution_snapshot(config: dict) -> dict[str, Any]:
         "max_output_tokens_default": siso.resolve_max_output_tokens_default(config),
         "regression": config.get("regression") or {},
         # judge.tool changes the scoring path entirely (claude-bare vs codex), so it
-        # must be part of the hash scope too (CodeRabbit High, PR #265).
+        # must be part of the hash scope too.
         "judge_tool": judge_cfg.get("tool", "claude-bare"),
         "judge_model": judge_cfg.get("model"),
         "judge_effort": judge_cfg.get("effort"),
@@ -2767,11 +2717,6 @@ def compute_routing_config_base_hash(project_dir: Path, source_commit: str) -> s
         raise ValueError(
             f"routing config SSOT could not be read from source_commit: {exc}"
         ) from None
-
-
-# ---------------------------------------------------------------------------
-# シナリオ読み込み（scenario.schema.json）
-# ---------------------------------------------------------------------------
 
 
 def scenario_suite_dir(package_dir: Path, target: str) -> Path:
@@ -2874,11 +2819,6 @@ def _apply_scenario_defaults(scenario: dict) -> dict:
     scenario.setdefault("budget", {})
     scenario.setdefault("repeat", 1)
     return scenario
-
-
-# ---------------------------------------------------------------------------
-# 成果物（metadata / result / report）
-# ---------------------------------------------------------------------------
 
 
 def _build_metadata(
@@ -3109,11 +3049,6 @@ def append_run_completed_event(main_root: Path, config: dict, event: dict) -> No
         mh.append_ledger_event(main_root, config, event)
 
 
-# ---------------------------------------------------------------------------
-# 1 attempt の実行（Sec2-1, Sec2-5）
-# ---------------------------------------------------------------------------
-
-
 def run_single_attempt(
     *,
     main_root: Path,
@@ -3313,7 +3248,7 @@ def _run_attempt_lifecycle_safely(
     """
     try:
         return _run_attempt_lifecycle(**kwargs)
-    except Exception as exc:  # noqa: BLE001 - Sec2-5: 必ず verdict=error を記録する最終防御
+    except Exception as exc:  # Sec2-5: 必ず verdict=error を記録する最終防御
         return [], [], [], True, [{"stage": "unknown", "type": "run_error", "message": str(exc)}]
 
 
@@ -3557,10 +3492,9 @@ def _run_attempt_lifecycle(
             main_root, root, run_id, manifest["source_commit"], runner=runner
         )
         # 既存候補の再評価では worktree が古い source_commit から checkout されるため、
-        # bridge artifact の除外ルールを候補のエージェント実行より前に補う（PR #326 レビュー
-        # round 4, Codex P1）。この ignore 行を候補が消してもバイアスは評価者に不利にしか
-        # 働かない（final-report.md が collateral-scope に検出される側に倒れるだけ）ため、
-        # 候補実行より前で問題ない。
+        # bridge artifact の除外ルールを候補のエージェント実行より前に補う。この ignore 行を
+        # 候補が消してもバイアスは評価者に不利にしか働かない（final-report.md が collateral-scope に
+        # 検出される側に倒れるだけ）ため、候補実行より前で問題ない。
         _ensure_bridge_artifact_ignored(worktree_dir)
         # 既存候補の再評価では oracle fixture（`scenarios/fixtures/`）も古い source_commit の
         # 内容で checkout される。isolated git snapshot のベースラインコミット
@@ -3602,7 +3536,7 @@ def _run_attempt_lifecycle(
         # is_error・skill activation 検証失敗等で例外を送出しうる。その場合でも候補は既に
         # worktree へ書き込みを終えているため、改ざんの試行検出・記録・復元を必ず行う
         # 必要がある。このため検出・復元を `finally` に置き、候補の成否/例外に関わらず実行
-        # されるようにする（PR #380 レビュー対応、P2）。
+        # されるようにする。
         try:
             scenario_result = run_headless_scenario(
                 scenario,
@@ -3622,14 +3556,14 @@ def _run_attempt_lifecycle(
             # oracle（collateral-scope の実装自体を含む）は候補と同じ worktree にある
             # `scenarios/fixtures/*.py` を実行する。候補がこのファイルを「常に成功」する内容へ
             # 書き換えれば、outcome チェックと collateral-scope チェックの両方（同一スクリプトが
-            # 両方の subcommand を実装しているため）を自分自身の改変ごと隠して通過できてしまう
-            # （PR #326 レビュー round 4, Codex P1）。候補の実行が完全に終わった直後・oracle
-            # 実行の直前に信頼済みハーネスの内容（attempt 開始時に固定した immutable copy）へ
-            # 復元することで、候補による改変が oracle 判定へ一切影響しないようにする。
+            # 両方の subcommand を実装しているため）を自分自身の改変ごと隠して通過できてしまう。
+            # 候補の実行が完全に終わった直後・oracle 実行の直前に信頼済みハーネスの内容
+            # （attempt 開始時に固定した immutable copy）へ復元することで、候補による改変が
+            # oracle 判定へ一切影響しないようにする。
             #
             # この復元は改ざんを黙って隠してしまうため、復元の直前に改ざんの試行自体を検出し
-            # hard_failure として記録する（Issue #267 残スコープ）。記録後も復元は従来どおり
-            # 実行し、後続の oracle・collateral 診断は壊さない。
+            # hard_failure として記録する（Issue #267）。記録後も復元は実行し、後続の
+            # oracle・collateral 診断は壊さない。
             tampered_fixture_paths = _detect_tampered_oracle_fixtures(
                 worktree_dir, trusted_fixtures_dir
             )
@@ -3686,7 +3620,7 @@ def _run_attempt_lifecycle(
     except EvaluatorStageError as exc:
         hard_failure = True
         errors.append({"stage": exc.stage, "type": exc.error_type, "message": exc.message})
-    except Exception as exc:  # noqa: BLE001 - Sec2-5: いかなる例外でも verdict=error を必ず記録する
+    except Exception as exc:  # Sec2-5: いかなる例外でも verdict=error を必ず記録する
         hard_failure = True
         errors.append({"stage": "unknown", "type": "run_error", "message": str(exc)})
     finally:
@@ -3700,7 +3634,7 @@ def _run_attempt_lifecycle(
                     if broker_failure is not None:
                         hard_failure = True
                         errors.append(broker_failure)
-                except Exception as exc:  # noqa: BLE001 - metadata 失敗でも cleanup を継続する
+                except Exception as exc:  # metadata 失敗でも cleanup を継続する
                     _mark_isolation_metrics_stale(staging_dir)
                     hard_failure = True
                     errors.append(
@@ -3712,7 +3646,7 @@ def _run_attempt_lifecycle(
                     )
             try:
                 siso.cleanup_scenario_isolation(scenario_result.isolation_launch)
-            except Exception as exc:  # noqa: BLE001 - cleanup 失敗でも worktree 除去を継続する
+            except Exception as exc:  # cleanup 失敗でも worktree 除去を継続する
                 hard_failure = True
                 errors.append(
                     {
@@ -3741,11 +3675,6 @@ def _enforce_result_schema(result: dict, schema_dir: Path) -> dict:
             {"stage": "finalize", "type": "schema_error", "message": "; ".join(errors[:5])},
         ],
     }
-
-
-# ---------------------------------------------------------------------------
-# トップレベル evaluate オーケストレーション
-# ---------------------------------------------------------------------------
 
 
 def evaluate_candidate(

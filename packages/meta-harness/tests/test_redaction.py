@@ -137,7 +137,7 @@ class TestRedactFileInPlace:
 
         monkeypatch.setattr(redaction, "write_atomic", _fail_if_called)
 
-        redaction.redact_file_in_place(path)  # should not raise
+        redaction.redact_file_in_place(path)
 
     def test_missing_file_is_a_noop(self, tmp_path: Path) -> None:
-        redaction.redact_file_in_place(tmp_path / "does-not-exist.log")  # should not raise
+        redaction.redact_file_in_place(tmp_path / "does-not-exist.log")

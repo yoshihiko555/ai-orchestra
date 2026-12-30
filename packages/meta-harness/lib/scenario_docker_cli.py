@@ -22,9 +22,7 @@ import scenario_docker_image as simg
 SubprocessRunner = runtime.SubprocessRunner
 
 DOCKER_LABEL = "ai.orchestra.meta-harness"
-# Re-exported from meta_harness_common (Issue #307 review): single Python-side
-# source of truth, previously duplicated as identical literals here, in
-# scenario_docker_image.py, and in meta_harness_common.DEFAULTS.
+# Re-exported from meta_harness_common, the single Python-side source of truth.
 DEFAULT_SCENARIO_IMAGE = mh.DEFAULT_SCENARIO_IMAGE
 DEFAULT_BROKER_IMAGE = mh.DEFAULT_BROKER_IMAGE
 DEFAULT_CLAUDE_VERSION_PIN = mh.DEFAULT_CLAUDE_VERSION_PIN

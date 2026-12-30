@@ -17,7 +17,7 @@ _DOCKER_RUNTIME_LIB = _PACKAGE_DIR.parent / "docker-runtime" / "lib"
 if str(_DOCKER_RUNTIME_LIB) not in sys.path:
     sys.path.insert(0, str(_DOCKER_RUNTIME_LIB))
 
-import docker_runtime_profile as runtime  # noqa: E402
+import docker_runtime_profile as runtime
 
 CONTAINER_HOME = "/home/loop"
 CONTAINER_TMP = "/tmp"

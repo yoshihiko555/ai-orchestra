@@ -18,7 +18,6 @@ CONFIG_FILE = "fail-logs.yaml"
 DEFAULT_LOGS_DIR = os.path.join(".claude", "logs", "fail-logs")
 ROOT_RESOLVE_TIMEOUT_SECONDS = 3.0
 
-# 終了コード（設計 §10.1。lessons_cli.py / lessons_admin.py 共通）。
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_NO_MASKING = 2

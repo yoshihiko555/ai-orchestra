@@ -193,24 +193,20 @@ def _filler(max_tokens: int) -> str:
     return rf"(?:{_SEP}[^\s;&|]+){{0,{max_tokens}}}?"
 
 
-# SEC-MED (LP-2 2nd-round Codex security review): every pattern below is matched
-# case-insensitively — a Maker splitting a denied token's case (`GIT PUSH`, `Git Push`, ...)
-# would otherwise slip past a case-sensitive literal match; this scan makes no attempt at real
-# shell parsing either way, so folding case is a strictly-safe, zero-cost hardening.
+# Every pattern below is matched case-insensitively -- a Maker changing a
+# denied token's case (`GIT PUSH`, `Git Push`, ...) would otherwise slip past. The
+# scan does no real shell parsing, so folding case is strictly safer at zero cost.
 _DENY_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
-        rf"\bgit\b{_filler(8)}{_SEP}push\b",  # git push (incl. `git -c x=y push`, wrappers)
-        rf"\bgit\b{_filler(8)}{_SEP}remote\b",  # git remote add/set-url/... (repoint push target)
-        rf"\bgit\b{_filler(8)}{_SEP}send-pack\b",  # git send-pack (low-level push transport)
-        # SC1: the low-level transport binaries can also be invoked directly as a single,
-        # hyphenated token (`git-send-pack`/`git-receive-pack`/`git-upload-pack`, as e.g. the
-        # ssh push/fetch transport does) with no literal "git " prefix + whitespace before the
-        # subcommand word at all, so the `\bgit\b{_filler}{_SEP}send-pack\b`-shaped patterns
-        # above never get a chance to match: `\bgit\b` itself already matches inside
-        # "git-send-pack" (word boundary at the `t`/`-` transition), but the patterns above all
-        # require at least one `_SEP` between "git" and the subcommand, which a bare hyphen is
-        # not. Denied as their own standalone, prefix-free patterns instead.
+        rf"\bgit\b{_filler(8)}{_SEP}push\b",
+        rf"\bgit\b{_filler(8)}{_SEP}remote\b",
+        rf"\bgit\b{_filler(8)}{_SEP}send-pack\b",
+        # The low-level transport binaries can also be invoked as a single hyphenated token
+        # (`git-send-pack`/`git-receive-pack`/`git-upload-pack`, as the ssh transport does).
+        # The `\bgit\b{_filler}{_SEP}send-pack\b`-shaped patterns above never match that:
+        # they require a `_SEP` after "git", which a bare hyphen is not. So they are denied
+        # as standalone, prefix-free patterns.
         r"\bgit-send-pack\b",
         r"\bgit-receive-pack\b",
         r"\bgit-upload-pack\b",  # fetch transport, denied by association (defense-in-depth)
@@ -221,11 +217,11 @@ _DENY_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         # try to parse/resolve the alias's own value (which can itself be obfuscated further, e.g.
         # `-c alias.p='!git push'`), fail closed on the `-c alias.` construct itself: the Maker has
         # no legitimate need to define any git alias, temporary or not.
-        rf"\bgit\b{_filler(8)}{_SEP}-c{_SEP}alias\.",  # git -c alias.<name>=... (temporary)
+        rf"\bgit\b{_filler(8)}{_SEP}-c{_SEP}alias\.",
         # H1: `git config alias.<name> <value>` (optionally `--global`/`--local`/`--add`/...)
         # defines a *persistent* alias in gitconfig, which a later, separate Bash call could then
         # invoke under an innocuous-looking name. Same fail-closed rationale as above.
-        rf"\bgit\b{_filler(4)}{_SEP}config\b{_filler(4)}{_SEP}alias\.",  # git config alias.<name>
+        rf"\bgit\b{_filler(4)}{_SEP}config\b{_filler(4)}{_SEP}alias\.",
         # SC3: `git config url.<base>.insteadOf`/`pushUrl`/`remote.<name>.pushurl` can repoint
         # where a later `git push` in the *driver's own* subsequent invocation actually lands
         # (shared `.git/config` mutation), silently redirecting the driver's push to an
@@ -241,12 +237,11 @@ _DENY_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         # of just redirecting the remote URL. Denied as its own substring for the same
         # fail-closed reason as `insteadof`/`pushurl` above.
         r"credential\.helper",
-        # SC3: deny `git config` wholesale (not just the `alias.`/`insteadOf`/`pushurl` special
-        # cases above) — the Maker never legitimately needs to read or write any git config at
-        # all (its committer identity is already env-injected via `GIT_AUTHOR_*`/
-        # `GIT_COMMITTER_*`, see `loop_driver_support.maker_env()`), so refusing every `git
-        # config` invocation outright is strictly safer than trying to enumerate every
-        # config key that could repoint a push or otherwise sabotage the repo.
+        # Deny `git config` wholesale (not just the `alias.`/`insteadOf`/`pushurl` cases
+        # above): the Maker never needs to read or write git config (its committer identity
+        # is env-injected via `GIT_AUTHOR_*`/`GIT_COMMITTER_*`, see
+        # `loop_driver_support.maker_env()`), so refusing all of it is safer than
+        # enumerating every key that could repoint a push or sabotage the repo.
         rf"\bgit\b{_filler(8)}{_SEP}config\b",
         # SC3: `git -c url.<base>.insteadOf=<evil> <anything>` rewrites the push/fetch URL for
         # the *duration of this one invocation* without ever using the word "config" at all
@@ -311,61 +306,49 @@ _DENY_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         # `.env`/`config/.env` stay allowed regardless: the `.` immediately before `env` is still
         # excluded, so only a literal path SEPARATOR (`/`) or nothing before `env` triggers this.
         r"(?<![\w.$-])env(?![\w.=-])",
-        # `exec -c`/`exec -c CMD` (bash builtin) wipes the environment the same way `env -i` does,
-        # by replacing the shell with `CMD` running in a stripped environment; matched the same
-        # way and for the same fail-closed reason as `env` above (including the same 4th-round
-        # `/`-inclusive lookbehind, kept symmetric with the `env` rule above even though a
-        # path-qualified `/usr/bin/exec` is not a real, separately-invokable binary in practice).
-        # `find ... -exec` is unaffected: `-exec` is preceded by `-`, which the lookbehind still
-        # excludes, not a word boundary. `docker exec` is also denied by this rule (acceptable:
-        # the Maker has no legitimate need to exec into any container either).
+        # `exec -c` (bash builtin) wipes the environment like `env -i` by replacing the
+        # shell with `CMD` in a stripped environment; matched the same way and fail-closed
+        # for the same reason as `env` above (including the `/`-inclusive lookbehind, kept
+        # symmetric although `/usr/bin/exec` is not a real invokable binary in practice).
+        # `find ... -exec` is unaffected: the lookbehind excludes the preceding `-`.
+        # `docker exec` is also denied (acceptable: the Maker never needs it).
         r"(?<![\w.$-])exec(?![\w.=-])",
-        # Codex review (PR #423, 4th round): `setpriv`/`sudo`/`su`/`runuser`/`chpst`/`unshare`/
-        # `nsenter`/`busybox` are all environment-wiping or privilege/namespace-changing wrapper
-        # binaries in the same family as `env -i`/`exec -c` (e.g. `setpriv --reset-env sh -c
-        # '...'` clears the environment the same way `env -i` does; `sudo`/`su`/`runuser` reset
-        # env by default unless `-E`/`--preserve-environment` is passed; `busybox env -i ...`
-        # reaches the same busybox-builtin `env` applet through a different binary name).
-        # Enumerating every wrapper capable of this is explicitly not a goal (see the module
-        # docstring's scope statement below) — this list is a best-effort, non-exhaustive
-        # extension of the same fail-closed word-deny approach as `env`/`exec` above, covering
-        # the wrapper families a Codex review has actually found so far. Same lookaround shape:
-        # `su` does not false-positive on `sum`/`sudoers` (the lookahead requires a non-word/`.`/
-        # `=`/`-` character immediately after, which `sudoers`' `d`/`sum`'s `m` are not).
+        # `setpriv`/`sudo`/`su`/`runuser`/`chpst`/`unshare`/`nsenter`/`busybox` wipe the
+        # environment or change privilege/namespace like `env -i`/`exec -c` (e.g. `setpriv
+        # --reset-env sh -c '...'` clears it; `sudo`/`su`/`runuser` reset env by default
+        # unless `-E`/`--preserve-environment`; `busybox env -i ...` reaches the `env`
+        # applet under another name). Enumerating every such wrapper is explicitly not a
+        # goal (see the module docstring's scope statement below): this is a best-effort,
+        # non-exhaustive extension of the `env`/`exec` word-deny. `su` does not match `sum`
+        # or `sudoers`: the lookahead requires a non-word/`.`/`=`/`-` character next.
         r"(?<![\w.$-])(?:setpriv|sudo|su|runuser|chpst|unshare|nsenter|busybox)(?![\w.=-])",
-        # Codex review (PR #423, 3rd round): `--config-env` denied as a bare word wherever it
-        # appears, with no `git` anchor or shell-separator scanning required at all — this
-        # sidesteps every redirect/newline/subshell-boundary concern the 1st/2nd-round `git ...
-        # --config-env` scans had to reason about. The lookaround boundaries only rule out it
-        # being a fragment of a longer option/word (e.g. a hypothetical `--config-env-file`); an
-        # unrelated mention of the exact literal (e.g. in a commit message) is still an accepted
-        # false positive, the same tradeoff `insteadof`/`pushurl`/`credential\.helper` above make.
+        # `--config-env` is denied as a bare word wherever it appears, with no `git` anchor
+        # or shell-separator scanning, sidestepping every redirect/newline/subshell-boundary
+        # concern. The lookarounds only rule out it being part of a longer option/word (e.g.
+        # `--config-env-file`); an unrelated mention (e.g. in a commit message) is an
+        # accepted false positive, the same tradeoff `insteadof`/`pushurl`/
+        # `credential\.helper` above make.
         r"(?<![\w-])--config-env(?![\w-])",
-        rf"\bgh\b{_filler(4)}{_SEP}pr\b",  # gh pr create/merge/close/edit/...
+        rf"\bgh\b{_filler(4)}{_SEP}pr\b",
         rf"\bgh\b{_filler(4)}{_SEP}api\b",  # gh api (REST bypass for PR mutation)
         r"\bssh\b",  # direct ssh (custom push transport / remote command execution)
-        # RC2 (LP-2 3rd-round Codex security review): none of the patterns above are `git ...`/
-        # `gh ...` invocations at all, so a Maker could still write directly into the shared
-        # worktree's `.git/config` (or `.git/hooks/...`) via plain shell redirection --
-        # `printf '...' >> .git/config`, `echo ... > worktree/.git/config`, a heredoc piped into
-        # a redirect (`cat <<'EOF' > .git/config` -- still just a `>` redirect target textually,
-        # already covered by the same pattern), or `tee .git/hooks/pre-push` -- none of which
-        # this hook denied before. `is_git_metadata_path()` below already closes this gap for
-        # `Edit`/`Write` tool calls; these two patterns close the equivalent gap for `Bash`.
-        # Requires a `.git` path *segment* boundary (`/`, quote, whitespace, or end-of-string
-        # immediately after the literal `.git`), not merely the substring ".git", so a legitimate
-        # `> .gitignore`/`> .github/workflows/x.yml` redirect is not denied.
+        # The patterns above only cover `git ...`/`gh ...` invocations, so a Maker could
+        # still write the shared worktree's `.git/config` (or `.git/hooks/...`) by plain
+        # redirection (`printf '...' >> .git/config`, `echo ... > worktree/.git/config`,
+        # `cat <<'EOF' > .git/config`) or `tee .git/hooks/pre-push`.
+        # `is_git_metadata_path()` below covers `Edit`/`Write`; these two patterns cover
+        # `Bash`. They require a `.git` path *segment* boundary (`/`, quote, whitespace, or
+        # end of string right after `.git`), so `> .gitignore` or
+        # `> .github/workflows/x.yml` is not denied.
         r">>?\s*[\"']?(?:[^\s;&|]*/)?\.git(?:/|[\"'\s]|$)",
         r"\btee\b(?:\s+-[\w-]+)*\s+[\"']?(?:[^\s;&|]*/)?\.git(?:/|[\"'\s]|$)",
     )
 )
 
-# SEC-MED: a second scan pass, with quote/backslash characters stripped from the command first,
-# catches a Maker splitting a denied token across quote boundaries (e.g. `g"i"t push`,
-# `gi\t push`) — the shell still parses either as the exact same command, but a literal-
-# substring match against the *unstripped* text would miss it. Not a real shell tokenizer: this
-# is a blunt char-class strip, matching this module's existing "text scan, not full parse"
-# tradeoff (see the module docstring).
+# A second pass over the command with quotes/backslashes stripped catches a
+# denied token split across quote boundaries (`g"i"t push`, `gi\t push`), which the
+# shell runs as the same command. A blunt char-class strip, not a shell tokenizer,
+# matching this module's "text scan, not full parse" tradeoff (see module docstring).
 _QUOTE_STRIP_RE = re.compile(r"[\"'\\]")
 
 # SEC-MED (PR review): Bash removes a backslash-newline line continuation from the input stream

@@ -38,13 +38,7 @@ from hook_common import (
 )
 from route_config import build_aliases, load_config
 
-# ---------------------------------------------------------------------------
-# Route detection
-# ---------------------------------------------------------------------------
-
-# パイプ/`;`/`&&`/`||` でコマンドをセグメント分割する。
 _COMMAND_SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||[;|]")
-# セグメント先頭の環境変数代入（`FOO=bar` 形式）を読み飛ばすための判定。
 _ENV_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _KNOWN_CLI_EXECUTABLES = ("codex", "agy")
 
@@ -184,11 +178,6 @@ def _get_expected_route(trace: dict, root: str) -> str:
         return expected_route
     legacy_state = read_json_safe(os.path.join(root, ".claude", "state", "expected-route.json"))
     return str(legacy_state.get("expected_route") or "")
-
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 
 
 @safe_hook_execution

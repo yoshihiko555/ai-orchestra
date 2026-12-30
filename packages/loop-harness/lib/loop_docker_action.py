@@ -21,17 +21,17 @@ for _path in (_LIB_DIR, _DOCKER_RUNTIME_LIB):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-import docker_runtime_cli as runtime_cli  # noqa: E402
-import docker_runtime_lifecycle as runtime_lifecycle  # noqa: E402
-import loop_common as lc  # noqa: E402
-import loop_docker_broker as broker_runtime  # noqa: E402
-import loop_docker_config as docker_config  # noqa: E402
-import loop_docker_image as docker_image  # noqa: E402
-import loop_docker_profile as profile  # noqa: E402
-import loop_docker_settings as docker_settings  # noqa: E402
-import loop_driver_support as driver_support  # noqa: E402
-import loop_git_ephemeral as git_ephemeral  # noqa: E402
-import loop_local_override_guard as local_override_guard  # noqa: E402
+import docker_runtime_cli as runtime_cli
+import docker_runtime_lifecycle as runtime_lifecycle
+import loop_common as lc
+import loop_docker_broker as broker_runtime
+import loop_docker_config as docker_config
+import loop_docker_image as docker_image
+import loop_docker_profile as profile
+import loop_docker_settings as docker_settings
+import loop_driver_support as driver_support
+import loop_git_ephemeral as git_ephemeral
+import loop_local_override_guard as local_override_guard
 
 
 def _local_override_leaf_paths(worktree_path: Path) -> frozenset[Path]:
@@ -174,19 +174,17 @@ _RUNTIME_LABELS = runtime_lifecycle.RuntimeLabels(DOCKER_LABEL)
 _MECHANICAL_ENV_RESERVED_KEYS = frozenset(
     {"HOME", "TMPDIR", "PATH", "GIT_DIR", "GIT_WORK_TREE", "XDG_CONFIG_HOME"}
 )
-# Codex review, PR #262, Critical (round 7): `_mechanical_exec_env()` used to forward the entire
-# host-derived `checker_env` (minus only the container-reserved keys above) into every mechanical
-# `docker exec`. `checker_env` is `loop_driver_support.maker_env(os.environ, ...)`, which only
-# strips a handful of push-authentication keys, so any other host secret still riding along in
-# `os.environ` -- `AWS_SECRET_ACCESS_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, etc. -- was
-# injected verbatim into Maker-authored mechanical commands, which can trivially print it into
-# `mechanical_*.log`, defeating the whole point of Docker isolation for every non-GitHub
-# credential. Mirroring `_broker_exec_env()`'s own minimal, explicit container env, forwarding is
-# now name-pattern allowlisted instead of deny-listed: only keys matching one of these suffixes
-# pass through at all. Every currently known legitimate override (`RUFF_CACHE_DIR`, see
-# `_MECHANICAL_ENV_DEFAULTS` below) is a filesystem path a tool redirects its cache to off the
-# read-only checker worktree -- never a credential -- so this suffix, not an ever-growing
-# per-tool name list, is the allowlist itself.
+# Env forwarding into mechanical `docker exec` is allowlisted by name pattern, not
+# deny-listed. `checker_env` (`loop_driver_support.maker_env(os.environ, ...)`) only
+# strips a handful of push-authentication keys, so forwarding the rest would inject
+# other host secrets (`AWS_SECRET_ACCESS_KEY`, `OPENAI_API_KEY`,
+# `ANTHROPIC_API_KEY`, etc.) into Maker-authored commands, which can print them into
+# `mechanical_*.log` and defeat Docker isolation for every non-GitHub credential
+# (mirrors `_broker_exec_env()`'s minimal explicit env). Only keys matching one of
+# these suffixes pass. Every known legitimate override (`RUFF_CACHE_DIR`, see
+# `_MECHANICAL_ENV_DEFAULTS` below) is a path redirecting a tool's cache off the
+# read-only checker worktree, never a credential, so the suffix -- not a growing
+# per-tool name list -- is the allowlist.
 _MECHANICAL_ENV_ALLOWED_SUFFIXES: tuple[str, ...] = ("_CACHE_DIR",)
 # Codex review, PR #262, High (round 4); precedence flipped in round 8: this container-safe
 # default is layered *over* the forwarded checker env in `_mechanical_exec_env()`, so it always
@@ -235,13 +233,11 @@ class DockerActionRequest:
     # this explicitly keeps today's behavior unchanged. Only `build_action_executor()` sets this
     # to False, and only for a "checker" action whose resolved params have no `llm_review` block.
     needs_broker: bool = True
-    # Codex review, PR #262, P1 (round 8): defaults to `None` (never lost) so every existing
-    # caller that does not pass this explicitly keeps today's behavior unchanged. Only
-    # `loop_driver._dispatch()` wires this to `self._lease_lost.is_set`, letting `finish()` (see
-    # below) re-check the driver's own lease loss signal immediately before Maker git finalize --
-    # not just once before `finish()` is called (the driver's own pre-call check), but again after
-    # `_cleanup_containers()` has already spent real wall-clock time, closing the window
-    # `finish()`'s own docstring documents.
+    # Defaults to `None` (never lost) so callers that omit it are unchanged. Only
+    # `loop_driver._dispatch()` wires it to `self._lease_lost.is_set`, letting `finish()`
+    # (see below) re-check lease loss immediately before Maker git finalize: after
+    # `_cleanup_containers()` has spent real wall-clock time, not only in the driver's
+    # pre-call check. This closes the window `finish()`'s docstring documents.
     lease_lost: Callable[[], bool] | None = None
 
 
@@ -295,18 +291,15 @@ class DockerActionRuntime:
     ) -> subprocess.CompletedProcess[str]:
         self._ensure_started()
         if self._mechanical_unusable:
-            # Codex review, PR #262, High (round 8): mirrors `execute_mechanical()`'s own
-            # short-circuit above. A checker with both `mechanical` and `llm_review` layers
-            # calls `execute_mechanical()` first; once an earlier mechanical command times out,
-            # `_execute()` has already destroyed the scenario container (fail-closed). Without
-            # this check, the subsequent `llm_review` layer's `execute_claude()` call would still
-            # attempt a `docker exec` against the removed container and raise an opaque
-            # `DockerActionError` (returncode 125) that `_dispatch()` treats as an infra failure,
-            # discarding the perfectly ordinary, already-sealed mechanical timeout result.
-            # Raising `ClaudePTimeoutError` here instead reuses the exact typed error
-            # `_run_one_llm_reviewer()`'s except clause already degrades into an
-            # `infrastructure_failure=True` `CheckResult`, keeping the checker's sealed-result
-            # contract intact instead of surfacing a crash-shaped Docker error.
+            # Mirrors `execute_mechanical()`'s short-circuit above. A checker with both
+            # `mechanical` and `llm_review` layers runs `execute_mechanical()` first; once a
+            # mechanical command times out, `_execute()` has destroyed the scenario container
+            # (fail-closed). Without this check `execute_claude()` would `docker exec` the
+            # removed container and raise an opaque `DockerActionError` (returncode 125) that
+            # `_dispatch()` treats as an infra failure, discarding the already-sealed mechanical
+            # timeout result. `ClaudePTimeoutError` is the typed error
+            # `_run_one_llm_reviewer()` already degrades into an `infrastructure_failure=True`
+            # `CheckResult`, keeping the checker's sealed-result contract.
             raise driver_support.ClaudePTimeoutError(
                 "isolated runtime unusable after an earlier mechanical timeout"
             )
@@ -341,14 +334,12 @@ class DockerActionRuntime:
     ) -> tuple[str, int]:
         self._ensure_started()
         if self._mechanical_unusable:
-            # Codex review, PR #262, High (round 5): an earlier mechanical command in this same
-            # action already timed out and destroyed the scenario container (see below). The
-            # default checker runs several mechanical commands in sequence, so without this
-            # short-circuit the next command would still attempt a `docker exec` against the
-            # already-removed container and turn into an opaque Docker infrastructure failure
-            # instead of the ordinary skip-shaped timeout result `run_mechanical_checks()`'s own
-            # `remaining_budget` exhaustion path already produces for the same "nothing left to
-            # run safely" situation.
+            # An earlier mechanical command in this action already timed out and destroyed the
+            # scenario container (see below). The default checker runs several mechanical
+            # commands in sequence, so without this short-circuit the next one would `docker
+            # exec` a removed container and become an opaque Docker infrastructure failure
+            # instead of the ordinary skip-shaped timeout result that
+            # `run_mechanical_checks()`'s `remaining_budget` exhaustion path produces.
             return "\ncommand skipped: isolated runtime unusable after an earlier timeout", 124
         try:
             completed = self._execute(
@@ -461,7 +452,7 @@ class DockerActionRuntime:
             return
         try:
             metrics = self.broker.refresh_metrics()
-        except Exception as exc:  # noqa: BLE001 - best-effort diagnostics must never raise
+        except Exception as exc:  # best-effort diagnostics must never raise
             print(f"loop_docker_action: could not read broker metrics: {exc}", file=sys.stderr)
             return
         try:
@@ -472,7 +463,7 @@ class DockerActionRuntime:
                 "broker_metrics.json",
                 json.dumps(metrics, ensure_ascii=False),
             )
-        except Exception as exc:  # noqa: BLE001 - best-effort diagnostics must never raise
+        except Exception as exc:  # best-effort diagnostics must never raise
             print(f"loop_docker_action: could not persist broker metrics: {exc}", file=sys.stderr)
 
     def cancel(self) -> None:
@@ -543,17 +534,15 @@ class DockerActionRuntime:
             try:
                 scenario_error, cleanup_errors = self._cleanup_containers()
                 if scenario_error is not None:
-                    # Codex review, PR #262, P2 (round 9): `_cleanup_containers()` returns an
-                    # unconfirmed scenario-removal failure (e.g. `maker_container_cleanup_
-                    # unconfirmed`) separately from `cleanup_errors` -- dropping it here left a
-                    # Maker/Checker container that failed `docker rm -f` after the lease was lost
-                    # both running and unlogged, breaking the quiet-teardown contract that
-                    # cleanup failures are always recorded for operators. Fold it into `errors` so
-                    # it reaches the stderr log below alongside the broker/network failures;
-                    # untrusted-container sweep still owns actual removal once this is surfaced.
+                    # `_cleanup_containers()` returns an unconfirmed scenario-removal failure (e.g.
+                    # `maker_container_cleanup_unconfirmed`) separately from `cleanup_errors`. Fold it
+                    # into `errors` so it reaches the stderr log below; dropping it would leave a
+                    # container that failed `docker rm -f` after lease loss running and unlogged,
+                    # breaking the quiet-teardown contract that cleanup failures are always recorded.
+                    # The untrusted-container sweep still owns actual removal.
                     errors.append(str(scenario_error))
                 errors.extend(cleanup_errors)
-            except Exception as exc:  # noqa: BLE001 - quiet teardown must never raise
+            except Exception as exc:  # quiet teardown must never raise
                 errors.append(str(exc))
             if errors:
                 print(
@@ -585,14 +574,13 @@ class DockerActionRuntime:
         self._raise_if_cancelled()
         if not runtime_cli.docker_daemon_available(runner=self.runner):
             raise DockerActionError("Docker daemon unavailable")
-        # Codex review, PR #262, High (round 5): fail fast, before any Docker setup work runs,
-        # when the wall-clock budget is already exhausted -- rather than only discovering that
-        # after `ensure_scenario_image()` below has already run. This narrows, but does not
-        # fully close, the round-5 gap: capping `ensure_scenario_image()`/`ensure_broker_image()`
-        # 's own build/pull work to the *remaining* budget when it is small-but-nonzero would
-        # need a new timeout knob threaded through `docker_runtime_image.ensure_recipe_image()`
-        # (a shared docker-runtime primitive with none today); left as a documented residual
-        # risk rather than a same-diff architectural change.
+        # Fail fast, before any Docker setup, when the wall-clock budget is already
+        # exhausted, instead of discovering it after `ensure_scenario_image()` has run. This
+        # narrows but does not fully close the gap: capping `ensure_scenario_image()`/
+        # `ensure_broker_image()` build/pull work to a small-but-nonzero *remaining* budget
+        # would need a new timeout knob through
+        # `docker_runtime_image.ensure_recipe_image()` (a shared docker-runtime primitive
+        # with none today); left as a documented residual risk.
         _max_lifetime_seconds(self.request.remaining_wall_clock_seconds())
         broker_runtime.sweep_stale_resources(self.owner_id, runner=self.runner)
         scenario_image = docker_image.ensure_scenario_image(
@@ -641,11 +629,10 @@ class DockerActionRuntime:
             )
             internal_network = self.broker.internal_network
         else:
-            # Codex review, PR #262, High: this action's checker phase has no `llm_review` layer
-            # and will never call execute_claude(), so the full credential broker (and the Claude
-            # OAuth credential its startup requires) is pure overhead here -- and a hard failure
-            # on hosts without one. Only the dedicated internal network the scenario container
-            # still needs is created; see start_isolated_network()'s docstring.
+            # No `llm_review` layer, so execute_claude() is never called: the credential broker
+            # (and the Claude OAuth credential its startup requires) would be pure overhead and
+            # a hard failure on hosts without one. Only the internal network the scenario
+            # container still needs is created; see start_isolated_network()'s docstring.
             internal_network = broker_runtime.start_isolated_network(
                 scope=scope,
                 owner_id=self.owner_id,
@@ -668,16 +655,13 @@ class DockerActionRuntime:
             max_lifetime_sec=max_lifetime,
             owner_labels=self.owner_labels,
         )
-        # Local pre-push review (round 9, P2): build (and thereby validate) the scenario
-        # container command *before* acquiring `_lifecycle_lock` below. `build_scenario_
-        # container_command()` -> `_validate_mount()` walks every directory mount source with
-        # `os.walk()` to reject any Unix socket hidden underneath it (see loop_docker_profile.py's
-        # `_reject_socket_descendants()`), which for a large Maker/Checker worktree can be a
-        # non-trivial filesystem scan. `cancel()` also needs this same lock to destroy an
-        # already-started container (see its own docstring); running that scan while holding the
-        # lock would let it delay `cancel()` far longer than the "atomic start section" below is
-        # meant to -- that section is scoped to the actual `docker run`/idle-baseline Docker calls
-        # only, not to mount validation.
+        # Build (and thereby validate) the scenario container command *before* acquiring
+        # `_lifecycle_lock` below. `build_scenario_container_command()` ->
+        # `_validate_mount()` `os.walk()`s every directory mount source to reject hidden
+        # Unix sockets (loop_docker_profile.py's `_reject_socket_descendants()`), which can
+        # be slow on a large worktree. `cancel()` needs the same lock to destroy a started
+        # container, so scanning under it would delay `cancel()`; the "atomic start section"
+        # below covers only the `docker run`/idle-baseline calls, not mount validation.
         scenario_command = profile.build_scenario_container_command(spec)
         # docker run plus the trusted idle-baseline capture is one atomic start section.
         # cancel() latches its Event immediately but may wait for this bounded section's Docker
@@ -694,7 +678,6 @@ class DockerActionRuntime:
             self._raise_if_cancelled_locked()
 
     def _prepare_mounts(self) -> tuple[tuple[Any, ...], dict[str, str], Path]:
-        # Only the Maker gets an extra read-write bind mount of its report dir at the same path.
         if self.request.kind == "classifier":
             return (), {}, Path("/tmp")
         report_mounts: tuple[git_ephemeral.BindMountSpec, ...] = ()
@@ -766,11 +749,10 @@ class DockerActionRuntime:
             # Keep the runtime assertion as defense-in-depth for directly constructed requests.
             if not self.request.isolation.checker_read_only_worktree:
                 raise DockerActionError("Checker worktree must be read-only")
-            # Codex review, PR #262, P1 (round 12): unlike the Maker branch above, this Checker
-            # branch never chowns `self.request.worktree_path` at all (there is nothing to gain
-            # from chowning a read-only mount), so it never got the round-11 owner-only-secret
-            # reject check that chown runs as a side effect for Maker. Run the same reject-only
-            # check directly here, using the same `.local.*` exclude set the Maker branch uses.
+            # This Checker branch never chowns `self.request.worktree_path` (nothing to gain for
+            # a read-only mount), so it does not get the owner-only-secret reject check that
+            # chown runs as a side effect for Maker. Run the same reject-only check here, with
+            # the same `.local.*` exclude set as the Maker branch.
             _reject_owner_only_secrets_or_raise(
                 self.request.worktree_path,
                 exclude=_local_override_leaf_paths(self.request.worktree_path),

@@ -500,7 +500,7 @@ class TestRubricJudgeClaudeBareBackend:
 
         def fake_runner(cmd, **kwargs):
             tools_index = cmd.index("--allowedTools")
-            assert cmd[tools_index + 1] == ""  # judge は staging 済み抜粋だけを評価する
+            assert cmd[tools_index + 1] == ""
             return _completed(0, stdout=json.dumps({"passed": True, "reason": "ok"}))
 
         result = ev.run_rubric_judge(

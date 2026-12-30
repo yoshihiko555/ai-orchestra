@@ -21,11 +21,11 @@ class FacetBuilder:
     """facet composition から SKILL.md を生成するビルダー。"""
 
     orchestra_dir: Path
-    project_facets_dir: Path | None = None  # .claude/facets/ in the target project
+    project_facets_dir: Path | None = None
     manifest_compositions: dict[str, str] | None = (
         None  # {composition_name: package_name} from ALL packages
     )
-    installed_packages: list[str] | None = None  # currently installed packages
+    installed_packages: list[str] | None = None
 
     def load_composition(self, path: Path) -> dict[str, Any]:
         """composition YAML をロードして最低限の検証を行う。"""
@@ -331,7 +331,6 @@ class FacetBuilder:
         # Claude のルールは振る舞い指示、Codex のルールは別思想（execpolicy 等の
         # コマンドポリシー）のため、Markdown ルールの外部 CLI への同期は行わない。
         if target != "claude" and composition.get("type", "skill") == "rule":
-            # targeted build でも旧 .codex/rules/<name>.md 生成物を掃除する。
             self._cleanup_legacy_codex_rule(project_dir, composition["name"])
             return None
 
@@ -374,7 +373,6 @@ class FacetBuilder:
         if comp_type != "rule":
             skill_dir = output_path.parent
 
-            # Clear existing references/ and scripts/ to remove stale files
             refs_dir = skill_dir / "references"
             if refs_dir.is_dir():
                 shutil.rmtree(refs_dir)
@@ -395,8 +393,6 @@ class FacetBuilder:
                 # Flatten to basename so subdirectory-organized sources land in scripts/ flat
                 # (matches Claude Code's expected `.claude/skills/<name>/scripts/<file>` layout)
                 basename = Path(sname).name
-                # Detect basename collisions to prevent silent overwrites when paths like
-                # `a/run.py` and `b/run.py` flatten to the same destination
                 if basename in seen_script_basenames:
                     print(
                         f"エラー: composition.scripts に basename 重複があります: {basename}",
@@ -593,7 +589,6 @@ class FacetBuilder:
             prev = self._load_manifest(target, project_dir)
             legacy_names = built_skills | set(prev.get("skills", []))
             self._cleanup_legacy_codex_skills(project_dir, legacy_names)
-            # ルール同期廃止: 旧 .codex/rules/*.md 生成物を掃除する
             self._cleanup_legacy_codex_rules(project_dir)
         self._save_manifest(target, project_dir, list(built_skills), list(built_rules))
 
@@ -664,7 +659,6 @@ class FacetBuilder:
 
         instruction_content = "\n\n---\n\n".join(sections[skip:])
 
-        # Remove auto-generated Additional resources section
         marker = "\n\n---\n\n## Additional resources"
         if marker in instruction_content:
             instruction_content = instruction_content[: instruction_content.index(marker)]

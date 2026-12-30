@@ -53,8 +53,7 @@ _KNOWN_ISSUE_FIXTURES: dict[str, tuple[int, str]] = {
 
 _EXPECTED_DECISION_KEYS = frozenset({"branch", "commit_message", "pr_label"})
 
-# Must match `_REQUIRED_JSON_FIELDS` in fake-gh-issue-view.py (kept in sync by
-# `test_gh_fixture_known_hashes_match_oracle_known_hashes` in test_skill_scenarios.py).
+# Must match `_REQUIRED_JSON_FIELDS` in fake-gh-issue-view.py.
 _EXPECTED_GH_JSON_FIELDS: tuple[str, ...] = tuple(
     sorted({"number", "title", "body", "labels", "assignees"})
 )

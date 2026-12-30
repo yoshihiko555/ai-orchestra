@@ -102,6 +102,13 @@ class TestFindViolations:
     def test_allows_git_diff(self) -> None:
         assert policy.find_violations("git diff --stat") == []
 
+    def test_allows_git_log_with_no_pager_option_and_push_argument(self) -> None:
+        assert policy.find_violations("git --no-pager log push") == []
+
+    def test_blocks_git_push_with_joined_argv_config_value(self) -> None:
+        for value in ("ssh -i key", "ssh -p 22"):
+            assert policy.find_violations(f"git -c core.sshCommand={value} push")
+
     def test_allows_pytest(self) -> None:
         assert policy.find_violations("pytest -q") == []
 
@@ -113,6 +120,37 @@ class TestFindViolations:
     def test_blocks_git_push_with_no_pager_option(self) -> None:
         assert "git option-prefixed push" in policy.find_violations(
             "git --no-pager push origin main"
+        )
+
+    def test_blocks_git_push_with_no_pager_and_no_arguments(self) -> None:
+        assert "git option-prefixed push" in policy.find_violations("git --no-pager push")
+
+    def test_blocks_git_push_from_parent_directory(self) -> None:
+        assert "git option-prefixed push" in policy.find_violations("git -C .. push")
+
+    def test_blocks_git_push_with_config_value(self) -> None:
+        assert "git option-prefixed push" in policy.find_violations("git -c a=b push")
+
+    def test_blocks_git_push_with_separate_git_dir_value(self) -> None:
+        assert "git option-prefixed push" in policy.find_violations("git --git-dir /x push")
+
+    def test_blocks_git_push_with_inline_git_dir_value(self) -> None:
+        assert "git option-prefixed push" in policy.find_violations("git --git-dir=/x push")
+
+    def test_blocks_git_push_with_no_pager_and_directory_options(self) -> None:
+        assert "git option-prefixed push" in policy.find_violations("git --no-pager -C .. push")
+
+    def test_blocks_git_push_with_quoted_config_value(self) -> None:
+        assert "git option-prefixed push" in policy.find_violations(
+            'git -c core.sshCommand="ssh -i key" push'
+        )
+
+    def test_blocks_git_push_with_quoted_inline_git_dir_value(self) -> None:
+        assert "git option-prefixed push" in policy.find_violations('git --git-dir="/a b" push')
+
+    def test_blocks_git_push_with_backslash_escaped_config_value(self) -> None:
+        assert "git option-prefixed push" in policy.find_violations(
+            r"git -c core.sshCommand=ssh\ -i\ key push"
         )
 
     def test_blocks_force_push(self) -> None:
@@ -136,6 +174,15 @@ class TestFindViolations:
             "gh --repo owner/repo pr new --fill"
         )
 
+    def test_blocks_pr_creation_with_short_repo_option(self) -> None:
+        assert "gh option-prefixed PR creation" in policy.find_violations("gh -R o/r pr create")
+
+    def test_blocks_pr_new_alias_with_repo_option(self) -> None:
+        assert "gh option-prefixed PR creation" in policy.find_violations("gh --repo o/r pr new")
+
+    def test_blocks_pr_creation_with_intermediate_short_repo_option(self) -> None:
+        assert "gh option-prefixed PR creation" in policy.find_violations("gh pr -R o/r create")
+
     def test_detects_gh_pr_merge_with_repo_option(self) -> None:
         assert "gh pr merge" in policy.find_violations("gh --repo owner/repo pr merge 42")
 
@@ -148,8 +195,6 @@ class TestFindViolations:
         )
 
     def test_allows_unrelated_git_subcommand_before_push_word(self) -> None:
-        # "push" appears only inside a quoted commit message, not as the
-        # git subcommand — must not be flagged.
         assert policy.find_violations("git commit -m 'push later'") == []
 
     def test_detects_rm_fr_root(self) -> None:
@@ -276,7 +321,6 @@ class TestReexecUnderTargetInterpreter:
         """
         symlink = tmp_path / "venv-python3"
         symlink.symlink_to(policy.sys.executable)
-        # このテストが検証したいシナリオの前提: realpath は sys.executable と一致する
         assert policy.os.path.realpath(str(symlink)) == policy.os.path.realpath(
             policy.sys.executable
         )

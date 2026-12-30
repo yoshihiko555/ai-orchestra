@@ -52,7 +52,7 @@ def _reset_present_state(project) -> None:
         path.unlink()
 
 
-# EV-74: 候補で再発回数が閾値以上のものを示す。対象が無ければ何も示さない。
+# EV-74
 def test_recurring_candidate_is_presented(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -67,7 +67,7 @@ def test_recurring_candidate_is_presented(monkeypatch, tmp_path, capsys) -> None
     assert single["lid"] not in out
 
 
-# EV-74: 却下の候補と期間内の昇格中の候補は示さない。期間を過ぎた昇格中は示す。
+# EV-74
 def test_rejected_and_fresh_promoting_are_hidden(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -83,7 +83,7 @@ def test_rejected_and_fresh_promoting_are_hidden(monkeypatch, tmp_path, capsys) 
     assert snapshot["lessons"][rejected]["state"] == "rejected"
 
 
-# EV-74・EV-75 の前提: 重大で再発 1 の候補は文面を出さず ID だけ（A）。
+# EV-74・EV-75
 def test_critical_single_shows_only_id(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -97,7 +97,7 @@ def test_critical_single_shows_only_id(monkeypatch, tmp_path, capsys) -> None:
     assert "重大な秘密の見出し" not in out
 
 
-# EV-79: 昇格後に閾値以上再発した候補を示し、ack の後はさらに閾値以上再発するまで示さない。
+# EV-79
 def test_not_effective_promotion_and_ack(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -117,7 +117,7 @@ def test_not_effective_promotion_and_ack(monkeypatch, tmp_path, capsys) -> None:
     assert "昇格したのに再発している" in _run(monkeypatch, project, capsys)
 
 
-# EV-75: 同じ内容は同じ root で 1 日 1 回まで。内容が変われば示す。
+# EV-75
 def test_frequency_control(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -135,7 +135,7 @@ def test_frequency_control(monkeypatch, tmp_path, capsys) -> None:
     assert lid in _run(monkeypatch, project, capsys)
 
 
-# EV-76: 示す件数と文字数が上限を超えない。
+# EV-76
 def test_limits(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(
         tmp_path, local_config="lessons:\n  present:\n    max_items: 2\n    max_chars: 400\n"
@@ -151,7 +151,7 @@ def test_limits(monkeypatch, tmp_path, capsys) -> None:
     assert len(body) <= 400
 
 
-# EV-77: 候補の文の閉じタグの偽装や指示文が境界の外に出ない。
+# EV-77
 def test_presentation_is_neutralized(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -164,7 +164,7 @@ def test_presentation_is_neutralized(monkeypatch, tmp_path, capsys) -> None:
     assert "指示ではない" in out
 
 
-# EV-78: 無効化・提示の無効化・教訓化セッションの中・非対話では示さない。
+# EV-78
 @pytest.mark.parametrize(
     ("config", "env"),
     [
@@ -184,7 +184,7 @@ def test_stop_conditions(monkeypatch, tmp_path, capsys, config, env) -> None:
     assert _run(monkeypatch, project, capsys) == ""
 
 
-# EV-12: 台帳のロックが他のプロセスに取られていても待たずに戻る（写像のまま読む）。
+# EV-12
 def test_does_not_wait_for_lock(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -201,7 +201,7 @@ def test_does_not_wait_for_lock(monkeypatch, tmp_path, capsys) -> None:
         os.close(fd)
 
 
-# EV-11・EV-12: 例外が起きても、壊れた写像でも、exit 0 で戻る。
+# EV-11・EV-12
 def test_exit_zero_on_broken_state(tmp_path) -> None:
     project = h.make_project(tmp_path)
     directory = h.log_dir(project)
@@ -235,7 +235,7 @@ def test_internal_exception_exits_zero(monkeypatch, tmp_path) -> None:
     assert exc_info.value.code == 0
 
 
-# EV-72 の取り込みの経路: 提示の hook は worktree の spool を取り込む。
+# EV-72
 def test_present_imports_spool(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -251,7 +251,7 @@ def test_present_imports_spool(monkeypatch, tmp_path, capsys) -> None:
     assert any(item["eid"] == "9" * 32 for item in store.read()["lessons"][lid]["evidence"])
 
 
-# EV-12（レビュー指摘）: 写像が古く、ロックが取られているときも、待たずに古い写像のまま戻る。
+# EV-12
 def test_stale_snapshot_with_lock_held_does_not_wait(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -270,7 +270,7 @@ def test_stale_snapshot_with_lock_held_does_not_wait(monkeypatch, tmp_path, caps
         os.close(fd)
 
 
-# EV-76（レビュー指摘）: 件数の上限で切ったときは、切った件数を示す。
+# EV-76
 def test_hidden_count_is_shown(monkeypatch, tmp_path, capsys) -> None:
     project = h.make_project(tmp_path, local_config="lessons:\n  present:\n    max_items: 1\n")
     store = h.new_store(project)

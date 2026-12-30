@@ -249,11 +249,6 @@ class TestIsTestPath:
             hook_common.is_test_path("tests/test_auth.py", scope="unknown")
 
 
-# =========================================================================
-# load_package_config
-# =========================================================================
-
-
 def _write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data))
@@ -310,28 +305,17 @@ class TestLoadPackageConfig:
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
 
-        # orchestra dir にベース設定を配置
         base_path = orchestra_dir / "packages" / "mypkg" / "config" / "settings.json"
         _write_json(base_path, {"key": "base", "only_base": True})
 
-        # project dir にローカル上書きを配置
         local_path = project_dir / ".claude" / "config" / "mypkg" / "settings.local.json"
         _write_json(local_path, {"key": "local"})
 
         monkeypatch.setenv("AI_ORCHESTRA_DIR", str(orchestra_dir))
 
         result = hook_common.load_package_config("mypkg", "settings.json", str(project_dir))
-        assert result["key"] == "local"  # local override が効いている
-        assert result["only_base"] is True  # base のキーは保持
-
-
-# =========================================================================
-# has_project_config
-#
-# project 自身が package config を明示導入しているか（base または .local）を
-# 判定するヘルパー。パッケージ同梱フォールバックを opt-in と誤認しないための
-# ガードとして codex-suggestions が利用する（Issue #129 PR #247 レビュー指摘）。
-# =========================================================================
+        assert result["key"] == "local"
+        assert result["only_base"] is True
 
 
 class TestHasProjectConfig:
@@ -666,11 +650,6 @@ class TestResolveLogRoot:
 
         assert hook_common.resolve_log_root(str(project_dir), timeout=0.75) == str(root_dir)
         assert received == {"project_dir": str(project_dir), "timeout": 0.75}
-
-
-# =========================================================================
-# resolve_path_within
-# =========================================================================
 
 
 class TestResolvePathWithin:

@@ -170,7 +170,6 @@ def _resolve_logs_subdir(base: str, config: dict | None) -> str:
     storage = cfg.get("storage")
     rel = storage.get("logs_dir") if isinstance(storage, dict) else None
     if not isinstance(rel, str) or not rel:
-        # local.yaml の型違い（文字列の storage、文字列でない logs_dir）は既定値に戻す
         rel = DEFAULTS["storage"]["logs_dir"]
     real_base = os.path.realpath(base)
     candidate = os.path.abspath(os.path.join(base, rel))

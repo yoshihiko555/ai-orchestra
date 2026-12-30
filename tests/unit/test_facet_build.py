@@ -162,7 +162,6 @@ class TestFacetBuilder:
         codex_path = builder.build_one("simplify", "codex", project_dir)
 
         assert claude_path == project_dir / ".claude" / "skills" / "simplify" / "SKILL.md"
-        # Codex 向けのスキルは .agents/skills/ に出力される。
         assert codex_path == project_dir / ".agents" / "skills" / "simplify" / "SKILL.md"
 
     def test_frontmatter_is_correctly_formatted(self, tmp_path: Path) -> None:
@@ -457,7 +456,6 @@ policies:
         project_dir.mkdir(parents=True)
         _setup_facet_sources(orchestra_dir)
 
-        # Create a project-local facet that overrides the orchestra policy
         local_facets_dir = project_dir / ".claude" / "facets"
         local_policies_dir = local_facets_dir / "policies"
         local_policies_dir.mkdir(parents=True, exist_ok=True)
@@ -479,7 +477,6 @@ policies:
         project_dir.mkdir(parents=True)
         _setup_facet_sources(orchestra_dir)
 
-        # Create a composition only in project-local (not in orchestra)
         local_facets_dir = project_dir / ".claude" / "facets"
         local_compositions_dir = local_facets_dir / "compositions"
         local_compositions_dir.mkdir(parents=True, exist_ok=True)
@@ -512,7 +509,6 @@ instruction: |
         _setup_facet_sources(orchestra_dir)
         _setup_second_composition(orchestra_dir)
 
-        # Create a project-local composition (different name to avoid duplicate)
         local_facets_dir = project_dir / ".claude" / "facets"
         local_compositions_dir = local_facets_dir / "compositions"
         local_compositions_dir.mkdir(parents=True, exist_ok=True)
@@ -536,7 +532,6 @@ instruction: |
         builder = FacetBuilder(orchestra_dir=orchestra_dir, project_facets_dir=local_facets_dir)
         output_paths = builder.build_all("claude", project_dir)
 
-        # Should have 3 total: 2 from orchestra + 1 from project-local
         assert len(output_paths) == 3
         names = {p.parent.name for p in output_paths}
         assert "simplify" in names
@@ -550,15 +545,12 @@ instruction: |
         _setup_facet_sources(orchestra_dir)
 
         builder = FacetBuilder(orchestra_dir)
-        # Build first to generate SKILL.md
         output_path = builder.build_one("simplify", "claude", project_dir)
 
-        # Modify the instruction section in the generated SKILL.md
         content = output_path.read_text(encoding="utf-8")
         modified = content.replace("simplify-body", "tuned-body")
         output_path.write_text(modified, encoding="utf-8")
 
-        # Extract should write the tuned instruction back to source
         instruction_path = builder.extract_one("simplify", "claude", project_dir)
 
         assert instruction_path is not None
@@ -579,10 +571,8 @@ instruction: |
 
         assert instruction_path is not None
         extracted = instruction_path.read_text(encoding="utf-8")
-        # The instruction section should NOT contain the policy content
         assert "policy-body" not in extracted
         assert "# Code Quality" not in extracted
-        # But it should contain the instruction
         assert "simplify-body" in extracted
 
     def test_extract_rule_type(self, tmp_path: Path) -> None:
@@ -606,23 +596,19 @@ instruction: |
         )
 
         builder = FacetBuilder(orchestra_dir)
-        # Build rule first
         builder.build_one("my-rule", "claude", project_dir)
 
-        # Modify instruction in generated rule
         rule_path = project_dir / ".claude" / "rules" / "my-rule.md"
         content = rule_path.read_text(encoding="utf-8")
         modified = content.replace("rule-body", "tuned-rule-body")
         rule_path.write_text(modified, encoding="utf-8")
 
-        # Extract should recover the instruction without frontmatter stripping
         instruction_path = builder.extract_one("my-rule", "claude", project_dir)
 
         assert instruction_path is not None
         extracted = instruction_path.read_text(encoding="utf-8")
         assert "tuned-rule-body" in extracted
         assert "# Rule Instruction" in extracted
-        # Policy content should not be in extracted instruction
         assert "policy-body" not in extracted
 
     @pytest.mark.parametrize(
@@ -694,7 +680,6 @@ instruction: |
         project_dir.mkdir(parents=True)
         _setup_facet_sources(orchestra_dir)
 
-        # Create a project-local composition with the SAME name as orchestra composition
         local_facets_dir = project_dir / ".claude" / "facets"
         local_policies_dir = local_facets_dir / "policies"
         local_policies_dir.mkdir(parents=True, exist_ok=True)
@@ -722,7 +707,6 @@ instruction: |
         builder = FacetBuilder(orchestra_dir=orchestra_dir, project_facets_dir=local_facets_dir)
         output_paths = builder.build_all("claude", project_dir)
 
-        # Should have only 1 (no duplicate): project-local overrides orchestra
         assert len(output_paths) == 1
         content = output_paths[0].read_text(encoding="utf-8")
         assert "overridden-body" in content
@@ -745,26 +729,21 @@ class TestOrphanCleanup:
         builder = FacetBuilder(orchestra_dir)
         builder.build_all("claude", project_dir)
 
-        # simplify と review の両方がビルドされた
         assert (project_dir / ".claude" / "skills" / "simplify" / "SKILL.md").is_file()
         assert (project_dir / ".claude" / "skills" / "review" / "SKILL.md").is_file()
 
-        # マニフェストが作成された
         manifest_path = project_dir / ".claude" / ".cache" / "facet-manifest.json"
         assert manifest_path.is_file()
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         assert "simplify" in manifest["skills"]
         assert "review" in manifest["skills"]
 
-        # simplify の composition を削除して再ビルド
         (orchestra_dir / "facets" / "compositions" / "simplify.yaml").unlink()
         builder2 = FacetBuilder(orchestra_dir)
         builder2.build_all("claude", project_dir)
 
-        # simplify は孤児として削除された
         assert not (project_dir / ".claude" / "skills" / "simplify" / "SKILL.md").exists()
         assert not (project_dir / ".claude" / "skills" / "simplify").exists()
-        # review は残っている
         assert (project_dir / ".claude" / "skills" / "review" / "SKILL.md").is_file()
 
     def test_orphan_rule_removed_on_second_build(self, tmp_path: Path) -> None:
@@ -775,7 +754,6 @@ class TestOrphanCleanup:
         project_dir.mkdir(parents=True)
         _setup_facet_sources(orchestra_dir)
 
-        # rule タイプの composition を追加
         rule_comp = "name: my-rule\ntype: rule\npolicies:\n  - code-quality\n"
         (orchestra_dir / "facets" / "compositions" / "my-rule.yaml").write_text(
             rule_comp, encoding="utf-8"
@@ -785,7 +763,6 @@ class TestOrphanCleanup:
         builder.build_all("claude", project_dir)
         assert (project_dir / ".claude" / "rules" / "my-rule.md").is_file()
 
-        # rule の composition を削除して再ビルド
         (orchestra_dir / "facets" / "compositions" / "my-rule.yaml").unlink()
         builder2 = FacetBuilder(orchestra_dir)
         builder2.build_all("claude", project_dir)
@@ -810,7 +787,6 @@ class TestOrphanCleanup:
         project_dir.mkdir(parents=True)
         _setup_facet_sources(orchestra_dir)
 
-        # facet 管理外のスキルを手動配置
         manual_skill = project_dir / ".claude" / "skills" / "manual-skill" / "SKILL.md"
         manual_skill.parent.mkdir(parents=True, exist_ok=True)
         manual_skill.write_text("# Manual Skill\n", encoding="utf-8")
@@ -818,7 +794,6 @@ class TestOrphanCleanup:
         builder = FacetBuilder(orchestra_dir)
         builder.build_all("claude", project_dir)
 
-        # 手動配置のスキルは削除されない
         assert manual_skill.is_file()
 
     def test_find_composition_in_subdirectory(self, tmp_path: Path) -> None:
@@ -915,7 +890,6 @@ class TestLegacyCodexSkillMigration:
         project_dir.mkdir(parents=True)
         _setup_facet_sources(orchestra_dir)
 
-        # 旧バージョンの生成物（.codex/skills/simplify）と旧マニフェストを再現
         legacy_skill = project_dir / ".codex" / "skills" / "simplify" / "SKILL.md"
         legacy_skill.parent.mkdir(parents=True, exist_ok=True)
         legacy_skill.write_text("# old simplify\n", encoding="utf-8")
@@ -928,7 +902,6 @@ class TestLegacyCodexSkillMigration:
         builder = FacetBuilder(orchestra_dir)
         builder.build_all("codex", project_dir)
 
-        # 新パスに生成され、旧パスは削除されている
         assert (project_dir / ".agents" / "skills" / "simplify" / "SKILL.md").is_file()
         assert not (project_dir / ".codex" / "skills" / "simplify").exists()
 
@@ -939,7 +912,6 @@ class TestLegacyCodexSkillMigration:
         project_dir.mkdir(parents=True)
         _setup_facet_sources(orchestra_dir)
 
-        # 旧バージョンの生成物（.codex/skills/simplify）を再現
         legacy_skill = project_dir / ".codex" / "skills" / "simplify" / "SKILL.md"
         legacy_skill.parent.mkdir(parents=True, exist_ok=True)
         legacy_skill.write_text("# old simplify\n", encoding="utf-8")
@@ -947,7 +919,6 @@ class TestLegacyCodexSkillMigration:
         builder = FacetBuilder(orchestra_dir)
         builder.build_one("simplify", "codex", project_dir)
 
-        # 新パスに生成され、旧パスは削除されている
         assert (project_dir / ".agents" / "skills" / "simplify" / "SKILL.md").is_file()
         assert not (project_dir / ".codex" / "skills" / "simplify").exists()
 
@@ -966,7 +937,6 @@ class TestLegacyCodexSkillMigration:
         builder = FacetBuilder(orchestra_dir)
         builder.build_all("codex", project_dir)
 
-        # facet 管理外のスキルは残る
         assert context_loader.is_file()
 
 
@@ -986,9 +956,7 @@ class TestNonClaudeRuleAbolished:
         )
 
         builder = FacetBuilder(orchestra_dir)
-        # 単一ビルドでは None を返す
         assert builder.build_one("my-rule", "codex", project_dir) is None
-        # 一括ビルドでも .codex/rules/ にも .agents/rules/ にも出力されない
         builder.build_all("codex", project_dir)
         assert not (project_dir / ".codex" / "rules" / "my-rule.md").exists()
         assert not (project_dir / ".agents" / "rules" / "my-rule.md").exists()
@@ -1005,7 +973,6 @@ class TestNonClaudeRuleAbolished:
             rule_comp, encoding="utf-8"
         )
 
-        # 旧バージョンの生成物（.codex/rules/my-rule.md）を再現
         legacy_md = project_dir / ".codex" / "rules" / "my-rule.md"
         legacy_md.parent.mkdir(parents=True, exist_ok=True)
         legacy_md.write_text("# old rule\n", encoding="utf-8")
@@ -1013,7 +980,6 @@ class TestNonClaudeRuleAbolished:
         builder = FacetBuilder(orchestra_dir)
         assert builder.build_one("my-rule", "codex", project_dir) is None
 
-        # 非 claude ルールは生成されず、旧 Markdown は削除されている
         assert not legacy_md.exists()
         assert not (project_dir / ".agents" / "rules" / "my-rule.md").exists()
 
@@ -1052,6 +1018,5 @@ class TestNonClaudeRuleAbolished:
         builder = FacetBuilder(orchestra_dir)
         builder.build_all("codex", project_dir)
 
-        # Markdown 生成物は削除、execpolicy DSL は保持
         assert not legacy_md.exists()
         assert execpolicy.is_file()

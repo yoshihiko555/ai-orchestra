@@ -1,4 +1,3 @@
-# image-gen スキルのファセット構成定義
 name: image-gen
 description: Codex 組み込み image_gen による画像生成
 

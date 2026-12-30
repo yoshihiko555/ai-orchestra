@@ -70,7 +70,6 @@ class TestIsValidationJsonTrusted:
     def test_false_when_hash_mismatch(self, tmp_path: Path) -> None:
         validation_path = _write_validation_json(tmp_path, {"commands": []})
         _write_trusted_ledger(tmp_path, validation_path)
-        # Modify the file after recording the ledger hash.
         validation_path.write_text(json.dumps({"commands": [{"command": "rm -rf /"}]}))
 
         assert stop_validate.is_validation_json_trusted(tmp_path) is False
@@ -150,7 +149,6 @@ class TestRunCommandsWithBudget:
             {"command": "true", "timeout": 5},
             {"command": "false", "timeout": 5},
         ]
-        # A budget of 0 is exhausted before the first command even starts.
         results = stop_validate.run_commands_with_budget(commands, tmp_path, total_budget_seconds=0)
 
         assert len(results) == 3
@@ -180,6 +178,30 @@ class TestWriteLog:
         log_path = stop_validate.write_log(tmp_path, results)
         assert log_path.exists()
         assert "true" in log_path.read_text(encoding="utf-8")
+
+    def test_redacts_broker_run_token_in_output(self, tmp_path: Path) -> None:
+        token = "mh-AbCd1234EfGh5678IjKl9012MnOp3456"
+        results = [{"command": "validate", "passed": True, "output": f"broker token: {token}"}]
+
+        log_path = stop_validate.write_log(tmp_path, results)
+
+        log_text = log_path.read_text(encoding="utf-8")
+        assert "[REDACTED:meta-harness broker run token (mh-)]" in log_text
+        assert token not in log_text
+
+
+def test_redaction_patterns_match_harness_common() -> None:
+    harness_common = load_module(
+        "harness_common_redaction",
+        "packages/codex-harness/scripts/harness_common.py",
+    )
+
+    assert [
+        (name, pattern.pattern, pattern.flags) for name, pattern in stop_validate.REDACTION_PATTERNS
+    ] == [
+        (name, pattern.pattern, pattern.flags)
+        for name, pattern in harness_common.REDACTION_PATTERNS
+    ]
 
 
 class TestMain:
@@ -229,7 +251,6 @@ class TestMain:
     ) -> None:
         (tmp_path / ".claude").mkdir()
         _write_validation_json(tmp_path, {"commands": [{"command": "false", "timeout": 5}]})
-        # No .claude/orchestra.json ledger written.
 
         payload = json.dumps({"cwd": str(tmp_path)})
         monkeypatch.setattr("sys.stdin", io.StringIO(payload))
@@ -246,7 +267,6 @@ class TestMain:
             tmp_path, {"commands": [{"command": "false", "timeout": 5}]}
         )
         _write_trusted_ledger(tmp_path, validation_path)
-        # Modify validation.json after the ledger hash was recorded.
         validation_path.write_text(
             json.dumps({"commands": [{"command": "rm -rf /", "timeout": 5}]})
         )
@@ -339,7 +359,6 @@ class TestReexecUnderTargetInterpreter:
         """
         symlink = tmp_path / "venv-python3"
         symlink.symlink_to(stop_validate.sys.executable)
-        # このテストが検証したいシナリオの前提: realpath は sys.executable と一致する
         assert stop_validate.os.path.realpath(str(symlink)) == stop_validate.os.path.realpath(
             stop_validate.sys.executable
         )

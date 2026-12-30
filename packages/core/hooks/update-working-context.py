@@ -17,7 +17,6 @@ import os
 import sys
 from pathlib import Path
 
-# sys.path に packages/core/hooks を追加
 _HOOK_DIR = os.path.dirname(os.path.abspath(__file__))
 if _HOOK_DIR not in sys.path:
     sys.path.insert(0, _HOOK_DIR)
@@ -133,7 +132,6 @@ def main() -> None:
 
     data = read_hook_input()
 
-    # Edit / Write ツール以外は何もしない
     tool_name = data.get("tool_name") or ""
     if tool_name not in ("Edit", "Write"):
         return
@@ -151,7 +149,6 @@ def main() -> None:
     if is_outside_project(relative_path):
         return
 
-    # .claude/ 配下のファイルは除外する
     if is_claude_internal(relative_path):
         return
 

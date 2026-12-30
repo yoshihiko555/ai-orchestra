@@ -17,10 +17,6 @@ from typing import Any
 
 import yaml
 
-# ---------------------------------------------------------------------------
-# 語彙定義（設計 4.2 / 4.4）
-# ---------------------------------------------------------------------------
-
 # kind ごとの status 語彙。config ではなくコードで一元管理する。
 ADR_STATUSES = ["proposed", "accepted", "rejected", "superseded", "deprecated"]
 DEFAULT_STATUSES = ["draft", "active", "deprecated"]
@@ -32,7 +28,6 @@ STATUS_BY_KIND: dict[str, list[str]] = {
     "plan": DEFAULT_STATUSES,
     "rule": DEFAULT_STATUSES,
     "instruction": DEFAULT_STATUSES,
-    # Issue #98: コード⇔ドキュメントのトレーサビリティ（code/test ノード）。
     "code": DEFAULT_STATUSES,
     "test": DEFAULT_STATUSES,
 }
@@ -43,8 +38,6 @@ def valid_statuses(kind: str) -> list[str]:
     return STATUS_BY_KIND.get(kind, [])
 
 
-# node_id の `<kind>:<file-slug>` プレフィックス（設計 4.3 の表と一致）。
-# requirement のみ "req" に略記され、他の kind はそのままの名前を使う。
 NODE_ID_PREFIX_BY_KIND: dict[str, str] = {
     "requirement": "req",
     "design": "design",
@@ -52,7 +45,6 @@ NODE_ID_PREFIX_BY_KIND: dict[str, str] = {
     "plan": "plan",
     "rule": "rule",
     "instruction": "instruction",
-    # Issue #98: コード⇔ドキュメントのトレーサビリティ（code/test ノード）。
     "code": "code",
     "test": "test",
 }
@@ -72,10 +64,6 @@ def node_id_prefix(node_id: str) -> str | None:
         return None
     return prefix
 
-
-# ---------------------------------------------------------------------------
-# フロントマター parser（設計 4.2 / M-1）
-# ---------------------------------------------------------------------------
 
 FRONTMATTER_DELIMITER = "---"
 
@@ -114,11 +102,6 @@ def parse_codd_frontmatter(text: str) -> dict[str, Any] | None:
     if not isinstance(codd, dict):
         return None
     return codd
-
-
-# ---------------------------------------------------------------------------
-# グラフモデル（設計 4.3 / 1ファイル=1ノード）
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -260,7 +243,6 @@ class CoddGraph:
 
     nodes: dict[str, CoddNode] = field(default_factory=dict)
     duplicate_paths: dict[str, list[str]] = field(default_factory=dict)
-    # 逆引きエッジ: target node_id -> それを depends_on に持つ node_id 集合。
     incoming: dict[str, set[str]] = field(default_factory=dict)
 
     def add(self, node: CoddNode) -> None:
@@ -307,11 +289,7 @@ class CoddGraph:
                 if index == 0:
                     path.append(node_id)
                     on_path.add(node_id)
-                deps = [
-                    dep.id
-                    for dep in self.nodes[node_id].depends_on
-                    if dep.id in self.nodes  # dangling は cycle 検査では無視
-                ]
+                deps = [dep.id for dep in self.nodes[node_id].depends_on if dep.id in self.nodes]
                 if index < len(deps):
                     stack[-1][1] = index + 1
                     target = deps[index]
@@ -359,7 +337,6 @@ def build_graph(nodes: list[CoddNode]) -> CoddGraph:
 # - co_changed cap: 下流ノード自身が同一 diff で変更済みなら Amber 上限にフラグ表示する
 #   （testimony cap 相当。スコアは下げず破壊的変更を Gray に隠さない）。
 
-# 信頼度帯域の正準値。
 BAND_GREEN = "green"
 BAND_AMBER = "amber"
 BAND_GRAY = "gray"
@@ -378,7 +355,6 @@ DEFAULT_AMBER_THRESHOLD = 0.4
 DEFAULT_STRONG_RELATION_MIN = 1.0
 DEFAULT_CORROBORATION_MIN_ORIGINS = 2
 DEFAULT_EVIDENCE_BONUS = 0.05
-# 未知 relation のフォールバック重み（弱依存扱い）。
 UNKNOWN_RELATION_WEIGHT = 0.3
 
 
@@ -460,8 +436,8 @@ class ImpactConfig:
         weights = dict(DEFAULT_RELATION_WEIGHTS)
         # `relation_weights: []` のようなマッピング以外の値は `.items()` で
         # `AttributeError` になり、`main()` の `(TypeError, ValueError)` ハンドラを
-        # 素通りして未整形のトレースバックになる（P1 レビュー対応）。`_as_mapping()`
-        # で先に検証し、設定エラーとして整形させる。
+        # 素通りして未整形のトレースバックになる。`_as_mapping()` で先に検証し、
+        # 設定エラーとして整形させる。
         for name, value in _as_mapping(
             data.get("relation_weights"), "impact.relation_weights"
         ).items():
@@ -471,7 +447,7 @@ class ImpactConfig:
                 continue
         # bool は int のサブクラスのため int()/float() が黙って通ってしまう
         # （例: `max_hops: true` -> `1`）。`_reject_bool_as_number` で明示的に拒否する
-        # （Issue #98 レビュー対応）。範囲外の値は __post_init__ の検証に委ねる。
+        # （Issue #98）。範囲外の値は __post_init__ の検証に委ねる。
         return cls(
             relation_weights=weights,
             decay=float(_reject_bool_as_number(data.get("decay", DEFAULT_DECAY))),
@@ -507,9 +483,9 @@ class ImpactedNode:
     path: str
     score: float
     band: str
-    origins: list[str]  # この下流に到達した変更ノード（昇順）
+    origins: list[str]
     min_hops: int
-    co_changed: bool  # 同一 diff で自身も変更されている
+    co_changed: bool
 
 
 def build_edge_weights(graph: CoddGraph, config: ImpactConfig) -> dict[tuple[str, str], float]:
@@ -548,9 +524,7 @@ class _Accumulator:
     best_score: float = 0.0
     min_hops: int = 0
     has_direct_fact: bool = False
-    # 到達した全変更起点（表示用 via）。
     origins: set[str] = field(default_factory=set)
-    # amber 閾値以上の経路で到達した変更起点（Corroboration カウント用）。
     strong_origins: set[str] = field(default_factory=set)
 
 
@@ -582,7 +556,7 @@ def compute_impact(
                 continue
             for source_id in graph.incoming.get(current, ()):
                 if source_id in visited:
-                    continue  # 単純パスのみ（循環を辿らない）
+                    continue
                 weight = weights.get((current, source_id), 0.0)
                 new_min = min(min_w, weight)
                 path_score = new_min * (config.decay ** (next_hops - 1))
@@ -617,7 +591,6 @@ def _finalize(
         score = min(1.0, score + config.evidence_bonus * (strong_count - 1))
 
     band = _band_for_score(score, config)
-    # Corroboration rule: Green は直接事実か、十分な起点数の裏付けが必要。
     if (
         band == BAND_GREEN
         and not bucket.has_direct_fact
@@ -625,7 +598,6 @@ def _finalize(
     ):
         band = BAND_AMBER
 
-    # co_changed cap: 自身も変更済みなら Green を Amber に留める（フラグで可視化）。
     co_changed = node_id in changed_ids
     if co_changed and band == BAND_GREEN:
         band = BAND_AMBER
@@ -642,17 +614,12 @@ def _finalize(
     )
 
 
-# ---------------------------------------------------------------------------
-# config ローダー（設計 4.6 / config-loading ルール準拠）
-# ---------------------------------------------------------------------------
-
 DEFAULT_GRAPH_FORMAT = "jsonl"
 DEFAULT_GRAPH_PATH = ".claude/codd/graph.jsonl"
 # code/test 注釈（Issue #98）の既定信頼度。doc frontmatter（1.0）より低く、
 # 1 行注釈という軽量な記法ゆえの不確実性を反映する。
 DEFAULT_INLINE_CONFIDENCE = 0.7
 
-# 検査レベルの正準値。
 LEVEL_ERROR = "error"
 LEVEL_WARNING = "warning"
 LEVEL_OFF = "off"
@@ -676,7 +643,6 @@ def normalize_check_level(value: Any) -> str:
     return level
 
 
-# hook 実動作の opt-in 設定（Issue #95）。
 DEFAULT_SCAN_ON_EDIT = False
 VALIDATE_ON_COMMIT_OFF = "off"
 VALIDATE_ON_COMMIT_WARN = "warn"
@@ -875,7 +841,7 @@ class CoddConfig:
             # `checks: []` / `impact: []` のようなマッピング以外の値は `.items()` /
             # `.get()` で `AttributeError` になり、`main()` の
             # `(TypeError, ValueError)` ハンドラを素通りして未整形のトレースバックに
-            # なる（P1 レビュー対応）。`_as_mapping()` で先に検証する。
+            # なる。`_as_mapping()` で先に検証する。
             checks={
                 str(name): normalize_check_level(level)
                 for name, level in _as_mapping(data.get("checks"), "checks").items()
@@ -965,16 +931,15 @@ def _char_class_to_regex(stuff: str) -> str:
             chunks.append(chunk)
         else:
             chunks[-1] += "-"
-        # 不正な範囲（lo > hi）を除去する（fnmatch.translate と同じ規約）。
         for idx in range(len(chunks) - 1, 0, -1):
             if chunks[idx - 1][-1] > chunks[idx][0]:
                 chunks[idx - 1] = chunks[idx - 1][:-1] + chunks[idx][1:]
                 del chunks[idx]
         body = "-".join(c.replace("\\", "\\\\").replace("-", "\\-") for c in chunks)
     if not body:
-        return "(?!)"  # 空クラス（範囲除去の結果、有効な文字が残らない）は常時非マッチ
+        return "(?!)"
     if body == "!":
-        return "."  # 否定の空クラス（`[!lo-hi]` で lo > hi）は任意の1文字にマッチ
+        return "."
     body = _RE_SETOPS_SUB(r"\\\1", body)
     if body[0] == "!":
         body = "^" + body[1:]
@@ -1007,9 +972,9 @@ def _glob_segment_to_regex(segment: str) -> str:
 
 
 # glob パターンは同一プロセス内（走査 1 回）で複数パスに繰り返し適用されるため、
-# 正規表現コンパイルをキャッシュする（Medium-2: codd-review）。パターン種類数は
-# codd.yaml の scope/code_scope 設定に比例し実運用で数百を大きく超えないため、
-# 定数上限で十分（無制限キャッシュによるメモリ増大を避ける）。
+# 正規表現コンパイルをキャッシュする。パターン種類数は codd.yaml の scope/code_scope
+# 設定に比例し実運用で数百を大きく超えないため、定数上限で十分（無制限キャッシュによる
+# メモリ増大を避ける）。
 _GLOB_REGEX_CACHE_MAXSIZE = 512
 
 

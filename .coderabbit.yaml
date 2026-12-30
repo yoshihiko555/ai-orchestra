@@ -20,8 +20,6 @@ reviews:
       - "main"
       - "stage"
 
-  # レビュー対象/除外パス
-  # ! プレフィックスで除外
   path_filters:
     - "packages/**"
     - "scripts/**"
@@ -37,7 +35,7 @@ reviews:
     - "!*.egg-info/**"
 
   # パス別レビュー指示
-  # 共通観点・重要度ラベルは AGENTS.md の Review Guidelines と揃える
+  # 共通観点・重要度ラベルは AGENTS.md の「レビュー観点」と揃える
   path_instructions:
     - path: "**"
       instructions: |

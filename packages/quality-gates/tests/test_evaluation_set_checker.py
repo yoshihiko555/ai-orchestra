@@ -88,11 +88,6 @@ def _write_raw_mapping_config(project_dir: Path, text: str) -> None:
     (config_dir / "evaluation-set-mapping.yaml").write_text(text, encoding="utf-8")
 
 
-# ---------------------------------------------------------------------------
-# End-to-end scenarios (required by the issue)
-# ---------------------------------------------------------------------------
-
-
 def test_packages_tests_path_with_existing_doc(monkeypatch, capsys, tmp_path) -> None:
     """1. packages/<pkg>/tests/ path identifies pkg; existing doc -> reconciliation message."""
     _make_package_dir(tmp_path, "quality-gates")
@@ -220,11 +215,6 @@ def test_bash_tool_produces_no_output(monkeypatch, capsys, tmp_path) -> None:
     assert output == ""
 
 
-# ---------------------------------------------------------------------------
-# Review-fix regressions
-# ---------------------------------------------------------------------------
-
-
 def test_injected_package_name_is_rejected(monkeypatch, capsys, tmp_path) -> None:
     """(a) A file_path with an injected/newline "package name" is not adopted;
     the hook falls back to the generic could-not-identify message instead of
@@ -294,7 +284,6 @@ def test_distinct_unidentified_files_each_get_notified(monkeypatch, capsys, tmp_
     assert first_output != ""
     assert second_output != ""
 
-    # Re-editing the first file again in the same session is still deduped.
     repeat_output = _run_main(monkeypatch, capsys, first_payload)
     assert repeat_output == ""
 
@@ -312,11 +301,6 @@ def test_empty_project_dir_produces_no_output(monkeypatch, capsys, tmp_path) -> 
     output = _run_main(monkeypatch, capsys, payload)
 
     assert output == ""
-
-
-# ---------------------------------------------------------------------------
-# Unit tests for helper functions
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -531,12 +515,6 @@ def test_evaluation_set_check_enabled_respects_false() -> None:
     assert evaluation_set_checker.evaluation_set_check_enabled(config) is False
 
 
-# ---------------------------------------------------------------------------
-# Ordering / config-read-once regressions (code review: cheap checks before
-# expensive config read; quality-gates.json read only once per invocation)
-# ---------------------------------------------------------------------------
-
-
 def test_config_not_read_for_non_test_files(monkeypatch, capsys, tmp_path) -> None:
     """Non-test files short-circuit via is_target_test_file() before any
     quality-gates.json read happens (cheap check first)."""
@@ -608,7 +586,7 @@ def test_mapping_config_files_each_read_once_per_invocation(monkeypatch, capsys,
     output = _run_main(monkeypatch, capsys, payload)
 
     assert output != ""
-    assert call_count["n"] == 2  # base + local (local file need not exist)
+    assert call_count["n"] == 2
 
 
 # ---------------------------------------------------------------------------

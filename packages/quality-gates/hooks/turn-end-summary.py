@@ -121,7 +121,6 @@ def _load_collect_plans() -> Callable[[str], tuple[list[dict], list[str]]] | Non
 collect_plans = _load_collect_plans()
 
 
-# 拡張子 → lint/test 対象判定に使うコード拡張子
 _CODE_EXTENSIONS = {
     ".py",
     ".js",

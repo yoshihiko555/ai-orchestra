@@ -31,7 +31,7 @@ _LIB_DIR = Path(__file__).resolve().parent
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import loop_driver_support as lds  # noqa: E402
+import loop_driver_support as lds
 
 if TYPE_CHECKING:
     from loop_git_ephemeral import EphemeralGitSession
@@ -82,9 +82,9 @@ _GIT_LOCATION_ENV_VARS = (
     "GIT_CONFIG",
 )
 
-# Matches the numbered `GIT_CONFIG_KEY_<n>`/`GIT_CONFIG_VALUE_<n>` family plus `GIT_CONFIG_COUNT`
-# (mirrors the pattern already used to detect this mechanism in Maker command strings, see
-# `maker_bash_guard.py`'s `GIT_CONFIG_(?:KEY_\d+|VALUE_\d+|COUNT)` deny rule).
+# Matches the numbered `GIT_CONFIG_KEY_<n>`/`GIT_CONFIG_VALUE_<n>` family,
+# `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS` (env-var-based config injection;
+# `maker_bash_guard.py` denies these in Maker command strings too).
 _GIT_CONFIG_ENV_VAR_RE = re.compile(r"^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$")
 
 GitRunner = Callable[..., subprocess.CompletedProcess[str]]
@@ -794,12 +794,11 @@ def _run_git_unchecked(
     env: Mapping[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     command = ["git", *lds.hardened_git_config_args(), *args]
-    # Codex review, PR #256, Critical: when the caller does not pass an explicit env (the common
-    # case -- e.g. `-C <path>` / `--git-dir <path>` commands), fall back to a *scrubbed* copy of
-    # the ambient environment rather than inheriting it verbatim. See `_GIT_LOCATION_ENV_VARS`.
-    # Callers that build an explicit env themselves (`_ephemeral_env`,
-    # `_verify_worktree_matches_trusted_tree`) already route through `_stripped_host_env`, so
-    # their intentional GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE overrides are preserved unchanged.
+    # Without an explicit env (the common case, e.g. `-C <path>` / `--git-dir <path>`),
+    # use a *scrubbed* copy of the ambient environment rather than inheriting it; see
+    # `_GIT_LOCATION_ENV_VARS`. Callers that build their own env (`_ephemeral_env`,
+    # `_verify_worktree_matches_trusted_tree`) already go through `_stripped_host_env`,
+    # so their intentional GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE overrides are preserved.
     git_env = _stripped_host_env() if env is None else dict(env)
     git_env["GIT_CONFIG_GLOBAL"] = os.devnull
     git_env["GIT_CONFIG_NOSYSTEM"] = "1"

@@ -19,8 +19,8 @@ _LIB_DIR = Path(__file__).resolve().parent
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import isolation as iso  # noqa: E402
-import scenario_docker as docker  # noqa: E402
+import isolation as iso
+import scenario_docker as docker
 
 SubprocessRunner = Callable[..., subprocess.CompletedProcess]
 
@@ -529,15 +529,11 @@ def _prepare_isolated_git(
     quoted_git = shlex.quote(wrapper_git)
     quoted_snapshot = shlex.quote(wrapper_snapshot)
     quoted_worktree = shlex.quote(wrapper_worktree)
-    # Issue #357: the wrapper used to special-case the exact-argument forms
-    # `rev-parse --short HEAD` / `rev-parse HEAD` and fake their output to
-    # `source_commit`, while any other equivalent invocation (e.g. with a `-C`
-    # global option) fell through to this same `exec` line and returned the
-    # snapshot repository's real HEAD instead. That gave two contradictory
-    # "truths" for the same question depending on how the caller phrased the
-    # command, so an agent and an oracle disagreeing on invocation form could
-    # disagree on HEAD too. Always exec the real git against the snapshot so
-    # every invocation form resolves identically and consistently.
+    # Issue #357: never special-case or fake `rev-parse HEAD` to `source_commit`. Faking
+    # only some argument forms (not e.g. one with a `-C` global option) gives two
+    # contradictory answers to the same question depending on how the caller phrased it, so
+    # an agent and an oracle could disagree on HEAD. Always exec the real git against the
+    # snapshot so every invocation form resolves identically and consistently.
     wrapper_path.write_text(
         "#!/bin/sh\n"
         f'exec {quoted_git} --git-dir={quoted_snapshot} --work-tree={quoted_worktree} "$@"\n',

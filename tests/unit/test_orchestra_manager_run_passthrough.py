@@ -39,7 +39,6 @@ class TestFirstPositionalCommand:
 
 
 class TestSplitRunPassthrough:
-    # case 1: `run pkg script -- args`
     def test_run_passthrough_without_global_options(self) -> None:
         argv = ["run", "my-pkg", "my-script", "--", "--foo", "bar"]
 
@@ -48,7 +47,6 @@ class TestSplitRunPassthrough:
         assert parser_argv == ["run", "my-pkg", "my-script"]
         assert script_args == ["--foo", "bar"]
 
-    # case 2: `--orchestra-dir X run pkg script -- args`
     def test_run_passthrough_with_leading_orchestra_dir_option(self) -> None:
         argv = [
             "--orchestra-dir",

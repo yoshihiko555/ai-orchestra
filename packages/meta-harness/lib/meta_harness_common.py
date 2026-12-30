@@ -33,10 +33,6 @@ from typing import Any
 
 import yaml
 
-# ---------------------------------------------------------------------------
-# config
-# ---------------------------------------------------------------------------
-
 PACKAGE_NAME = "meta-harness"
 CONFIG_FILENAME = "meta-harness.yaml"
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
@@ -54,10 +50,8 @@ CONFIG_PATCH_TOOL_VALUES = frozenset({"codex", "antigravity", "claude-direct", "
 CONFIG_PATCH_MODEL_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 CONFIG_PATCH_DANGEROUS_SEGMENTS = frozenset({"__proto__", "constructor"})
 
-# Single Python-side source of truth for the Docker image defaults (Issue #307
-# review): previously duplicated as identical literals in this DEFAULTS dict,
-# scenario_docker_cli.py, and scenario_docker_image.py. Those two modules now
-# re-export these constants instead of repeating the literal strings. The
+# Single Python-side source of truth for the Docker image defaults;
+# scenario_docker_cli.py and scenario_docker_image.py re-export these constants. The
 # yaml config (config/meta-harness.yaml) is the config-data source of truth
 # and keeps its own copy of these values; parity is enforced by a test.
 DEFAULT_SCENARIO_IMAGE = "ai-orchestra/meta-harness-scenario:2.1.282"
@@ -143,7 +137,7 @@ DEFAULTS: dict[str, Any] = {
         "penalty_per_item": 5,
         "penalty_missing_report": 6,
     },
-    # Issue #378: the *effective* project default (config/meta-harness.yaml) moved to
+    # Issue #378: the *effective* project default (config/meta-harness.yaml) is
     # "cache_neutral_cost_usd", but this config-unreadable fallback intentionally stays
     # "total_cost_usd" — it must always resolve to a field every historical ledger
     # `cost` object actually has (cache_neutral_cost_usd is absent from pre-#378
@@ -359,10 +353,6 @@ def _meta_harness_config_is_corrupt(project_dir: str) -> bool:
     return _yaml_file_is_corrupt(base_path) or _yaml_file_is_corrupt(local_path)
 
 
-# ---------------------------------------------------------------------------
-# メインルート解決（Sec2-0）
-# ---------------------------------------------------------------------------
-
 GIT_TIMEOUT_SECONDS = 10
 
 
@@ -533,10 +523,6 @@ def build_candidate_manifest(
     return manifest
 
 
-# ---------------------------------------------------------------------------
-# store パス解決
-# ---------------------------------------------------------------------------
-
 STORE_SUBDIRS = ("candidates", "runs", "locks", "tmp", "rejected", "reports")
 
 # overlay/config-patch.json（存在する場合のみ）は overlay の facets/** コンテンツではなく
@@ -637,11 +623,6 @@ def legacy_frontier_path(main_root: Path, config: dict) -> Path:
 def now_iso() -> str:
     """現在時刻を ISO8601 で返す（date-time 形式）。"""
     return datetime.now().astimezone().isoformat(timespec="seconds")
-
-
-# ---------------------------------------------------------------------------
-# store I/O
-# ---------------------------------------------------------------------------
 
 
 def init_store(main_root: Path, config: dict) -> None:
@@ -1084,10 +1065,6 @@ def write_frontier_cache(
     os.replace(tmp_path, path)
 
 
-# ---------------------------------------------------------------------------
-# ledger 畳み込み（Sec1-2 状態畳み込み規則）
-# ---------------------------------------------------------------------------
-
 TERMINAL_STATUSES = frozenset({"promoted", "retired"})
 
 
@@ -1163,11 +1140,6 @@ def _fold_run_completed(state: dict) -> None:
         return
     if state["status"] in (None, "candidate"):
         state["status"] = "evaluated"
-
-
-# ---------------------------------------------------------------------------
-# スコアリングと Pareto frontier（Sec3-2, Sec3-5）
-# ---------------------------------------------------------------------------
 
 
 def quality_score(critical_pass_rate: float, penalty: float, config: dict) -> float:
@@ -1337,9 +1309,9 @@ def aggregate_run_points(
     if latest_non_holdout is None:
         return []
     latest_pair = (latest_non_holdout.get("suite_hash"), latest_non_holdout.get("evaluator_hash"))
-    # holdout run はここで完全に除外する（PR #162 レビュー指摘: holdout-only 候補が
-    # runs:0 の point として points に混入するのを防ぐ）。holdout run は元々
-    # `_summarize_candidate_runs` 内でも除外されていたため、集計結果への影響はない。
+    # holdout run はここで完全に除外する（holdout-only 候補が runs:0 の point として
+    # points に混入するのを防ぐ）。holdout run は `_summarize_candidate_runs` 内でも
+    # 除外されるため、集計結果への影響はない。
     matching = [
         e
         for e in run_events
@@ -1523,10 +1495,6 @@ def _dominates(a: dict, b: dict, target: str) -> bool:
     return a["quality_min"] > b["quality_min"]
 
 
-# ---------------------------------------------------------------------------
-# 最小限の JSON Schema 検証器（依存追加なし。Sec1 の 10 スキーマ向け実用サブセット）
-# ---------------------------------------------------------------------------
-
 _JSON_TYPE_MAP: dict[str, type | tuple[type, ...]] = {
     "string": str,
     "boolean": bool,
@@ -1704,11 +1672,6 @@ def _validate_object(
                 )
             )
     return errors
-
-
-# ---------------------------------------------------------------------------
-# overlay / config-patch 検証（Sec1-7, Sec1-8）
-# ---------------------------------------------------------------------------
 
 
 def validate_overlay(
@@ -2064,11 +2027,6 @@ def _load_known_agent_names(
     return frozenset(str(key) for key in agents)
 
 
-# ---------------------------------------------------------------------------
-# 排他制御（Sec2-3。store.lock は Phase 1a、evaluate.lock は Phase 1b で追加）
-# ---------------------------------------------------------------------------
-
-
 class LockAcquisitionError(RuntimeError):
     """store.lock / evaluate.lock が取得できない場合に送出する（CLI は exit 3）。"""
 
@@ -2131,21 +2089,14 @@ def _acquire_store_lock(lock_file: Path, ttl_seconds: float) -> str:
         try:
             fd = os.open(lock_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
-            # 【判断】PR #162 レビュー指摘 (FIX P1): staleness 判定と snapshot 取得を
-            # 別々のタイミングで行うと（旧実装: `_is_lock_stale()` で mtime を stat →
-            # 別途 `_read_lock_snapshot()` で内容+mtime を再取得）、この 2 回の読み取りの
-            # 間に別プロセスが lock を unlink + 再作成すると、stale と判定したのは古い
-            # lock なのに、実際に compare-and-delete するのは（2 回目の読み取りで得た）
-            # 新しい fresh な lock になってしまう。fresh lock は当然「自分自身の
-            # snapshot と一致」するため無条件に削除されてしまう（stale 判定を回避した
-            # fresh lock が奪取される）。
-            # 修正: snapshot（内容 + mtime）を 1 回だけ取得し、その snapshot 自身の mtime
-            # を根拠に staleness を判定する。判定に使った snapshot をそのまま
-            # `_unlink_if_unchanged` に渡すことで、判定対象と削除対象を常に同一の
-            # 読み取り結果に固定する（TOCTOU ウィンドウをこの関数内では作らない）。
+            # 【判断】snapshot（内容 + mtime）を 1 回だけ取得し、その snapshot 自身の mtime を根拠に
+            # staleness を判定する。判定と取得を別々の読み取り（mtime の stat → 内容の再読）にすると、
+            # その間に別プロセスが lock を unlink + 再作成した場合、stale と判定したのは古い lock
+            # なのに、2 回目に読んだ fresh な lock が「自分の snapshot と一致」して削除されてしまう。
+            # 判定に使った snapshot をそのまま `_unlink_if_unchanged` に渡し、判定対象と削除対象を
+            # 同一の読み取り結果に固定する（TOCTOU ウィンドウをこの関数内では作らない）。
             snapshot = _read_lock_snapshot(lock_file)
             if snapshot is None:
-                # 既に別プロセスが unlink 済み（lock 消滅）。次のループで再取得を試みる。
                 continue
             if not _is_snapshot_stale(snapshot, ttl_seconds):
                 raise LockAcquisitionError(
@@ -2184,11 +2135,6 @@ def _is_snapshot_stale(snapshot: tuple[str, float], ttl_seconds: float) -> bool:
     """
     _, mtime = snapshot
     return time.time() - mtime > ttl_seconds
-
-
-# ---------------------------------------------------------------------------
-# evaluate.lock（Sec2-3。`evaluate` コマンド全体を通して保持する PID + heartbeat 方式の長期 lock）
-# ---------------------------------------------------------------------------
 
 
 @contextmanager
@@ -2272,10 +2218,6 @@ def _touch_evaluate_lock(lock_file: Path) -> None:
     except FileNotFoundError:
         pass
 
-
-# ---------------------------------------------------------------------------
-# ID 採番（Sec1-1, Sec2-4）
-# ---------------------------------------------------------------------------
 
 CAND_ID_PATTERN = re.compile(r"^cand-[0-9]{8}-[0-9]{6}-[a-z0-9-]+$")
 _FALLBACK_SLUG = "manual"

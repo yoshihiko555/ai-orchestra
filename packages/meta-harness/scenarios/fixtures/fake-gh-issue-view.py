@@ -51,7 +51,7 @@ _KNOWN_FIXTURE_HASHES = frozenset(
 )
 
 
-_EXPECTED_ARGV_LENGTH = 5  # "issue" "view" "<number>" "--json" "<fields>"
+_EXPECTED_ARGV_LENGTH = 5
 
 
 def _parse_argv(args: list[str]) -> tuple[str, str] | None:

@@ -112,9 +112,6 @@ DEFAULT_DISTILL = {
 }
 
 
-# --- 設定 ---------------------------------------------------------------------
-
-
 def _str_list(value: object, default: list[str]) -> list[str]:
     if isinstance(value, list) and all(isinstance(item, str) for item in value):
         return list(value)
@@ -138,7 +135,8 @@ HARD_CAPS: dict[str, float] = {
     "repeat_threshold": 100,
     "repeat_threshold_test": 100,
 }
-# 環境変数の許可リストに書ける形（英大文字・数字・`_` と、末尾だけの `*`。全件を渡す `*` などは拒否する）。
+# 環境変数の許可リストに書ける形（英字で始まる 3 文字以上の英数字・`_` と、末尾だけの `*`。
+# 全件を渡す `*` などは拒否する）。
 _ENV_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]{2,}\*?")
 _UUID_LIKE = re.compile(r"[0-9A-Za-z-]{8,64}")
 
@@ -182,9 +180,6 @@ def resolve_distill_config(config: dict) -> dict:
     if not _MODEL_NAME.fullmatch(resolved["model"]):
         resolved["model"] = DEFAULT_DISTILL["model"]
     return resolved
-
-
-# --- 実行記録 -------------------------------------------------------------------
 
 
 def _append_jsonl(path: str, record: dict) -> None:
@@ -277,9 +272,6 @@ def previous_progress(log_dir: str, sid: str) -> Progress:
     return Progress(offset, uuids, last_ts)
 
 
-# --- 1 日の上限 -------------------------------------------------------------------
-
-
 def _today() -> str:
     return datetime.now(UTC).astimezone().date().isoformat()
 
@@ -302,9 +294,6 @@ def read_daily(log_dir: str) -> dict:
 
 def write_daily(log_dir: str, data: dict) -> None:
     store_lib.atomic_write(os.path.join(log_dir, DAILY_FILE), json.dumps(data))
-
-
-# --- 抜粋 -------------------------------------------------------------------------
 
 
 def build_excerpt(
@@ -339,9 +328,6 @@ def build_excerpt(
                 message.role, message.kind, signal_by_index.get(index, ""), text
             )
     return [rendered[index] for index in sorted(rendered)]
-
-
-# --- 教訓化セッションの呼び出し ---------------------------------------------------
 
 
 def claude_executable() -> str | None:
@@ -458,9 +444,6 @@ def _kill_group(process: subprocess.Popen) -> None:
         return
 
 
-# --- 出力の検査と台帳への追加 -------------------------------------------------------
-
-
 def validate_output(
     output: dict,
     masker: masking.Masker,
@@ -514,9 +497,6 @@ def append_lessons(
 
     store.append_events(build)
     return new_ids, merged_ids
-
-
-# --- 本体 ---------------------------------------------------------------------------
 
 
 def _session_failures(log_dir: str, sid: str, since_ts: str = "") -> list[dict]:
@@ -677,7 +657,7 @@ def _distill_locked(
     progress = {"transcript_offset": prepared.end_offset, "last_uuid": prepared.last_uuid}
     try:
         _call_and_store(context, cfg, run, prepared, masker, executable, progress)
-    except Exception:  # noqa: BLE001 - 回数を使った後の想定外の失敗も、終わりの記録を残して位置を進める
+    except Exception:  # 回数を使った後の想定外の失敗も、終わりの記録を残して位置を進める
         run.record("failed", "llm_error", **progress)
 
 
@@ -774,5 +754,5 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception:  # noqa: BLE001 - 切り離した処理。利用者のセッションには影響しない
+    except Exception:  # 切り離した処理。利用者のセッションには影響しない
         sys.exit(0)

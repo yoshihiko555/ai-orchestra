@@ -41,17 +41,16 @@ _hook_dir = os.path.dirname(os.path.abspath(__file__))
 if _hook_dir not in sys.path:
     sys.path.insert(0, _hook_dir)
 
-from log_common import find_project_root  # noqa: E402
-from quality_gate_config import (  # noqa: E402
+from log_common import find_project_root
+from quality_gate_config import (
     load_quality_gates_config,
     resolve_quality_gate_enabled,
 )
-from suggestion_common import claim_session_marker, is_subagent_context  # noqa: E402
+from suggestion_common import claim_session_marker, is_subagent_context
 
 DEFAULT_READ_LINE_THRESHOLD = 200
-DEFAULT_MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+DEFAULT_MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024
 
-# Bash で代替が望ましい先頭コマンド → 提案する代替ツール
 BASH_REPLACEMENTS: dict[str, str] = {
     "cat": "Read",
     "head": "Read (offset/limit 指定)",
@@ -61,7 +60,6 @@ BASH_REPLACEMENTS: dict[str, str] = {
     "rg": "Grep",
 }
 
-# grep / rg で重複していた案内文言を 1 テンプレートに集約（コマンド名のみ差し替え）。
 _GREP_LIKE_ADVICE_TEMPLATE = (
     "専用の Grep ツールがあればそれを使ってください。"
     "無ければ Bash の {cmd} のまま `-c`（件数）→ `-l`（ファイル名のみ）で先に絞り込み、"
@@ -86,7 +84,6 @@ _RG_FILES_MODE_ADVICE = (
     "無ければ `| head -n N` で件数に上限を付けるか `| wc -l` で件数だけ確認してください。"
 )
 
-# 検出時に剥がして次トークンを評価する単純なラッパー
 BASH_WRAPPER_PREFIXES: frozenset[str] = frozenset({"sudo", "time", "nice"})
 
 # shlex に渡す前に単語の範囲を確定し、単語の途中にある `#` をコメントと区別する。

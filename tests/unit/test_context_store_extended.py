@@ -18,11 +18,6 @@ _sanitize_agent_id = context_store._sanitize_agent_id
 MAX_MODIFIED_FILES = context_store.MAX_MODIFIED_FILES
 
 
-# ---------------------------------------------------------------------------
-# _sanitize_agent_id
-# ---------------------------------------------------------------------------
-
-
 class TestSanitizeAgentId:
     def test_returns_unknown_for_empty_string(self) -> None:
         assert _sanitize_agent_id("") == "unknown"
@@ -49,11 +44,6 @@ class TestSanitizeAgentId:
     def test_preserves_valid_characters(self) -> None:
         result = _sanitize_agent_id("backend-python-dev_v2")
         assert result == "backend-python-dev_v2"
-
-
-# ---------------------------------------------------------------------------
-# get_project_dir
-# ---------------------------------------------------------------------------
 
 
 class TestGetProjectDir:
@@ -102,7 +92,6 @@ class TestGetProjectDir:
     def test_falls_back_to_getcwd(self, monkeypatch: object) -> None:
         monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)  # type: ignore[attr-defined]
         result = get_project_dir({})
-        # os.getcwd() を返すことを確認
         import os
 
         assert result == os.getcwd()
@@ -113,29 +102,20 @@ class TestGetProjectDir:
         assert result == "/fallback"
 
 
-# ---------------------------------------------------------------------------
-# MAX_MODIFIED_FILES 上限
-# ---------------------------------------------------------------------------
-
-
 class TestModifiedFilesLimit:
     def test_limits_to_max_modified_files(self, tmp_path: Path) -> None:
-        # MAX_MODIFIED_FILES を超えるファイルを追加
         files = [f"src/file_{i}.py" for i in range(MAX_MODIFIED_FILES + 20)]
         update_working_context(str(tmp_path), {"modified_files": files})
 
         ctx_path = tmp_path / ".claude" / "context" / "shared" / "working-context.json"
         ctx = json.loads(ctx_path.read_text(encoding="utf-8"))
         assert len(ctx["modified_files"]) == MAX_MODIFIED_FILES
-        # 最新のファイルが保持される（末尾を切り取る）
         assert ctx["modified_files"][-1] == f"src/file_{MAX_MODIFIED_FILES + 19}.py"
 
     def test_incremental_additions_respect_limit(self, tmp_path: Path) -> None:
-        # まず MAX_MODIFIED_FILES - 5 件追加
         initial = [f"src/old_{i}.py" for i in range(MAX_MODIFIED_FILES - 5)]
         update_working_context(str(tmp_path), {"modified_files": initial})
 
-        # さらに 10 件追加（合計 MAX_MODIFIED_FILES + 5 → 上限で切り捨て）
         additional = [f"src/new_{i}.py" for i in range(10)]
         update_working_context(str(tmp_path), {"modified_files": additional})
 
@@ -144,14 +124,8 @@ class TestModifiedFilesLimit:
         assert len(ctx["modified_files"]) == MAX_MODIFIED_FILES
 
 
-# ---------------------------------------------------------------------------
-# cleanup_session — ロックファイル削除
-# ---------------------------------------------------------------------------
-
-
 class TestCleanupSessionLockFile:
     def test_removes_lock_file(self, tmp_path: Path) -> None:
-        # working-context を更新するとロックファイルが作られる
         update_working_context(str(tmp_path), {"current_phase": "test"})
         lock_path = tmp_path / ".claude" / "context" / "shared" / "working-context.json.lock"
         assert lock_path.is_file()
@@ -160,15 +134,8 @@ class TestCleanupSessionLockFile:
         assert not lock_path.exists()
 
     def test_handles_missing_lock_file(self, tmp_path: Path) -> None:
-        # ロックファイルがなくても例外にならない
         init_context_dir(str(tmp_path))
         cleanup_session(str(tmp_path))
-        # 例外なく完了すればOK
-
-
-# ---------------------------------------------------------------------------
-# update_working_context — 非リスト既存値の上書き
-# ---------------------------------------------------------------------------
 
 
 class TestUpdateWorkingContextEdgeCases:

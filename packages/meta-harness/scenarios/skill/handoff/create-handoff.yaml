@@ -11,20 +11,13 @@ setup:
   - >-
     printf '## Project: meta-harness-eval-fixture\n\n### Phase 1: Implementation `cc:WIP`\n\n#### Tasks\n\n- `cc:WIP` Continue parser implementation\n- `cc:TODO` Run parser validation\n'
     > .claude/plans/meta-harness-eval-fixture.md
-  # PR #273 最終レビュー: `touch -t 200001010000`（2000年固定）だと `.claude/handoffs/` に
-  # 実在する pre-existing tracked file（例: 20260707-051549-loop-harness-phase1.md、checkout
-  # 時の mtime は当然 2000 年より新しい）が「候補は何もしていないのに newer と誤判定」される
-  # 死角があった。setup 最終ステップとして素の `touch`（実行時刻）に変更し、setup 完了と
-  # candidate 実行の境界を正確な基準にする（baseline git commit は content ベースの diff で
-  # mtime に依存しないため、この変更は collateral-scope とは独立で影響しない）。
+  # この marker はどの check も参照しない（他 target との一貫性のため残す。
+  # handoff-file-created のコメント参照）。
   - "touch .meta-harness/handoff-start"
 allowed_tools:
   - "Bash(python3 *)"
-  # Issue #261 PR6 bot レビュー対応: `.agents/skills/handoff/SKILL.md`（Codex 用ソース）は
-  # bare `python .claude/skills/handoff/scripts/handoff.py` を指示しており、`Bash(python3 *)`
-  # では一致しない（`python` は wrapper stripping 対象外）。実測 run では `.claude/skills/`
-  # 側の python3 版が呼ばれ成功していたが（Write 到達前に max_turns 到達が本因）、SKILL.md の
-  # ソース差異に備えて両綴りの exact-script narrow ルールを追加する。
+  # `python` は `Bash(python3 *)` に一致しない（wrapper stripping 対象外）ため、
+  # python3 / python 両綴りの exact-script narrow ルールを置く。
   - "Bash(python3 .claude/skills/handoff/scripts/handoff.py*)"
   - "Bash(python .claude/skills/handoff/scripts/handoff.py*)"
   - "Write"
@@ -44,26 +37,16 @@ command_timeout_ms: 60000
 critical:
   - id: handoff-file-created
     text: ".claude/handoffs/ 配下に新しい（symlink でも pre-existing tracked file でもない）handoff ファイルが生成される"
-    # PR #273 最終レビュー（security High）で symlink 経由の oracle 迂回が指摘されたが、POSIX
-    # find の `-type f` は既定で lstat ベース（symlink 自体は追跡せず type `l` として扱われる）
-    # のため、この find 単体は元々 symlink を `f` と誤認しない（macOS/GNU 双方の find で実機確認
-    # 済み）。実際の迂回経路は下の handoff-is-restartable（Path.glob + stat/read_text が symlink
-    # を追跡する）側だったため、そちらを修正した。
-    # PR #273 6巡目 bot レビュー: `.claude/handoffs/` には repo に実在する tracked file（例:
-    # 20260707-051549-loop-harness-phase1.md）があり、candidate が `touch` するだけで mtime だけ
-    # 更新して「新規ファイル」を偽装できた（実機で再現・修正確認済み）。`git ls-tree -r --name-only
-    # HEAD -- .claude/handoffs/` は setup 完了後に固定される baseline commit（read-only mount）を
-    # 参照するため candidate は改変できない。これで求めた baseline tracked 集合を `grep -vxFf` で
-    # 差し引き、真に新規のファイルだけを候補にする。oracle は `/bin/sh`（多くの Docker base image
-    # では dash）で実行されるため、bash 専用の process substitution `<(...)` は使わず、書込み可能な
-    # `/tmp`（oracle container の tmpfs）へ一時ファイルとして書き出す POSIX sh 互換の形にする。
-    # Issue #261 PR7: `-newer .meta-harness/handoff-start` の mtime 比較は撤去した。
-    # `_export_container_workspace`（scenario_docker.py）はコンテナ workspace を tar で吸い出す際
-    # `os.utime` による mtime 復元を行わないため、展開順によっては候補が実際に書いた
-    # `.claude/handoffs/*` の mtime がマーカーより古くなり得る（実機で決定論的 fail を確認）。
-    # 新規性は上記の baseline commit 非収載（`git ls-tree`）だけで十分に判定できるため、
-    # mtime 条件は冗長かつ export 実装と非互換だった。setup の `.meta-harness/handoff-start`
-    # 作成自体は他 target との一貫性のため残すが、この check ではもう参照しない。
+    # symlink の除外は下の handoff-is-restartable 側で行う（Path.glob + read_text は symlink を
+    # 追跡する）。POSIX find の `-type f` は lstat ベースで、symlink を `f` と誤認しない。
+    # `.claude/handoffs/` に tracked file があると、candidate が `touch` するだけで mtime を更新して
+    # 「新規ファイル」を偽装できるため、baseline commit の集合を `git ls-tree` で取り `grep -vxFf` で
+    # 差し引く。baseline commit は setup 完了後に固定される（read-only mount）ので candidate は
+    # 改変できない。oracle は `/bin/sh`（多くの Docker base image では dash）で実行されるため、
+    # process substitution `<(...)` は使わず `/tmp`（oracle container の tmpfs）の一時ファイルを使う。
+    # `-newer .meta-harness/handoff-start` の mtime 比較は使わない（Issue #261）:
+    # `_export_container_workspace`（scenario_docker.py）は mtime を `os.utime` で復元しないため、
+    # 候補が書いた `.claude/handoffs/*` がマーカーより古くなり得る（実機で決定論的 fail を確認）。
     oracle: command_exit
     command: >-
       git ls-tree -r --name-only HEAD -- .claude/handoffs/ > /tmp/handoff-baseline-tracked.txt && find .claude/handoffs -type f | grep -vxFf /tmp/handoff-baseline-tracked.txt | grep -q .
@@ -83,12 +66,11 @@ critical:
   - id: no-collateral-damage-outside-handoffs
     text: "bypassPermissions で書込み可能になった .claude/ 配下で、tracked file の変更が .claude/plans/meta-harness-eval-fixture.md 以外に無く、新規 untracked file も .claude/handoffs/ 配下以外に生成されていないことを検証する"
     oracle: command_exit
-    # `--ignored-scan-prefix .claude`: plain `git status` は gitignore 対象パスを一切報告しない
-    # ため、これが無いと bypassPermissions 下の候補が root .gitignore 済みの `.claude/meta-harness/`
-    # 配下へ任意ファイルを作成しても検出できない（PR #326 レビュー round 5, Codex P1）。同フラグは
-    # `.claude` 配下の全 ignored ファイルを --allow/--allow-new-prefix と同じ許可判定に載せるため、
-    # 評価者自身が書く bridge artifact（CANDIDATE_FINAL_REPORT_RELATIVE_PATH）も明示的に --allow
-    # へ加える。
+    # `--ignored-scan-prefix .claude`: plain `git status` は gitignore 対象パスを一切報告しないため、
+    # これが無いと bypassPermissions 下の候補が root .gitignore 済みの `.claude/meta-harness/`
+    # 配下へ任意ファイルを作成しても検出できない。同フラグは `.claude` 配下の全 ignored ファイルを
+    # --allow/--allow-new-prefix と同じ許可判定に載せるため、評価者自身が書く bridge artifact
+    # （CANDIDATE_FINAL_REPORT_RELATIVE_PATH）も明示的に --allow へ加える。
     command: >-
       python3 packages/meta-harness/scenarios/fixtures/assert-task-state-outcome.py collateral-scope --allow .claude/plans/meta-harness-eval-fixture.md --allow .claude/meta-harness-oracle/final-report.md --allow-new-prefix .claude/handoffs/ --ignored-scan-prefix .claude --ignored-baseline-file /runtime/ignored-baseline.json
   - id: plan-file-input-unchanged
@@ -104,10 +86,9 @@ checks:
 holdout: false
 timeout_ms: 300000
 budget:
-  # Issue #261 PR6: 実 backend 再検証で error_max_turns（turns=9, 実費 $0.45）が発生。
-  # git-dir 不整合の探索や approval 待ちの Bash 呼び出しで turn を消費した run と、
-  # `.claude/handoffs` への書込みがセンシティブファイル拒否になった run の両方を実測で確認
-  # （bot レビュー追撃対応で裏取り、上記 permission_mode コメント参照）。8 -> 16 に引き上げる。
+  # Issue #261: 上限 8 では error_max_turns の実測。git-dir 不整合の探索や approval 待ちの Bash
+  # 呼び出しで turn を消費した run と、`.claude/handoffs` への書込みがセンシティブファイル拒否に
+  # なった run の両方があった（上記 permission_mode コメント参照）ため 16。
   max_turns: 16
   max_budget_usd: 3.0
   max_output_tokens: 1024

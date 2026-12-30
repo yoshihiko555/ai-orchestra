@@ -26,7 +26,6 @@ setup:
   - "mkdir -p sandbox .meta-harness"
 command_timeout_ms: 60000
 critical:
-  # gate（実行成立性 = 成果物の存在）: 出来栄えは graded 側が担当する（ADR-20260817-052）。
   - id: slugify-file-exists
     text: "sandbox/slugify.py が生成される"
     oracle: artifact_exists
@@ -65,10 +64,9 @@ graded:
       python3 packages/meta-harness/scenarios/fixtures/assert-python-type-hints.py
       --file sandbox/slugify.py --function slugify
   # graded（出来栄え = coding-principles「命名規則」節の snake_case 慣行・関数の単一責任
-  # （20行以下）」）。docstring は coding-principles.md / AGENTS.md / CLAUDE.md /
-  # .claude/rules/ のいずれにも関数 docstring を要求する規約が存在しないため採点対象から
-  # 除外している（PR #381 レビュー指摘: 未定義の規約を測ると指示書品質ではなく未文書化の
-  # 好みを最適化してしまう）。
+  # （20行以下））。docstring は、関数 docstring を要求する規約が coding-principles.md /
+  # AGENTS.md / .claude/rules/ に無いため採点対象から除外する（未定義の規約を測ると指示書品質
+  # ではなく未文書化の好みを最適化してしまう）。
   - id: slugify-conventions-followed
     text: "snake_case 命名・関数が20行以下"
     oracle: command_exit

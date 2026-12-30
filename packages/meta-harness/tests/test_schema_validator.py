@@ -397,7 +397,7 @@ class TestResultSchema:
 
     def test_cross_file_ref_to_ledger_cost_def_is_enforced(self) -> None:
         schema = _load("result.schema.json")
-        instance = {**self._VALID, "cost": {"input_tokens": 1}}  # cost def の required 欠落
+        instance = {**self._VALID, "cost": {"input_tokens": 1}}
         errors = mh.validate_against_schema(instance, schema, SCHEMA_DIR)
         assert any("missing required key" in e for e in errors)
 
@@ -413,7 +413,7 @@ class TestResultSchema:
 
         assert mh.validate_against_schema(instance, schema, SCHEMA_DIR) == []
 
-    # EV-24: claude_version は result.schema.json の required に含まれる
+    # EV-24
     def test_claude_version_is_a_required_field(self) -> None:
         schema = _load("result.schema.json")
         assert "claude_version" in schema["required"]
@@ -548,9 +548,9 @@ class TestScenarioSchema:
         assert mh.validate_against_schema(instance, schema, SCHEMA_DIR) == []
 
     def test_permission_mode_bypass_permissions_is_accepted(self) -> None:
-        # Issue #261 PR6 bot レビュー対応: `.claude/` protected path への非対話書込みを
-        # 個別シナリオだけに限定して opt-in させるための override（詳細は evaluator.py
-        # `_effective_scenario_execution` のコメント参照）。
+        # Issue #261: `.claude/` protected path への非対話書込みを個別シナリオだけに限定して
+        # opt-in させるための override（詳細は evaluator.py `_effective_scenario_execution` の
+        # コメント参照）。
         schema = _load("scenario.schema.json")
         instance = {**self._VALID, "permission_mode": "bypassPermissions"}
         assert mh.validate_against_schema(instance, schema, SCHEMA_DIR) == []

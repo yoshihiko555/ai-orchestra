@@ -242,11 +242,9 @@ def check_type_hints(source: str, *, filename: str, required_functions: list[str
         positional = [*args.posonlyargs, *args.args, *args.kwonlyargs]
         variadic = [a for a in (args.vararg, args.kwarg) if a is not None]
         # Only the function's leading positional parameter can ever be an implicitly-bound
-        # `self`/`cls` receiver (PR #381 review, round 3 introduced the is_method exemption;
-        # round 5 (P2) scoped it to this leading position only) -- naming a *later* parameter,
-        # a keyword-only parameter, or a variadic `*args`/`**kwargs` catch-all `self`/`cls` does
-        # not make Python implicitly bind anything to it, so those still require an explicit
-        # annotation like any other parameter.
+        # `self`/`cls` receiver -- naming a *later* parameter, a keyword-only parameter, or a
+        # variadic `*args`/`**kwargs` catch-all `self`/`cls` does not make Python implicitly bind
+        # anything to it, so those still require an explicit annotation like any other parameter.
         leading_positional = (
             args.posonlyargs[0] if args.posonlyargs else (args.args[0] if args.args else None)
         )

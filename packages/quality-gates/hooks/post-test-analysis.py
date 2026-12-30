@@ -41,14 +41,14 @@ for _candidate in [
     if _candidate and os.path.isdir(_candidate) and _candidate not in sys.path:
         sys.path.insert(0, _candidate)
 
-from event_logger import (  # noqa: E402
+from event_logger import (
     emit_event,
     load_trace_state,
     resolve_project_root_from_hook_data,
 )
-from failure_detector import analyze  # noqa: E402
-from log_common import find_project_root  # noqa: E402
-from quality_gate_config import (  # noqa: E402
+from failure_detector import analyze
+from log_common import find_project_root
+from quality_gate_config import (
     DEFAULT_TEST_GATE_STATE,
     get_project_state_key,
     load_project_scoped_state,
@@ -57,14 +57,12 @@ from quality_gate_config import (  # noqa: E402
     resolve_state_path,
     save_project_scoped_state,
 )
-from secret_masking import mask_secrets  # noqa: E402
+from secret_masking import mask_secrets
 
-# quality_gate.block_on_failed_test の既定値。2026-07-03 人間レビュー裁定
-# (docs/evaluation/quality-gates.md EV-11/12/19) により、明示的な opt-out
-# (`false`) が無い限りテスト失敗時は既定でブロックする。
+# quality_gate.block_on_failed_test の既定値。明示的な opt-out (`false`) が無い限り、
+# テスト失敗時は既定でブロックする（docs/evaluation/quality-gates.md EV-11/12/19）。
 BLOCK_ON_FAILED_TEST_DEFAULT = True
 
-# Test command patterns
 TEST_COMMAND_PATTERNS = [
     r"\bpytest\b",
     r"\bnpm\s+test\b",
@@ -95,7 +93,6 @@ def extract_failure_summary(output: str) -> str:
     """Extract a brief summary of the test failure."""
     lines = output.split("\n")
 
-    # Look for lines containing failure information
     failure_lines = []
     for line in lines:
         if any(
@@ -245,7 +242,6 @@ def main():
         raw_project_dir = data.get("cwd", "") or os.environ.get("CLAUDE_PROJECT_DIR", "")
         project_dir = find_project_root(raw_project_dir) if raw_project_dir else find_project_root()
 
-        # Only process Bash tool calls
         if tool_name != "Bash":
             sys.exit(0)
 
@@ -254,7 +250,6 @@ def main():
 
         command = tool_input.get("command", "")
 
-        # Check if this is a test command
         if not is_test_command(command):
             sys.exit(0)
 
@@ -268,11 +263,9 @@ def main():
         analysis_failed = not gate_passed
         detected_by = failure.get("detected_by") if failure else None
 
-        # Read quality-gates.json once and reuse it for record_test_result's
-        # load+save pair and (when project_dir resolutions agree)
-        # emit_quality_gate_event's quality_gate lookup, instead of reading
-        # it independently up to 3x per invocation (Issue #154 review:
-        # architecture-reviewer).
+        # Read quality-gates.json once and reuse it for record_test_result's load+save pair and
+        # (when project_dir resolutions agree) emit_quality_gate_event's quality_gate lookup,
+        # instead of reading it independently up to 3x per invocation.
         config = load_quality_gates_config(project_dir)
 
         # EV-21: quality_gate.enabled=false のときは提案・警告・ブロック・audit
@@ -284,7 +277,6 @@ def main():
         if not resolve_quality_gate_enabled(quality_gate):
             sys.exit(0)
 
-        # Record test result to shared state (success resets counters)
         record_test_result(command, gate_passed, project_dir, config=config)
 
         # emit_quality_gate_event resolves its own project_dir via
@@ -314,14 +306,11 @@ def main():
             )
             sys.exit(2)
 
-        # If tests passed, no further action needed
         if not analysis_failed:
             sys.exit(0)
 
-        # EV-21: quality_gate.enabled=false のときは、この Codex 提案
-        # （additionalContext）も含め全動作を行わない。このチェックは
-        # 関数冒頭（record_test_result より前）で既に行っているため
-        # ここでは再実施しない（disabled ならここに到達する前に return 済み）。
+        # EV-21: quality_gate.enabled=false ならこの Codex 提案（additionalContext）も出さない。
+        # record_test_result より前で return 済みのため、ここでは再確認しない。
 
         # EV-22: additionalContext に埋め込む前に秘匿情報をマスクする。
         failure_summary = mask_secrets(extract_failure_summary(output))

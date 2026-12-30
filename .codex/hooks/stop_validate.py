@@ -53,8 +53,7 @@ UNTRUSTED_VALIDATION_MESSAGE = (
 TOTAL_BUDGET_SECONDS = 540
 BUDGET_EXCEEDED_MESSAGE = "skipped: validation time budget exceeded"
 
-# Mirrors packages/codex-harness/codex/hooks/user_prompt_secret_scan.py
-# SECRET_PATTERNS and packages/codex-harness/scripts/harness_common.py
+# Mirrors packages/codex-harness/scripts/harness_common.py
 # REDACTION_PATTERNS. Kept as a separate constant (not a shared import) so
 # this distributed hook file has no dependency on scripts/ at runtime.
 _MIN_TOKEN_LENGTH = 20
@@ -74,6 +73,10 @@ REDACTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         re.compile(rf"\bgithub_pat_[A-Za-z0-9_]{{{_MIN_TOKEN_LENGTH},}}"),
     ),
     ("API key (sk- prefix)", re.compile(rf"\bsk-[A-Za-z0-9]{{{_MIN_GENERIC_KEY_LENGTH},}}")),
+    (
+        "meta-harness broker run token (mh-)",
+        re.compile(rf"\bmh-[A-Za-z0-9_-]{{{_MIN_TOKEN_LENGTH},}}"),
+    ),
     (
         "PEM private key block",
         re.compile(r"-----BEGIN[ A-Z]*PRIVATE KEY-----[\s\S]*?-----END[ A-Z]*PRIVATE KEY-----"),

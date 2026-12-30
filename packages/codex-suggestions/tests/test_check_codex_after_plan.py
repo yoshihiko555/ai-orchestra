@@ -9,9 +9,6 @@ check_codex_after_plan = load_module(
 )
 
 
-# --- is_plan_agent_task ---
-
-
 def test_is_plan_agent_task_false_for_empty_input() -> None:
     assert not check_codex_after_plan.is_plan_agent_task({})
 
@@ -40,9 +37,6 @@ def test_is_plan_agent_task_true_for_subagent_type_only() -> None:
     assert check_codex_after_plan.is_plan_agent_task(
         {"subagent_type": "planner", "prompt": "何でも"}
     )
-
-
-# --- main (stdout/exit-code integration) ---
 
 
 def _run_main_with_stdin(data: dict) -> tuple[str, str | int]:
@@ -252,8 +246,7 @@ def test_main_skips_plan_substring_prompt(monkeypatch) -> None:
     assert stdout == ""
 
 
-# --- EV-15: package fallback config を project opt-in 扱いしない
-# (Issue #129 PR #247 レビュー指摘の回帰テスト) ---
+# EV-15
 
 
 def test_main_no_output_when_only_package_fallback_config_exists(tmp_path, monkeypatch) -> None:

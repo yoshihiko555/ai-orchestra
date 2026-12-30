@@ -88,7 +88,6 @@ def test_ev49_traversal_and_symlink_escape_fall_back_to_default(
 def test_ev49_non_mapping_storage_or_non_string_logs_dir_falls_back_to_default(
     project, monkeypatch, storage
 ):
-    # local.yaml の型違い（v1 の storage の書き損じなど）で CLI がスタックトレースにならない
     monkeypatch.setattr(se, "_resolve_log_root_cached", lambda path: str(project))
     config = {"storage": storage}
     assert se.logs_dir(str(project), config) == str(project / ".claude/logs/skill-evolution")

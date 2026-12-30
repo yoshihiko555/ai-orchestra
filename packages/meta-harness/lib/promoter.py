@@ -25,10 +25,10 @@ _SCHEMA_DIR = _PACKAGE_DIR / "schemas"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import evaluator as ev  # noqa: E402
-import meta_harness_common as mh  # noqa: E402
-import proposer_security as psec  # noqa: E402
-import skill_targets  # noqa: E402
+import evaluator as ev
+import meta_harness_common as mh
+import proposer_security as psec
+import skill_targets
 
 MAIN_REF = "origin/main"
 BUILD_TIMEOUT_SECONDS = 300
@@ -44,7 +44,7 @@ ROUTING_CONFIG_PATCH_FILE = "agent-routing/cli-tools.yaml"
 ROUTING_CONFIG_SSOT_RELATIVE = ev.ROUTING_CONFIG_SSOT_RELATIVE
 ROUTING_CONFIG_MIRROR_RELATIVE = Path(".claude/config/agent-routing/cli-tools.yaml")
 META_HARNESS_SCHEMA_RELATIVE = Path("packages/meta-harness/schemas")
-# orchestra-manager.py:1409-1413 の `facet build --target` choices と一致させる（fail-closed 判定用）。
+# orchestra-manager.py の `facet build --target` choices と一致させる（fail-closed 判定用）。
 FACET_BUILD_TARGET_CHOICES = ("claude", "codex")
 CHANGELOG_RELATIVE = Path("CHANGELOG.md")
 CHANGELOG_UNRELEASED_HEADING = "## [Unreleased]"
@@ -538,10 +538,10 @@ def _evaluation_covers_current_holdouts(
         except (OSError, ValueError, ev.yaml.YAMLError):
             return False
         if not expected:
-            # A suite with zero holdout scenarios by design (e.g. `claude-harness` today) has
-            # nothing to cover, so it is vacuously satisfied. `skill:` suites always have
-            # holdout >= 1 enforced by `validate_target_suite`, so `expected` can only be empty
-            # here for suites that legitimately have no holdout scenarios at all.
+            # A suite with zero holdout scenarios by design has nothing to cover, so it is
+            # vacuously satisfied. `skill:` suites always have holdout >= 1 enforced by
+            # `validate_target_suite`, so `expected` can only be empty here for suites that
+            # legitimately have no holdout scenarios at all.
             continue
         event_type = "run_completed" if suite_id == target else "regression_run_completed"
         matching = [
@@ -1432,7 +1432,6 @@ def _insert_unreleased_changed_entry(text: str, entry_line: str) -> str:
         lines = _ensure_trailing_newline_before(lines, insert_at)
         new_lines = lines[:insert_at] + [entry_line] + lines[insert_at:]
         return "".join(new_lines)
-    # `### Changed` セクションがまだ無い場合は Unreleased セクション末尾に新設する。
     insert_at = section_end
     while insert_at > unreleased_idx + 1 and lines[insert_at - 1].strip() == "":
         insert_at -= 1

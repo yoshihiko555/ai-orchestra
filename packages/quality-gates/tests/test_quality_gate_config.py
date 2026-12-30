@@ -99,11 +99,6 @@ def test_resolve_state_path_uses_local_state_dir(
     assert resolved == str(tmp_path / ".claude" / "custom-state" / "state.json")
 
 
-# ---------------------------------------------------------------------------
-# resolve_quality_gate_enabled
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_quality_gate_enabled_defaults_to_true_when_key_missing() -> None:
     assert quality_gate_config.resolve_quality_gate_enabled({}) is True
 
@@ -114,11 +109,6 @@ def test_resolve_quality_gate_enabled_respects_false() -> None:
 
 def test_resolve_quality_gate_enabled_respects_true() -> None:
     assert quality_gate_config.resolve_quality_gate_enabled({"enabled": True}) is True
-
-
-# ---------------------------------------------------------------------------
-# get_project_state_key
-# ---------------------------------------------------------------------------
 
 
 def test_get_project_state_key_prefers_git_common_dir(monkeypatch) -> None:
@@ -153,11 +143,6 @@ def test_get_project_state_key_falls_back_to_project_dir(monkeypatch) -> None:
     key = quality_gate_config.get_project_state_key("/not-a-repo")
 
     assert key == "/not-a-repo"
-
-
-# ---------------------------------------------------------------------------
-# resolve_state_path (cwd normalization)
-# ---------------------------------------------------------------------------
 
 
 def test_resolve_state_path_anchors_at_repo_root_from_subdir_cwd(tmp_path) -> None:
@@ -203,11 +188,6 @@ def test_resolve_state_path_sanitizes_absolute_filename(tmp_path) -> None:
     assert resolved == str(tmp_path / ".claude" / "state" / "passwd")
 
 
-# ---------------------------------------------------------------------------
-# load_project_scoped_state / save_project_scoped_state
-# ---------------------------------------------------------------------------
-
-
 def test_load_project_scoped_state_returns_default_when_missing(tmp_path) -> None:
     state_file = tmp_path / "state.json"
     default_state = {"count": 0, "items": []}
@@ -215,7 +195,6 @@ def test_load_project_scoped_state_returns_default_when_missing(tmp_path) -> Non
     loaded = quality_gate_config.load_project_scoped_state(state_file, "project-a", default_state)
 
     assert loaded == default_state
-    # Ensure the returned dict is a copy, not the same object as default_state.
     loaded["count"] = 99
     assert default_state["count"] == 0
 
@@ -245,11 +224,6 @@ def test_project_scoped_state_is_isolated_between_projects(tmp_path) -> None:
 
     loaded_a = quality_gate_config.load_project_scoped_state(state_file, "project-a", default_state)
     assert loaded_a == {"count": 5, "items": ["a.py"]}
-
-
-# ---------------------------------------------------------------------------
-# update_project_scoped_state
-# ---------------------------------------------------------------------------
 
 
 def test_update_project_scoped_state_mutates_and_persists(tmp_path) -> None:

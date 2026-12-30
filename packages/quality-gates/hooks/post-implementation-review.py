@@ -41,8 +41,8 @@ else:
     if str(_fallback_core_hooks) not in sys.path:
         sys.path.insert(0, str(_fallback_core_hooks))
 
-from log_common import find_project_root  # noqa: E402
-from quality_gate_config import (  # noqa: E402
+from log_common import find_project_root
+from quality_gate_config import (
     get_project_state_key,
     load_project_scoped_state,
     load_quality_gates_config,
@@ -52,16 +52,13 @@ from quality_gate_config import (  # noqa: E402
     update_project_scoped_state,
 )
 
-# Session state filename for tracking modifications. The actual path is
-# resolved per-project via quality_gate_config.resolve_state_path().
 STATE_FILENAME = "post-implementation-review.json"
 
 # Thresholds for triggering review suggestion
 FILE_THRESHOLD = 3
 LINE_THRESHOLD = 100
 
-# How long a review suggestion stays "already suggested" before it can fire again.
-REVIEW_SUGGESTION_TTL_SECONDS = 24 * 60 * 60  # 24 hours
+REVIEW_SUGGESTION_TTL_SECONDS = 24 * 60 * 60
 
 _DEFAULT_IMPL_REVIEW_STATE: dict = {
     "files": [],
@@ -114,14 +111,12 @@ def main():
         data = json.load(sys.stdin)
         tool_name = data.get("tool_name", "")
 
-        # Only process Edit/Write tool calls
         if tool_name not in ("Edit", "Write"):
             sys.exit(0)
 
         tool_input = data.get("tool_input", {})
         file_path = tool_input.get("file_path", "")
 
-        # Skip non-code files
         code_extensions = {".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java"}
         if not any(file_path.endswith(ext) for ext in code_extensions):
             sys.exit(0)
@@ -137,7 +132,6 @@ def main():
         if not resolve_quality_gate_enabled(quality_gate):
             sys.exit(0)
 
-        # Calculate lines changed
         content = tool_input.get("content", "") or tool_input.get("new_string", "")
         lines_changed = count_lines(content)
 
@@ -153,7 +147,6 @@ def main():
             state["total_lines"] += lines_changed
 
             if should_suggest_review(state):
-                # Capture pre-reset counts for the message before clearing the window.
                 suggestion["triggered"] = True
                 suggestion["file_count"] = len(set(state["files"]))
                 suggestion["total_lines"] = state["total_lines"]

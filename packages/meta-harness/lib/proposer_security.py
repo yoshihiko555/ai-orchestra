@@ -24,7 +24,7 @@ _LIB_DIR = Path(__file__).resolve().parent
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import redaction  # noqa: E402
+import redaction
 
 DETECTOR_CANARY = "L2_canary"
 DETECTOR_SECRET_SCAN = "L3_secret_scan"

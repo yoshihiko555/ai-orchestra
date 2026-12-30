@@ -17,11 +17,6 @@ codex_plan = load_module(
 )
 
 
-# ======================================================================
-# check-codex-before-write.py
-# ======================================================================
-
-
 class TestValidateInput:
     """validate_input のテスト。"""
 
@@ -347,11 +342,6 @@ class TestCodexWriteMain:
         captured = capsys.readouterr()
         output = json.loads(captured.out)
         assert "Codex Suggestion" in output["hookSpecificOutput"]["additionalContext"]
-
-
-# ======================================================================
-# check-codex-after-plan.py
-# ======================================================================
 
 
 class TestIsPlanAgentTask:

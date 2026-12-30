@@ -24,8 +24,6 @@ cli = load_module("codd_cli", "packages/codd/scripts/codd.py")
 BASE_CONFIG = {
     "enabled": True,
     "scope": {"include": ["docs/**/*.md"], "exclude": []},
-    # code/test は Issue #98（コード⇔ドキュメントのトレーサビリティ）で追加された kind。
-    # code_scope 自体は既定で空（opt-in）のため、この語彙追加だけでは既存テストに影響しない。
     "kinds": ["requirement", "design", "adr", "plan", "rule", "instruction", "code", "test"],
     "relations": ["derives_from", "refines", "implements", "references", "supersedes"],
     "roots": ["requirement", "instruction"],
@@ -80,11 +78,6 @@ def _write(root: Path, rel: str, content: str) -> Path:
     return path
 
 
-# ---------------------------------------------------------------------------
-# scan / graph 永続化
-# ---------------------------------------------------------------------------
-
-
 def test_scan_project_builds_graph(tmp_path) -> None:
     _write(tmp_path, "docs/req.md", _doc("req:r", "requirement"))
     _write(
@@ -116,7 +109,6 @@ def test_scan_respects_exclude(tmp_path) -> None:
 
 
 def test_scan_respects_recursive_exclude_glob(tmp_path) -> None:
-    # exclude も Path.glob で解決するため、`**` 再帰 glob が直下・ネスト両方を除外する。
     _write(tmp_path, "docs/a.md", _doc("design:a", "design"))
     _write(tmp_path, "docs/sub/b.md", _doc("design:b", "design"))
     _write(tmp_path, "guides/c.md", _doc("design:c", "design"))
@@ -140,11 +132,6 @@ def test_write_graph_jsonl_roundtrip(tmp_path) -> None:
     records = [json.loads(line) for line in out.read_text().splitlines() if line.strip()]
     assert records[0]["node_id"] == "design:d"
     assert records[0]["depends_on"] == [{"id": "req:r", "relation": "derives_from"}]
-
-
-# ---------------------------------------------------------------------------
-# validate 検査
-# ---------------------------------------------------------------------------
 
 
 def _checks(result, config, root) -> dict[str, list]:
@@ -212,7 +199,6 @@ def test_validate_unknown_kind_and_relation_and_status(tmp_path) -> None:
 
 
 def test_validate_unknown_flags_empty_status(tmp_path) -> None:
-    # status: 欠落（空）も unknown error 扱い（5 プロパティ必須）。
     doc = "---\ncodd:\n  node_id: design:s\n  kind: design\n---\n# body\n"
     _write(tmp_path, "docs/s.md", doc)
     result = cli.scan_project(tmp_path, _config())
@@ -231,7 +217,7 @@ def test_validate_unknown_flags_empty_node_id(tmp_path) -> None:
 
 
 def test_validate_unknown_flags_node_id_without_colon(tmp_path) -> None:
-    # EV-12: node_id は `<kind>:<file-slug>` 形式。コロンが無ければ unknown error。
+    # EV-12
     doc = (
         "---\ncodd:\n  node_id: designwithoutcolon\n  kind: design\n  status: draft\n---\n# body\n"
     )
@@ -244,8 +230,7 @@ def test_validate_unknown_flags_node_id_without_colon(tmp_path) -> None:
 
 
 def test_validate_unknown_flags_kind_node_id_prefix_mismatch(tmp_path) -> None:
-    # EV-12: kind は正しい語彙だが node_id のプレフィックスが kind と対応しない
-    # （例: kind=requirement なのに node_id は "design:" プレフィックス）。
+    # EV-12
     _write(tmp_path, "docs/req.md", _doc("design:mismatched", "requirement"))
     result = cli.scan_project(tmp_path, _config())
     grouped = _checks(result, _config(), tmp_path)
@@ -255,8 +240,7 @@ def test_validate_unknown_flags_kind_node_id_prefix_mismatch(tmp_path) -> None:
 
 
 def test_validate_accepts_requirement_abbreviated_req_prefix(tmp_path) -> None:
-    # EV-12: requirement kind は "req" プレフィックスへ略記される（設計 4.3 の表）。
-    # これは不一致ではなく正常系として通ること。
+    # EV-12
     _write(tmp_path, "docs/req.md", _doc("req:coherence-guardrail", "requirement"))
     result = cli.scan_project(tmp_path, _config())
     grouped = _checks(result, _config(), tmp_path)
@@ -264,14 +248,12 @@ def test_validate_accepts_requirement_abbreviated_req_prefix(tmp_path) -> None:
 
 
 def test_validate_unmapped_custom_kind_skips_prefix_check(tmp_path) -> None:
-    # Codex レビュー反映: config.kinds に NODE_ID_PREFIX_BY_KIND 未定義の独自 kind を
-    # 追加しても、プレフィックス照合をスキップし誤検知（false positive）しない。
     _write(tmp_path, "docs/e.md", _doc("eval:e", "eval", status="draft"))
     config = _config(kinds=[*BASE_CONFIG["kinds"], "eval"])
     result = cli.scan_project(tmp_path, config)
     grouped = _checks(result, config, tmp_path)
     messages = " ".join(f.message for f in grouped.get("unknown", []))
-    assert "プレフィックス" not in messages  # 未マッピング kind は照合スキップ（誤検知しない）
+    assert "プレフィックス" not in messages
 
 
 def test_validate_missing_frontmatter_warning(tmp_path) -> None:
@@ -283,7 +265,6 @@ def test_validate_missing_frontmatter_warning(tmp_path) -> None:
 
 
 def test_validate_orphan_warning_excludes_roots(tmp_path) -> None:
-    # requirement は roots なので孤立でも除外。design は orphan として検出される。
     _write(tmp_path, "docs/root.md", _doc("req:root", "requirement"))
     _write(tmp_path, "docs/lonely.md", _doc("design:lonely", "design"))
     result = cli.scan_project(tmp_path, _config())
@@ -302,7 +283,6 @@ def test_validate_drift_warning_via_mtime(tmp_path) -> None:
         _doc("design:d", "design", deps=[("req:r", "derives_from")]),
     )
     up = _write(tmp_path, "docs/req.md", _doc("req:r", "requirement"))
-    # 上流 (req) を下流 (design) より新しくする → drift
     os.utime(down, (1000, 1000))
     os.utime(up, (2000, 2000))
     result = cli.scan_project(tmp_path, _config())
@@ -331,7 +311,6 @@ def _commit_at(root: Path, message: str, date: str) -> None:
 
 
 def test_commit_time_clean_uses_git_dirty_uses_mtime(tmp_path) -> None:
-    # クリーン追跡ファイルは git コミット時刻、未コミット編集のあるファイルは mtime。
     _git(tmp_path, "init")
     _git(tmp_path, "config", "user.email", "t@example.com")
     _git(tmp_path, "config", "user.name", "tester")
@@ -341,10 +320,8 @@ def test_commit_time_clean_uses_git_dirty_uses_mtime(tmp_path) -> None:
 
     future = 4102444800.0  # 2100-01-01。mtime を未来へ置き、コミット時刻と区別する
     os.utime(target, (future, future))
-    # クリーン: コミット時刻が返る（mtime ではない）
     assert cli.commit_time(tmp_path, "docs/x.md") != future
 
-    # 編集して dirty にする → mtime が返る（drift を取りこぼさない）
     target.write_text(_doc("design:x", "design") + "\nedit\n", encoding="utf-8")
     os.utime(target, (future, future))
     assert cli.commit_time(tmp_path, "docs/x.md") == future
@@ -354,7 +331,7 @@ def test_batch_commit_times_matches_commit_time_for_clean_dirty_and_untracked(tm
     # 一括版（`batch_commit_times`）はノードごとに `commit_time()` を呼ぶのと同じ
     # 判定規約（クリーンな追跡ファイルはコミット時刻、dirty・未追跡は mtime）を
     # 維持する必要がある。1,000 ノード規模の git プロセス起動数を削減する最適化
-    # のためのバッチ化であり、結果が変わってはならない（Issue #98 レビュー対応）。
+    # のためのバッチ化であり、結果が変わってはならない（Issue #98）。
     _init_repo(tmp_path)
     clean = _write(tmp_path, "docs/clean.md", "# clean\n")
     dirty = _write(tmp_path, "docs/dirty.md", "# dirty\n")
@@ -368,8 +345,8 @@ def test_batch_commit_times_matches_commit_time_for_clean_dirty_and_untracked(tm
     expected = {rel: cli.commit_time(tmp_path, rel) for rel in rel_paths}
 
     assert batched == expected
-    assert batched["docs/clean.md"] != clean.stat().st_mtime  # クリーンはコミット時刻
-    assert batched["docs/dirty.md"] == dirty.stat().st_mtime  # dirty は mtime
+    assert batched["docs/clean.md"] != clean.stat().st_mtime
+    assert batched["docs/dirty.md"] == dirty.stat().st_mtime
 
 
 def test_batch_commit_times_empty_input_returns_empty_dict(tmp_path) -> None:
@@ -389,7 +366,6 @@ def test_batch_commit_times_handles_non_ascii_paths(tmp_path) -> None:
     batched = cli.batch_commit_times(tmp_path, rel_paths)
 
     assert batched == {rel: cli.commit_time(tmp_path, rel) for rel in rel_paths}
-    # クリーンな追跡ファイルはコミット時刻が返り、mtime フォールバックにはならない。
     assert batched["docs/日本語.md"] != clean.stat().st_mtime
 
 
@@ -409,8 +385,6 @@ def test_batch_commit_times_survives_pathspec_magic_like_filename(tmp_path) -> N
 
     assert batched["docs/normal.md"] != normal.stat().st_mtime
     assert batched["docs/normal.md"] == cli.commit_time(tmp_path, "docs/normal.md")
-    # 低レベル関数 `_log_commit_times()` 自体も pathspec magic 風のファイル名を
-    # 直接処理できることを確認する（元 test_log_commit_times_handles_pathspec_magic_like_filename）。
     times = cli._log_commit_times(tmp_path, ["docs/normal.md", ":(bad.md"])
     assert ":(bad.md" in times
 
@@ -424,9 +398,9 @@ def test_log_commit_times_splits_pathspecs_across_multiple_git_log_batches(
     # 空 dict を返してしまう（`batch_commit_times()` は全 clean node を working-tree
     # mtime へ黙ってフォールバックし、checkout 時刻ベースの誤った drift 判定を招く）。
     # pathspec を安全なサイズで複数バッチに分割し、各バッチの時刻を統合する必要が
-    # ある（Issue #98 レビュー対応: 11巡目 codd.py:440）。実際に ARG_MAX を超えさせず
-    # に検証するため、1 バッチあたりの許容パス件数を 1 へ下げ、`git log` が複数回
-    # 呼ばれ、かつ両方のファイルの commit time が正しく取得できることを確認する。
+    # ある（Issue #98）。実際に ARG_MAX を超えさせずに検証するため、1 バッチあたりの
+    # 許容パス件数を 1 へ下げ、`git log` が複数回呼ばれ、かつ両方のファイルの
+    # commit time が正しく取得できることを確認する。
     monkeypatch.setattr(cli, "_GIT_ARG_BATCH_MAX_COUNT", 1)
     monkeypatch.setattr(cli, "_GIT_ARG_BATCH_MAX_BYTES", 100_000)
 
@@ -451,18 +425,16 @@ def test_log_commit_times_splits_pathspecs_across_multiple_git_log_batches(
 
     result = cli.batch_commit_times(tmp_path, ["docs/a.md", "docs/b.md"])
 
-    assert log_call_count == 2  # 1 パスずつ、2 回の `git log` に分割された
+    assert log_call_count == 2
     assert result["docs/a.md"] != a.stat().st_mtime
     assert result["docs/b.md"] != b.stat().st_mtime
 
 
 def test_batch_pathspecs_splits_on_byte_and_count_limits(monkeypatch) -> None:
-    # `_batch_pathspecs()` はバイトサイズ上限・件数上限のいずれかを超える手前で
-    # 新しいバッチを開始する（Issue #98 レビュー対応: 11巡目 codd.py:440）。
     monkeypatch.setattr(cli, "_GIT_ARG_BATCH_MAX_BYTES", 10)
     monkeypatch.setattr(cli, "_GIT_ARG_BATCH_MAX_COUNT", 4000)
 
-    batches = cli._batch_pathspecs(["aaaa", "bbbb", "cccc"])  # 各 5 バイト（NUL 込み）
+    batches = cli._batch_pathspecs(["aaaa", "bbbb", "cccc"])
 
     assert batches == [["aaaa", "bbbb"], ["cccc"]]
 
@@ -541,9 +513,6 @@ def test_git_output_bytes_with_status_reports_start_failure(tmp_path, monkeypatc
 def test_log_commit_times_uses_partial_output_on_nonzero_git_log_exit(
     monkeypatch, tmp_path
 ) -> None:
-    # `_log_commit_times()` は `keep_partial_on_error=True` で `git log` を呼ぶため、
-    # 部分履歴 clone で nonzero 終了しても、取得できた分の timestamp を使う（0 件
-    # 扱いで mtime へ全面フォールバックしない。レビュー対応: codd.py:394）。
     _init_repo(tmp_path)
     _write(tmp_path, "docs/a.md", "# a\n")
     _git(tmp_path, "add", "-A")
@@ -552,7 +521,6 @@ def test_log_commit_times_uses_partial_output_on_nonzero_git_log_exit(
     real_run = subprocess.run
 
     def _fake_run(args, cwd, capture_output, check):
-        # 実際の git 出力はそのまま使い、returncode だけ shallow clone 相当に壊す。
         completed = real_run(args, cwd=cwd, capture_output=capture_output, check=False)
         return subprocess.CompletedProcess(
             args, returncode=128, stdout=completed.stdout, stderr=b"fatal: bad object deadbeef"
@@ -571,7 +539,7 @@ def test_batch_commit_times_excludes_dirty_paths_outside_root_prefix(tmp_path) -
     # dirty パスを返す。prefix（`sub/`）配下に無いパス（例: リポジトリ直下の
     # `docs/clean.md`）が prefix 除去前のまま素通りすると、prefix 除去後に偶然
     # root 内ノードと同じ相対名になり、clean な `sub/docs/clean.md` まで誤って
-    # dirty 扱いされてしまっていた（レビュー対応: codd.py:442）。
+    # dirty 扱いされる。
     repo_root = tmp_path
     _init_repo(repo_root)
     sub_root = repo_root / "sub"
@@ -579,12 +547,10 @@ def test_batch_commit_times_excludes_dirty_paths_outside_root_prefix(tmp_path) -
     _write(repo_root, "docs/clean.md", "# clean (top-level, will be dirty)\n")
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-m", "init")
-    # root 外（prefix 外）の同名相対パスだけを dirty にする。sub 側は commit のまま。
     (repo_root / "docs/clean.md").write_text("# edited\n", encoding="utf-8")
 
     batched = cli.batch_commit_times(sub_root, ["docs/clean.md"])
 
-    # sub/docs/clean.md 自体は clean なのでコミット時刻が返るべき（mtime ではない）。
     assert batched["docs/clean.md"] != clean.stat().st_mtime
 
 
@@ -593,7 +559,7 @@ def test_batch_commit_times_normalizes_paths_when_root_is_not_git_root(tmp_path)
     # `_dirty_paths()` / `_log_commit_times()` が返すリポジトリルート相対のパスを
     # `--root` 相対へ正規化してからキャッシュに載せる必要がある。正規化しないと
     # クリーンな追跡ファイルでもキャッシュが常にミスし、mtime フォールバックへ
-    # 落ちてしまう（Minor レビュー対応: codd.py:393）。
+    # 落ちてしまう。
     repo_root = tmp_path
     _init_repo(repo_root)
     sub_root = repo_root / "sub"
@@ -606,13 +572,11 @@ def test_batch_commit_times_normalizes_paths_when_root_is_not_git_root(tmp_path)
     rel_paths = ["docs/clean.md", "docs/dirty.md"]
     batched = cli.batch_commit_times(sub_root, rel_paths)
 
-    assert batched["docs/clean.md"] != clean.stat().st_mtime  # クリーンはコミット時刻
+    assert batched["docs/clean.md"] != clean.stat().st_mtime
     assert batched["docs/dirty.md"] == (repo_root / "sub/docs/dirty.md").stat().st_mtime
 
 
 def test_validate_drift_warning_via_git_commit_times(tmp_path) -> None:
-    # `_check_drift` は `batch_commit_times()` 経由で一括取得したコミット時刻を使う
-    # （ノードごとの個別 git 呼び出しを廃止。Issue #98 レビュー対応）。
     _init_repo(tmp_path)
     _write(tmp_path, "docs/req.md", _doc("req:r", "requirement"))
     _write(
@@ -654,7 +618,7 @@ def test_validate_drift_uses_symlink_target_commit_time_not_alias(tmp_path) -> N
     # 必要がある。scan はリンク先の内容を dereference して注釈を読むため、alias 自体
     # は git 上変更されなくても、リンク先の内容だけが後続コミットで更新されることが
     # ある。alias の古い時刻のまま比較すると drift の誤検知（false positive）が起きる
-    # （Issue #98 レビュー対応: 10巡目 codd.py:666）。
+    # （Issue #98）。
     _init_repo(tmp_path)
     _write(tmp_path, "docs/req.md", _doc("req:r", "requirement"))
     _write(tmp_path, "shared/mod.py", _py(["codd:implements req:r"]))
@@ -664,13 +628,10 @@ def test_validate_drift_uses_symlink_target_commit_time_not_alias(tmp_path) -> N
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
 
-    # 上流 (req) を先に更新する。
     _write(tmp_path, "docs/req.md", _doc("req:r", "requirement") + "\nupdated\n")
     _git(tmp_path, "add", "-A")
     _commit_at(tmp_path, "update req", "@4102444800 +0000")  # 2100-01-01
 
-    # alias（aliases/mod.py）自体は変更せず、リンク先（shared/mod.py）の内容だけを
-    # 上流より後のコミットで追従更新する。
     _write(tmp_path, "shared/mod.py", _py(["codd:implements req:r"], body="print('v2')\n"))
     _git(tmp_path, "add", "-A")
     _commit_at(tmp_path, "catch up alias target", "@4102531200 +0000")  # 2100-01-02
@@ -679,9 +640,6 @@ def test_validate_drift_uses_symlink_target_commit_time_not_alias(tmp_path) -> N
     findings = cli.run_checks(result, config, tmp_path)
     drift = [f for f in findings if f.check == "drift"]
 
-    # alias はリンク先の実体経由で上流より新しく更新済みなので drift は検出されない
-    # はず。alias 自体のコミット時刻（init 時点）を使う旧実装では誤って drift が
-    # 報告されていた。
     assert drift == []
 
 
@@ -690,22 +648,17 @@ def test_validate_drift_uses_alias_relink_time_not_only_target(tmp_path) -> None
     # 必要がある。alias を上流変更後に既存の古いターゲットへ張り替えた場合、
     # ターゲット自体の内容は変わっていなくても、alias の再結線コミットは「upstream
     # の変更を踏まえて張り替えた（＝追従済み）」ことを意味する。最終ターゲットの
-    # 古いコミット時刻だけで比較すると誤って drift warning になる
-    # （Issue #98 レビュー対応: 11巡目 codd.py:675）。
+    # 古いコミット時刻だけで比較すると誤って drift warning になる（Issue #98）。
     _init_repo(tmp_path)
     _write(tmp_path, "docs/req.md", _doc("req:r", "requirement"))
     _write(tmp_path, "shared/mod.py", _py(["codd:implements req:r"]))
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init req+target")
 
-    # 上流 (req) を更新する。ターゲット（shared/mod.py）はこの時点でまだ古いまま。
     _write(tmp_path, "docs/req.md", _doc("req:r", "requirement") + "\nupdated\n")
     _git(tmp_path, "add", "-A")
     _commit_at(tmp_path, "update req", "@4102444800 +0000")  # 2100-01-01
 
-    # 上流変更を確認した上で、alias を（内容更新済みの）既存ターゲットへ張る。
-    # alias 自体の作成コミットは上流更新より後だが、ターゲット（shared/mod.py）の
-    # 最終コミット時刻は init 時点のまま（上流更新より前）。
     (tmp_path / "aliases").mkdir()
     (tmp_path / "aliases" / "mod.py").symlink_to(Path("../shared/mod.py"))
     config = _config(code_scope={"include": ["aliases/*.py"], "exclude": []})
@@ -716,8 +669,6 @@ def test_validate_drift_uses_alias_relink_time_not_only_target(tmp_path) -> None
     findings = cli.run_checks(result, config, tmp_path)
     drift = [f for f in findings if f.check == "drift"]
 
-    # alias 自体の張り替えコミットが上流更新より新しいので drift は検出されない
-    # はず。最終ターゲットの時刻のみを使う旧実装では誤って drift が報告されていた。
     assert drift == []
 
 
@@ -734,22 +685,15 @@ def test_checks_off_level_suppresses(tmp_path) -> None:
 
 
 def test_validate_exit_codes(tmp_path) -> None:
-    # error あり → 1
     _write(
         tmp_path,
         "docs/design.md",
         _doc("design:d", "design", deps=[("req:missing", "derives_from")]),
     )
     assert cli.cmd_validate(tmp_path, _config()) == 1
-    # error 無し（warning のみ）→ 0
     (tmp_path / "docs/design.md").unlink()
     _write(tmp_path, "docs/lonely.md", _doc("design:lonely", "design"))
     assert cli.cmd_validate(tmp_path, _config()) == 0
-
-
-# ---------------------------------------------------------------------------
-# impact 分析（compute_impact: pure ロジック）
-# ---------------------------------------------------------------------------
 
 
 def _node(node_id: str, kind: str = "design", deps: list[tuple[str, str]] | None = None):
@@ -772,12 +716,12 @@ def _by_id(impacted) -> dict:
 
 
 def test_band_for_score_boundaries() -> None:
-    # EV-15: score>=0.8 は Green、>=0.4 は Amber、それ未満は Gray（境界値そのもの）。
+    # EV-15
     cfg = _impact_cfg()
-    assert cc._band_for_score(0.8, cfg) == cc.BAND_GREEN  # ちょうど green_threshold
-    assert cc._band_for_score(0.7999, cfg) == cc.BAND_AMBER  # green 未満は amber
-    assert cc._band_for_score(0.4, cfg) == cc.BAND_AMBER  # ちょうど amber_threshold
-    assert cc._band_for_score(0.3999, cfg) == cc.BAND_GRAY  # amber 未満は gray
+    assert cc._band_for_score(0.8, cfg) == cc.BAND_GREEN
+    assert cc._band_for_score(0.7999, cfg) == cc.BAND_AMBER
+    assert cc._band_for_score(0.4, cfg) == cc.BAND_AMBER
+    assert cc._band_for_score(0.3999, cfg) == cc.BAND_GRAY
 
 
 def test_impact_direct_strong_is_green() -> None:
@@ -812,8 +756,8 @@ def test_impact_two_hop_strong_is_amber() -> None:
         ]
     )
     impacted = _by_id(cc.compute_impact(graph, {"req:r"}, _impact_cfg()))
-    assert impacted["design:d"].band == cc.BAND_GREEN  # 1 hop
-    assert impacted["plan:p"].band == cc.BAND_AMBER  # 2 hop → 0.5
+    assert impacted["design:d"].band == cc.BAND_GREEN
+    assert impacted["plan:p"].band == cc.BAND_AMBER
     assert impacted["plan:p"].score == 0.5
     assert impacted["plan:p"].min_hops == 2
 
@@ -834,7 +778,6 @@ def test_impact_co_changed_caps_at_amber() -> None:
     graph = cc.build_graph(
         [_node("req:r", "requirement"), _node("design:d", deps=[("req:r", "derives_from")])]
     )
-    # design 自身も変更済み → 直接強依存で Green になるはずが Amber 上限へ。
     impacted = _by_id(cc.compute_impact(graph, {"req:r", "design:d"}, _impact_cfg()))
     node = impacted["design:d"]
     assert node.co_changed is True
@@ -853,10 +796,8 @@ def test_impact_corroboration_downgrades_uncorroborated_green() -> None:
         ]
     )
     impacted = _by_id(cc.compute_impact(graph, {"req:a"}, cfg))
-    # 単一起点・直接事実でない 2-hop は Green に上げず Amber へ降格。
     assert impacted["plan:leaf"].score == 1.0
     assert impacted["plan:leaf"].band == cc.BAND_AMBER
-    # 直接強依存の design:m は Green のまま。
     assert impacted["design:m"].band == cc.BAND_GREEN
 
 
@@ -872,13 +813,11 @@ def test_impact_corroboration_allows_multi_origin_green() -> None:
     )
     impacted = _by_id(cc.compute_impact(graph, {"req:a", "req:b"}, cfg))
     leaf = impacted["plan:leaf"]
-    # 2 起点が裏付ける → Corroboration を満たし Green を許可。
     assert sorted(leaf.origins) == ["req:a", "req:b"]
     assert leaf.band == cc.BAND_GREEN
 
 
 def test_impact_cycle_safe() -> None:
-    # a <-> b の相互依存。無限ループせず下流を一度だけ列挙する。
     graph = cc.build_graph(
         [
             _node("design:a", deps=[("design:b", "refines")]),
@@ -887,7 +826,6 @@ def test_impact_cycle_safe() -> None:
     )
     impacted = _by_id(cc.compute_impact(graph, {"design:a"}, _impact_cfg()))
     assert "design:b" in impacted
-    # 起点 a は自身の下流ではない（サイクルでも origin は影響先に含めない）。
     assert "design:a" not in impacted
 
 
@@ -899,7 +837,6 @@ def test_impact_empty_changed_ids() -> None:
 
 
 def test_impact_origin_not_in_graph() -> None:
-    # 変更ノードがグラフ未登録（scope 外の変更など）でも例外を出さず空を返す。
     graph = cc.build_graph([_node("design:d", deps=[("req:r", "derives_from")])])
     assert cc.compute_impact(graph, {"req:nonexistent"}, _impact_cfg()) == []
 
@@ -914,9 +851,9 @@ def test_impact_respects_max_hops() -> None:
         ]
     )
     impacted = _by_id(cc.compute_impact(graph, {"req:a"}, _impact_cfg(max_hops=2)))
-    assert "design:b" in impacted  # 1 hop
-    assert "design:c" in impacted  # 2 hop
-    assert "plan:d" not in impacted  # 3 hop → 打ち切り
+    assert "design:b" in impacted
+    assert "design:c" in impacted
+    assert "plan:d" not in impacted
 
 
 def test_impact_unknown_relation_uses_fallback_weight() -> None:
@@ -924,14 +861,8 @@ def test_impact_unknown_relation_uses_fallback_weight() -> None:
         [_node("req:r", "requirement"), _node("design:d", deps=[("req:r", "weird")])]
     )
     impacted = _by_id(cc.compute_impact(graph, {"req:r"}, _impact_cfg()))
-    # 未知 relation は弱依存フォールバック（0.3）→ Gray。
     assert impacted["design:d"].score == cc.UNKNOWN_RELATION_WEIGHT
     assert impacted["design:d"].band == cc.BAND_GRAY
-
-
-# ---------------------------------------------------------------------------
-# impact 分析（CLI: git 連携）
-# ---------------------------------------------------------------------------
 
 
 def _init_repo(root: Path) -> None:
@@ -950,7 +881,6 @@ def test_compute_impact_result_maps_diff_to_downstream(tmp_path) -> None:
     )
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
-    # 上流 req を未コミット編集 → diff HEAD に出る
     _write(tmp_path, "docs/req.md", _doc("req:r", "requirement") + "\n変更\n")
 
     result = cli.compute_impact_result(tmp_path, _config(), "HEAD")
@@ -969,12 +899,12 @@ def test_compute_impact_result_reports_deleted_upstream(tmp_path) -> None:
     )
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
-    (tmp_path / "docs/req.md").unlink()  # 上流削除（未コミット）
+    (tmp_path / "docs/req.md").unlink()
 
     result = cli.compute_impact_result(tmp_path, _config(), "HEAD")
     assert "docs/req.md" in result.deleted_upstream
-    assert result.changed_ids == []  # 削除されたファイルはノードに残らない
-    assert result.impacted == []  # 削除は deleted_upstream に分離され impacted には出ない
+    assert result.changed_ids == []
+    assert result.impacted == []
 
 
 def test_compute_impact_result_reports_deleted_upstream_with_pathspec_magic_like_filename(
@@ -984,19 +914,18 @@ def test_compute_impact_result_reports_deleted_upstream_with_pathspec_magic_like
     # 接頭辞と衝突する場合でも `deleted_upstream` を検出できる必要がある。
     # `_ref_blob_mode()`（`_old_node_id_at_ref` が使う `git ls-tree`）が
     # `:(literal)` 化されていないと `Invalid pathspec magic` で失敗し、旧 node_id
-    # を復元できず検出漏れになる（Issue #98 レビュー対応: 11巡目 codd.py:1135）。
+    # を復元できず検出漏れになる（Issue #98）。
     _init_repo(tmp_path)
     _write(tmp_path, "docs/:(bad.md", _doc("design:bad", "design"))
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
-    (tmp_path / "docs/:(bad.md").unlink()  # 上流削除（未コミット）
+    (tmp_path / "docs/:(bad.md").unlink()
 
     result = cli.compute_impact_result(tmp_path, _config(), "HEAD")
     assert "docs/:(bad.md" in result.deleted_upstream
 
 
 def test_deleted_upstream_excludes_out_of_scope_md(tmp_path) -> None:
-    # scope は docs/**/*.md。スコープ外の README.md 削除は dangling 注意に含めない。
     _init_repo(tmp_path)
     _write(tmp_path, "docs/req.md", _doc("req:r", "requirement"))
     _write(tmp_path, "README.md", "# readme\n")
@@ -1007,24 +936,23 @@ def test_deleted_upstream_excludes_out_of_scope_md(tmp_path) -> None:
 
     result = cli.compute_impact_result(tmp_path, _config(), "HEAD")
     assert "docs/req.md" in result.deleted_upstream
-    assert "README.md" not in result.deleted_upstream  # スコープ外を誤検出しない
-    assert result.impacted == []  # 削除は deleted_upstream に分離され impacted には出ない
+    assert "README.md" not in result.deleted_upstream
+    assert result.impacted == []
 
 
 def test_path_in_scope() -> None:
     config = _config(scope={"include": ["docs/**/*.md"], "exclude": ["docs/adr/_template.md"]})
     assert cli.path_in_scope(_ROOT, "docs/x.md", config) is True
     assert cli.path_in_scope(_ROOT, "docs/sub/y.md", config) is True
-    assert cli.path_in_scope(_ROOT, "README.md", config) is False  # スコープ外
-    assert cli.path_in_scope(_ROOT, "docs/x.txt", config) is False  # 拡張子不一致
-    assert cli.path_in_scope(_ROOT, "docs/adr/_template.md", config) is False  # exclude
+    assert cli.path_in_scope(_ROOT, "README.md", config) is False
+    assert cli.path_in_scope(_ROOT, "docs/x.txt", config) is False
+    assert cli.path_in_scope(_ROOT, "docs/adr/_template.md", config) is False
 
 
 def test_path_in_scope_single_star_is_segment_aware() -> None:
-    # 単層 glob (dir/*.md) は 1 セグメントのみ。サブディレクトリを跨いではならない。
     config = _config(scope={"include": [".claude/rules/*.md"], "exclude": []})
     assert cli.path_in_scope(_ROOT, ".claude/rules/foo.md", config) is True
-    assert cli.path_in_scope(_ROOT, ".claude/rules/sub/deep.md", config) is False  # 単層を跨がない
+    assert cli.path_in_scope(_ROOT, ".claude/rules/sub/deep.md", config) is False
 
 
 def test_path_in_scope_character_class_negation() -> None:
@@ -1040,19 +968,16 @@ def test_path_in_scope_character_class_range() -> None:
 
 
 def test_scope_pattern_unterminated_bracket_is_literal() -> None:
-    # 閉じ ] が無い場合は fnmatch と同様リテラル [ として扱う（クラッシュしない）。
     regex = cli._scope_pattern_to_regex("docs/[abc.md")
     assert regex.fullmatch("docs/[abc.md") is not None
     assert regex.fullmatch("docs/a.md") is None
 
 
 def test_scope_pattern_invalid_char_range_is_safe_non_match() -> None:
-    # `[z-a]` は逆順の不正な範囲。`_scope_pattern_to_regex()` は re.compile が
-    # re.error を送出した場合に備え、常に非マッチの正規表現へフォールバックする
-    # （クラッシュしない。Issue #98 レビュー対応）。現行 CPython（3.12+）の
-    # `fnmatch.translate()` 自体もこの種の不正な範囲を検出して常に非マッチの
-    # パターンへ変換するため、Path.glob 経由の collect_files() 側でも同様に
-    # クラッシュせず非マッチになる（下記
+    # `[z-a]` は逆順の不正な範囲。`_scope_pattern_to_regex()` が使う `_char_class_to_regex()`
+    # はこれを常に非マッチの `(?!)` へ変換する（クラッシュしない。Issue #98）。現行 CPython
+    # （3.12+）の `fnmatch.translate()` も常に非マッチのパターンへ変換するため、Path.glob 経由の
+    # collect_files() 側でも同様に非マッチになる（下記
     # test_collect_files_invalid_char_range_pattern_is_safe_non_match で検証）。
     regex = cli._scope_pattern_to_regex("docs/[z-a].md")
     assert regex.fullmatch("docs/a.md") is None
@@ -1066,10 +991,6 @@ def test_scope_pattern_invalid_char_range_is_safe_non_match() -> None:
 
 
 def test_collect_files_invalid_char_range_pattern_is_safe_non_match(tmp_path) -> None:
-    # `_scope_pattern_to_regex()`（削除後 impact 判定側）だけでなく、通常走査
-    # （collect_files の Path.glob 経由）でも `[z-a]` のような不正な文字範囲が
-    # クラッシュせず非マッチになることを実ファイルで検証する（レビュー対応:
-    # 「Path.glob と同様非マッチ」という前提が両実装で整合しているかの確認）。
     _write(tmp_path, "docs/a.md", "# a\n")
     _write(tmp_path, "docs/z.md", "# z\n")
     config = _config(scope={"include": ["docs/[z-a].md"], "exclude": []})
@@ -1082,12 +1003,10 @@ def test_collect_files_invalid_char_range_pattern_is_safe_non_match(tmp_path) ->
 def test_scope_pattern_partial_invalid_char_range_keeps_valid_literal() -> None:
     # `[ab-a]` は `b-a` という逆順の不正範囲を含む一方、リテラル `a` も含む。
     # CPython 3.12+ の `fnmatch.translate()`（Path.glob の内部実装）はこの不正範囲
-    # だけを除去し、残った有効なリテラル文字（`a`）は保持する。以前は
-    # `_scope_pattern_to_regex()` の `re.compile` が `re.error` を送出した際、
-    # パターン全体を常時非マッチへフォールバックしていたため、ファイルが存在する
-    # 間は（Path.glob 経由で）scan 対象になる一方、削除後の `path_in_scope()` では
-    # 対象外となり、消失した上流ノードの警告を取りこぼしていた
-    # （レビュー対応: 8巡目 codd.py:859 P3）。
+    # だけを除去し、残った有効なリテラル文字（`a`）は保持する。
+    # `_scope_pattern_to_regex()` がパターン全体を常時非マッチにすると、ファイルが
+    # 存在する間は（Path.glob 経由で）scan 対象になる一方、削除後の `path_in_scope()`
+    # では対象外となり、消失した上流ノードの警告を取りこぼす。
     regex = cli._scope_pattern_to_regex("docs/[ab-a].md")
     assert regex.fullmatch("docs/a.md") is not None
     assert regex.fullmatch("docs/b.md") is None
@@ -1100,8 +1019,6 @@ def test_scope_pattern_partial_invalid_char_range_keeps_valid_literal() -> None:
 
 
 def test_collect_files_partial_invalid_char_range_matches_valid_literal(tmp_path) -> None:
-    # 実ファイルでも Path.glob（collect_files）と path_in_scope（削除後判定）の
-    # 解釈が一致することを確認する（fnmatch と同じ「不正範囲だけ除去」規約）。
     _write(tmp_path, "docs/a.md", "# a\n")
     _write(tmp_path, "docs/b.md", "# b\n")
     config = _config(scope={"include": ["docs/[ab-a].md"], "exclude": []})
@@ -1114,8 +1031,6 @@ def test_collect_files_partial_invalid_char_range_matches_valid_literal(tmp_path
 
 
 def test_path_in_scope_character_class_matches_path_glob_behavior(tmp_path) -> None:
-    # 通常走査（Path.glob 経由の collect_files）と削除後判定（_matches_scope_pattern）
-    # の解釈が一致することを実ファイルで確認する。
     _write(tmp_path, "docs/a.md", "# a\n")
     _write(tmp_path, "docs/c.md", "# c\n")
     config = _config(scope={"include": ["docs/[ab].md"], "exclude": []})
@@ -1130,17 +1045,17 @@ def test_path_in_scope_character_class_matches_path_glob_behavior(tmp_path) -> N
 
 def test_impact_config_rejects_invalid_values() -> None:
     with pytest.raises(ValueError):
-        cc.ImpactConfig.from_dict({"decay": 2.0})  # (0, 1] 外
+        cc.ImpactConfig.from_dict({"decay": 2.0})
     with pytest.raises(ValueError):
-        cc.ImpactConfig.from_dict({"max_hops": 0})  # 1 未満
+        cc.ImpactConfig.from_dict({"max_hops": 0})
     with pytest.raises(ValueError):
-        cc.ImpactConfig.from_dict({"green_threshold": 0.3, "amber_threshold": 0.5})  # 帯域逆転
+        cc.ImpactConfig.from_dict({"green_threshold": 0.3, "amber_threshold": 0.5})
     with pytest.raises(ValueError):
-        cc.ImpactConfig.from_dict({"green_threshold": 1.5})  # [0, 1] 外
+        cc.ImpactConfig.from_dict({"green_threshold": 1.5})
     with pytest.raises(ValueError):
-        cc.ImpactConfig.from_dict({"amber_threshold": -0.1})  # [0, 1] 外
+        cc.ImpactConfig.from_dict({"amber_threshold": -0.1})
     with pytest.raises(ValueError):
-        cc.ImpactConfig.from_dict({"corroboration_min_origins": 0})  # 1 未満
+        cc.ImpactConfig.from_dict({"corroboration_min_origins": 0})
 
 
 def test_cmd_impact_json_output(tmp_path, capsys) -> None:
@@ -1165,14 +1080,12 @@ def test_cmd_impact_json_output(tmp_path, capsys) -> None:
 
 
 def test_compute_impact_result_reports_deleted_code_upstream(tmp_path) -> None:
-    # 注釈付きコードファイルの削除も dangling 化の可能性として deleted_upstream に
-    # 検出される（Issue #98 レビュー対応。以前は doc scope のみ対象だった）。
     _init_repo(tmp_path)
     _write(tmp_path, "src/mod.py", _py(["codd:node_id code:mod"]))
     config = _config(code_scope={"include": ["src/**/*.py"], "exclude": []})
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
-    (tmp_path / "src/mod.py").unlink()  # コード側の上流削除（未コミット）
+    (tmp_path / "src/mod.py").unlink()
 
     result = cli.compute_impact_result(tmp_path, config, "HEAD")
     assert "src/mod.py" in result.deleted_upstream
@@ -1184,9 +1097,9 @@ def test_compute_impact_result_recovers_upstream_when_code_symlink_target_delete
     # `aliases/core.py -> ../shared/core.py` のような symlink で、リンク先
     # （shared/core.py。scope 外）だけが削除されると alias 自体は git 上
     # 変更されないため `git diff` の changed/deleted どちらにも現れない。alias は
-    # 破損 symlink になり通常走査（is_file() 判定）から静かに落ちるため、alias が
-    # 保持していた旧コードノードの消失が deleted_upstream に警告されていなかった
-    # （レビュー対応: 8巡目 codd.py:77）。
+    # 破損 symlink になり通常走査（is_file() 判定）から静かに落ちるため、別に
+    # 調べないと alias が保持していた旧コードノードの消失が deleted_upstream に
+    # 警告されない。
     _init_repo(tmp_path)
     _write(tmp_path, "shared/core.py", _py(["codd:node_id code:core"]))
     (tmp_path / "aliases").mkdir()
@@ -1195,7 +1108,7 @@ def test_compute_impact_result_recovers_upstream_when_code_symlink_target_delete
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
 
-    (tmp_path / "shared" / "core.py").unlink()  # ターゲットのみ削除（alias 自体は未変更）
+    (tmp_path / "shared" / "core.py").unlink()
 
     result = cli.compute_impact_result(tmp_path, config, "HEAD")
 
@@ -1209,8 +1122,8 @@ def test_compute_impact_result_recovers_upstream_when_code_symlink_target_node_i
     # alias（aliases/core.py）だけが含まれ、リンク先（shared/core.py）自体は scope 外
     # というケース。リンク先の node_id を変更（または注釈を削除）しても、alias 自体の
     # パスは git 上変更されないため `git diff` には現れず、リンク先パスは
-    # path_in_code_scope() で scope 外と判定されて素通りしてしまい、旧 node_id の消失が
-    # deleted_upstream に検出されなかった（Issue #98 レビュー対応: 10巡目 codd.py:1285）。
+    # path_in_code_scope() で scope 外と判定されるので、changed_paths の突合だけでは
+    # 旧 node_id の消失を deleted_upstream に検出できない（Issue #98）。
     _init_repo(tmp_path)
     _write(tmp_path, "shared/core.py", _py(["codd:node_id code:core"]))
     (tmp_path / "aliases").mkdir()
@@ -1219,7 +1132,6 @@ def test_compute_impact_result_recovers_upstream_when_code_symlink_target_node_i
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
 
-    # ターゲットは削除せず node_id だけ差し替える（alias 自体は未変更のまま）。
     _write(tmp_path, "shared/core.py", _py(["codd:node_id code:core-v2"]))
 
     result = cli.compute_impact_result(tmp_path, config, "HEAD")
@@ -1228,8 +1140,6 @@ def test_compute_impact_result_recovers_upstream_when_code_symlink_target_node_i
 
 
 def test_broken_code_symlink_relpaths_empty_when_code_scope_unset(tmp_path) -> None:
-    # code_scope.include が空（既定）なら、壊れた symlink があっても検出しない
-    # （opt-in・既存挙動への影響ゼロ）。
     (tmp_path / "aliases").mkdir()
     (tmp_path / "aliases" / "broken.py").symlink_to(Path("../missing.py"))
 
@@ -1237,8 +1147,6 @@ def test_broken_code_symlink_relpaths_empty_when_code_scope_unset(tmp_path) -> N
 
 
 def test_old_node_id_at_ref_skips_git_show_for_unsupported_extension(tmp_path, monkeypatch) -> None:
-    # working tree 側の scan_code_nodes と同様、削除済み blob も `git show` で読む前に
-    # 拡張子チェックする（未対応拡張子の blob を無駄に読み込まない。Issue #98 レビュー対応）。
     _init_repo(tmp_path)
     (tmp_path / "assets").mkdir()
     (tmp_path / "assets" / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n")
@@ -1258,19 +1166,18 @@ def test_old_node_id_at_ref_skips_git_show_for_unsupported_extension(tmp_path, m
     old_node_id = cli._old_node_id_at_ref(tmp_path, "HEAD", "assets/logo.png", config, is_code=True)
 
     assert old_node_id is None
-    assert calls == []  # `git show` は呼ばれない（拡張子チェックで先に弾く）
+    assert calls == []
 
 
 def test_compute_impact_result_detects_dangling_when_code_annotation_removed(tmp_path) -> None:
-    # ファイルは残ったまま `codd:` 注釈を削除した場合も、旧コードノードの消失を
-    # 検出できるべき（削除ではなく変更のため、以前は deleted_paths のみ見ていて
-    # 検出されなかった。Issue #98 レビュー対応）。
+    # ファイルを残したまま `codd:` 注釈を削除した場合は削除ではなく変更になるため、
+    # deleted_paths だけを見ていると旧コードノードの消失を検出できない（Issue #98）。
     _init_repo(tmp_path)
     _write(tmp_path, "src/mod.py", _py(["codd:node_id code:mod"]))
     config = _config(code_scope={"include": ["src/**/*.py"], "exclude": []})
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
-    _write(tmp_path, "src/mod.py", "pass\n")  # 注釈を削除（ファイル自体は残す）
+    _write(tmp_path, "src/mod.py", "pass\n")
 
     result = cli.compute_impact_result(tmp_path, config, "HEAD")
 
@@ -1292,7 +1199,6 @@ def test_compute_impact_result_detects_dangling_when_code_node_id_changed(tmp_pa
 
 
 def test_compute_impact_result_excludes_changed_code_file_when_node_id_unchanged(tmp_path) -> None:
-    # node_id が変わらない通常の変更は dangling ではない（誤検出しない）。
     _init_repo(tmp_path)
     _write(tmp_path, "src/mod.py", _py(["codd:node_id code:mod"]))
     config = _config(code_scope={"include": ["src/**/*.py"], "exclude": []})
@@ -1307,7 +1213,6 @@ def test_compute_impact_result_excludes_changed_code_file_when_node_id_unchanged
 
 
 def test_rename_keeps_node_out_of_deleted_upstream(tmp_path) -> None:
-    # rename で node_id が新パスに引き継がれた上流は dangling 警告に出さない。
     _init_repo(tmp_path)
     _write(tmp_path, "docs/req.md", _doc("req:r", "requirement"))
     _write(
@@ -1317,16 +1222,15 @@ def test_rename_keeps_node_out_of_deleted_upstream(tmp_path) -> None:
     )
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
-    _git(tmp_path, "mv", "docs/req.md", "docs/req2.md")  # node_id は req:r のまま移動
+    _git(tmp_path, "mv", "docs/req.md", "docs/req2.md")
 
     result = cli.compute_impact_result(tmp_path, _config(), "HEAD")
-    assert "docs/req.md" not in result.deleted_upstream  # 移動しただけ → dangling ではない
+    assert "docs/req.md" not in result.deleted_upstream
     assert result.deleted_upstream == []
-    assert "req:r" in result.changed_ids  # 移動先は changed 扱い → 下流が影響を受ける
+    assert "req:r" in result.changed_ids
 
 
 def test_compute_impact_result_raises_on_invalid_ref(tmp_path) -> None:
-    # 無効な ref / git 失敗を空の成功結果にせず、明示的にエラーへ昇格させる。
     _init_repo(tmp_path)
     _write(tmp_path, "docs/req.md", _doc("req:r", "requirement"))
     _git(tmp_path, "add", "-A")
@@ -1347,9 +1251,6 @@ def test_cmd_impact_returns_nonzero_on_invalid_ref(tmp_path, capsys) -> None:
 
 
 def test_main_reports_config_error_instead_of_traceback(tmp_path, capsys) -> None:
-    # scope.include に非文字列（数値）を書いた不正設定は CoddConfig.from_dict の
-    # _as_glob_list() で ValueError になる。main() はこれをトレースバックではなく
-    # `[codd] ERROR:` として整形すべき（Issue #98 レビュー対応）。
     config_path = tmp_path / ".claude/config/codd/codd.yaml"
     config_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.write_text("scope:\n  include: 42\n", encoding="utf-8")
@@ -1361,8 +1262,6 @@ def test_main_reports_config_error_instead_of_traceback(tmp_path, capsys) -> Non
 
 
 def test_main_reports_config_error_for_bool_impact_field(tmp_path, capsys) -> None:
-    # impact.* に bool を渡すと _reject_bool_as_number が TypeError で拒否する。
-    # main() はこれも ValueError と同様に設定エラーとして扱う。
     config_path = tmp_path / ".claude/config/codd/codd.yaml"
     config_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.write_text("impact:\n  decay: true\n", encoding="utf-8")
@@ -1374,8 +1273,8 @@ def test_main_reports_config_error_for_bool_impact_field(tmp_path, capsys) -> No
 
 
 def test_main_reports_config_error_for_non_mapping_code_scope(tmp_path, capsys) -> None:
-    # `code_scope: oops`（文字列）は `.get()` で AttributeError になり main() の
-    # (TypeError, ValueError) ハンドラを素通りしていた（Issue #98 レビュー対応）。
+    # `code_scope: oops`（文字列）を検証せず `.get()` すると AttributeError になり、main() の
+    # (TypeError, ValueError) ハンドラを素通りする（Issue #98）。
     config_path = tmp_path / ".claude/config/codd/codd.yaml"
     config_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.write_text("code_scope: oops\n", encoding="utf-8")
@@ -1390,12 +1289,10 @@ def test_glob_relpaths_converts_glob_value_error_to_descriptive_message(
     tmp_path, monkeypatch
 ) -> None:
     # `src/**.py` のような不正な再帰 glob（`**` がパスセグメント全体を占めていない）は
-    # Python 3.12+ の `Path.glob()` が `ValueError` を送出する。この呼び出しは
-    # `main()` の設定読み込み用例外ハンドラより後（scan/validate/impact の走査時）に
-    # 実行されるため、`_glob_relpaths()` が捕捉してパターンを含む分かりやすい
-    # `ValueError` に変換する（Issue #98 レビュー対応: 8巡目）。実行中の Python
-    # バージョンによっては当該パターンで例外が出ないことがあるため、`Path.glob` を
-    # 差し替えて確実に再現する。
+    # Python 3.12 の `Path.glob()` では `ValueError` になる（3.13 / 3.14 では例外にならない）。
+    # この呼び出しは設定の読み込み後（scan/validate/impact の走査時）に実行されるため、
+    # `_glob_relpaths()` が捕捉してパターンを含む分かりやすい `ValueError` に変換する
+    # （Issue #98）。例外が出ない Python もあるため、`Path.glob` を差し替えて確実に再現する。
     real_glob = Path.glob
 
     def _fake_glob(self, pattern, *args, **kwargs):
@@ -1413,14 +1310,12 @@ def test_glob_relpaths_converts_absolute_pattern_not_implemented_error_to_descri
     tmp_path, monkeypatch
 ) -> None:
     # `/workspace/project/src/**/*.py` のような絶対パスの glob パターンは
-    # Python 3.13+ の `Path.glob()` が `NotImplementedError`（"Non-relative patterns
-    # are unsupported"）を送出する。`ValueError` しか捕捉していないと、この呼び出しは
-    # `main()` の設定読み込み用例外ハンドラより後（scan/validate/impact の走査時）に
-    # 実行されるためトレースバックで CLI が終了してしまう。`_glob_relpaths()` が
-    # `NotImplementedError` も捕捉してパターンを含む分かりやすい `ValueError` に
-    # 変換する必要がある（Issue #98 レビュー対応: 11巡目 codd.py:88）。実行中の
-    # Python バージョンによっては当該パターンで例外が出ないことがあるため、
-    # `Path.glob` を差し替えて確実に再現する。
+    # `Path.glob()` が `NotImplementedError`（"Non-relative patterns are unsupported"）を
+    # 送出する。この呼び出しは設定の読み込み後（scan/validate/impact の走査時）に
+    # 実行されるため、`ValueError` しか捕捉していないとトレースバックで CLI が終了して
+    # しまう。`_glob_relpaths()` が `NotImplementedError` も捕捉してパターンを含む
+    # 分かりやすい `ValueError` に変換する必要がある（Issue #98）。`Path.glob` を
+    # 差し替えて再現する。
     real_glob = Path.glob
 
     def _fake_glob(self, pattern, *args, **kwargs):
@@ -1435,10 +1330,6 @@ def test_glob_relpaths_converts_absolute_pattern_not_implemented_error_to_descri
 
 
 def test_main_reports_config_error_for_absolute_glob_pattern(tmp_path, monkeypatch, capsys) -> None:
-    # `_glob_relpaths()` が変換した `NotImplementedError` 由来の `ValueError` を、
-    # scan 実行時（load_config 完了後）でも main() がトレースバックではなく
-    # `[codd] ERROR:` として整形して終了することを確認する（Issue #98 レビュー対応:
-    # 11巡目 codd.py:88）。
     real_glob = Path.glob
 
     def _fake_glob(self, pattern, *args, **kwargs):
@@ -1463,9 +1354,6 @@ def test_main_reports_config_error_for_absolute_glob_pattern(tmp_path, monkeypat
 def test_main_reports_config_error_for_invalid_recursive_glob(
     tmp_path, monkeypatch, capsys
 ) -> None:
-    # `_glob_relpaths()` が変換した ValueError を、scan 実行時（load_config 完了後）
-    # でも main() がトレースバックではなく `[codd] ERROR:` として整形して終了する
-    # ことを確認する（Issue #98 レビュー対応: 8巡目）。
     real_glob = Path.glob
 
     def _fake_glob(self, pattern, *args, **kwargs):
@@ -1497,7 +1385,6 @@ def _py(annotation_lines: list[str], body: str = "pass\n") -> str:
 
 
 def test_collect_code_files_empty_by_default(tmp_path) -> None:
-    # code_scope 未設定（既定）ではソースファイルが存在しても走査対象ゼロ（opt-in）。
     _write(tmp_path, "src/mod.py", _py(["codd:implements design:x"]))
     assert cli.collect_code_files(tmp_path, _config()) == []
 
@@ -1528,8 +1415,6 @@ def test_scan_code_nodes_skips_files_without_annotation(tmp_path) -> None:
 
 
 def test_scan_code_node_malformed_annotation_reports_error(tmp_path) -> None:
-    # 値の無い依存注釈（`codd:implements` のみ）は依存から黙って除外せず、
-    # malformed_annotation として validate のエラーに乗る（Issue #98 レビュー対応）。
     _write(tmp_path, "src/mod.py", _py(["codd:implements"]))
     config = _config(code_scope={"include": ["src/**/*.py"], "exclude": []})
     result = cli.scan_project(tmp_path, config)
@@ -1540,8 +1425,6 @@ def test_scan_code_node_malformed_annotation_reports_error(tmp_path) -> None:
 
 
 def test_scan_code_nodes_supports_pep263_coding_cookie(tmp_path) -> None:
-    # PEP 263 の coding cookie 付き Python ファイルは宣言エンコーディングで読む
-    # （固定 UTF-8 のままだと Latin-1 等で UnicodeDecodeError になる）。
     path = tmp_path / "src" / "legacy.py"
     path.parent.mkdir(parents=True, exist_ok=True)
     content = '# -*- coding: latin-1 -*-\n"""\ncodd:implements design:d\nnote: café\n"""\n'
@@ -1556,7 +1439,7 @@ def test_scan_code_nodes_supports_pep263_coding_cookie(tmp_path) -> None:
 def test_read_source_text_returns_none_for_undecodable_ts_file(tmp_path) -> None:
     # UTF-16 で保存された .ts 等は working tree 側の _read_source_text が無防備だと
     # UnicodeDecodeError で scan 全体を落としてしまう。復号失敗は None を返し、
-    # 呼び出し側で黙ってスキップする（_decode_ref_source と同じ規約。Issue #98 レビュー対応）。
+    # 呼び出し側で黙ってスキップする（_decode_ref_source と同じ規約。Issue #98）。
     path = tmp_path / "src" / "legacy.ts"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes("codd:implements design:d".encode("utf-16"))
@@ -1573,8 +1456,6 @@ def test_read_source_text_returns_none_for_bogus_coding_cookie(tmp_path) -> None
 
 
 def test_scan_code_nodes_skips_undecodable_ts_file_without_crashing(tmp_path) -> None:
-    # scan_code_nodes（scan/validate/impact の共通経路）は復号不能ファイルを
-    # スキップし、他の正常ファイルは通常どおり抽出する。
     path = tmp_path / "src" / "legacy.ts"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes("// codd:implements design:d".encode("utf-16"))
@@ -1611,12 +1492,10 @@ def test_scan_project_merges_code_nodes_into_doc_graph(tmp_path) -> None:
     ids = {n.node_id for n in result.nodes}
     assert ids == {"design:d", "code:mod"}
     assert result.graph.incoming_count("design:d") == 1
-    # code_scope はコードファイル未走査の doc missing_frontmatter とは独立（無関係の doc に影響しない）。
     assert result.missing_frontmatter == []
 
 
 def test_scan_code_node_dangling_dependency_is_validated(tmp_path) -> None:
-    # code ノードも既存の dangling 検査にそのまま乗る（特別扱い不要）。
     _write(tmp_path, "src/mod.py", _py(["codd:implements design:missing"]))
     config = _config(code_scope={"include": ["src/**/*.py"], "exclude": []})
     result = cli.scan_project(tmp_path, config)
@@ -1666,7 +1545,6 @@ def test_write_graph_jsonl_includes_non_default_confidence(tmp_path) -> None:
 
 
 def test_impact_weighs_code_link_by_confidence(tmp_path) -> None:
-    # code ノードの低信頼リンクは、同じ relation の doc リンクより impact スコアが低くなる。
     _init_repo(tmp_path)
     _write(tmp_path, "docs/design.md", _doc("design:d", "design"))
     _write(tmp_path, "src/mod.py", _py(["codd:implements design:d"]))
@@ -1678,13 +1556,10 @@ def test_impact_weighs_code_link_by_confidence(tmp_path) -> None:
     result = cli.compute_impact_result(tmp_path, config, "HEAD")
     entry = next(n for n in result.impacted if n.node_id == "code:mod")
     assert entry.score == pytest.approx(cc.DEFAULT_INLINE_CONFIDENCE)
-    assert entry.band == cc.BAND_AMBER  # 0.7 は green_threshold(0.8) 未満
+    assert entry.band == cc.BAND_AMBER
 
 
 def test_scan_code_nodes_skips_unsupported_extension_without_reading(tmp_path) -> None:
-    # code_scope の混在 glob（例: `assets/**/*`）が画像等の対応外ファイルにマッチしても、
-    # UTF-8 テキストとして読み込もうとしない（不正バイト列で UnicodeDecodeError に
-    # なる／文字化けするのを防ぐ。Issue #98 レビュー対応）。
     _write(tmp_path, "assets/logo.png", "placeholder")
     (tmp_path / "assets/logo.png").write_bytes(b"\xff\xd8\xff\xe0\x00\x10not-utf8\xff\xfe")
     _write(tmp_path, "assets/mod.py", _py(["codd:implements design:d"]))
@@ -1698,7 +1573,7 @@ def test_scan_code_nodes_skips_unsupported_extension_without_reading(tmp_path) -
 
 def test_collect_code_files_excludes_paths_resolving_outside_root(tmp_path) -> None:
     # `../*.py` のような glob はプロジェクトルート外のファイルを解決してしまう
-    # ため、root 配下に収まらないパスは除外する（Issue #98 レビュー対応）。
+    # ため、root 配下に収まらないパスは除外する（Issue #98）。
     root = tmp_path / "proj"
     root.mkdir()
     _write(tmp_path, "outside.py", _py(["codd:implements design:x"]))
@@ -1714,7 +1589,7 @@ def test_collect_code_files_normalizes_glob_paths_that_return_into_root(tmp_path
     # `../proj/src/**/*.py`（root == proj）は containment 判定こそ通るが、正規化せず
     # `path.relative_to(root)` すると "../proj/..." という別名の文字列で集合に入り、
     # 通常パターン（`src/**/*.py`）で見つかる同一ファイルと重複ノード化してしまう
-    # （Issue #98 レビュー対応）。root からの相対に正規化して単一エントリになるべき。
+    # （Issue #98）。root からの相対に正規化して単一エントリになるべき。
     root = tmp_path / "proj"
     root.mkdir()
     _write(root, "src/mod.py", _py(["codd:implements design:y"]))
@@ -1729,8 +1604,7 @@ def test_collect_files_preserves_symlink_logical_path(tmp_path) -> None:
     # scope.include が root 内部の symlink にマッチした場合、解決先のパスではなく
     # symlink 自体の論理パスを登録する必要がある。解決先を登録すると `git diff` が
     # 返す symlink 自体のパスと `path_to_id` が一致せず、リンクの変更が impact 分析
-    # から欠落する（P2 レビュー対応: codd.py:74）。root 外への解決を拒否する
-    # 安全性チェックはこれまでどおり維持する。
+    # から欠落する。root 外への解決を拒否する安全性チェックは維持する。
     root = tmp_path
     _write(root, "shared/actual.md", "# actual\n")
     (root / "docs").mkdir()
@@ -1743,8 +1617,6 @@ def test_collect_files_preserves_symlink_logical_path(tmp_path) -> None:
 
 
 def test_collect_files_rejects_symlink_resolving_outside_root(tmp_path) -> None:
-    # symlink のターゲットが root 外へ解決される場合は、論理パス保持の対象にせず
-    # 従来どおり安全に除外する。
     root = tmp_path / "proj"
     root.mkdir()
     _write(tmp_path, "outside/actual.md", "# outside\n")
@@ -1760,8 +1632,7 @@ def test_collect_files_rejects_symlink_resolving_outside_root(tmp_path) -> None:
 def test_compute_impact_result_detects_change_via_symlink_target(tmp_path) -> None:
     # scan は symlink（working tree の node.path）を dereference してリンク先の
     # 内容を注釈として読むため、リンク先だけを変更した場合も `git diff` はリンク先
-    # のパスを返す。node.path（symlink 自身）しか見ないと変更が検出されない
-    # （レビュー対応: codd.py:84 scenario 1: リンク先だけを変更）。
+    # のパスを返す。node.path（symlink 自身）しか見ないと変更が検出されない。
     _init_repo(tmp_path)
     _write(tmp_path, "shared/actual.md", _doc("design:d", "design"))
     (tmp_path / "docs").mkdir()
@@ -1776,7 +1647,6 @@ def test_compute_impact_result_detects_change_via_symlink_target(tmp_path) -> No
     )
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
-    # symlink 自体は変更せず、リンク先（root 外の shared/actual.md）だけを編集する。
     (tmp_path / "shared" / "actual.md").write_text(
         _doc("design:d", "design") + "\n変更\n", encoding="utf-8"
     )
@@ -1795,8 +1665,7 @@ def test_compute_impact_result_detects_change_via_root_internal_absolute_symlink
     # scan 側の containment 検査（`_glob_relpaths`）はこの alias をノードとして
     # 登録するのに対し、リンク先解決側（`_symlink_target_relpath`）が絶対パスを
     # 一律 None にすると、リンク先だけを変更しても alias の node_id が
-    # `changed_ids` に入らず `codd impact` が下流影響を取りこぼす
-    # （Issue #98 レビュー対応: 11巡目 codd.py:1103）。
+    # `changed_ids` に入らず `codd impact` が下流影響を取りこぼす（Issue #98）。
     _init_repo(tmp_path)
     _write(tmp_path, "docs/req.md", _doc("req:r", "requirement"))
     _write(tmp_path, "shared/mod.py", _py(["codd:implements req:r"]))
@@ -1805,7 +1674,6 @@ def test_compute_impact_result_detects_change_via_root_internal_absolute_symlink
     config = _config(code_scope={"include": ["aliases/*.py"], "exclude": []})
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
-    # alias 自体は変更せず、リンク先（root 内の絶対パス経由）だけを編集する。
     (tmp_path / "shared" / "mod.py").write_text(
         _py(["codd:implements req:r"], body="print('v2')\n"), encoding="utf-8"
     )
@@ -1820,9 +1688,9 @@ def test_compute_impact_result_handles_multiple_symlinks_to_same_target(
 ) -> None:
     # symlink_target_to_id が `target -> node_id` の 1 対 1 dict だと、docs/a.md と
     # docs/b.md が同じリンク先を指す場合に後勝ちで片方の node_id しか changed_ids に
-    # 載らず、リンク先変更時に他方のノードが影響分析（impacted）から漏れる
-    # （レビュー対応: 7巡目 codd.py:1137）。target -> node_id は多対一（list）で
-    # 保持すべきことを、両ノードの node_id が異なるケースで検証する。
+    # 載らず、リンク先変更時に他方のノードが影響分析（impacted）から漏れる。
+    # target -> node_id は多対一（list）で保持すべきことを、両ノードの node_id が
+    # 異なるケースで検証する。
     #
     # 実ファイルの symlink は dereference した内容から node_id を読むため、同一
     # ターゲットを指す 2つの symlink は必ず同じ node_id になり、1対1 dict でも
@@ -1880,7 +1748,7 @@ def test_compute_impact_result_recovers_symlink_node_id_after_deletion(tmp_path)
     (tmp_path / "docs" / "link.md").symlink_to(Path("../shared/actual.md"))
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
-    (tmp_path / "docs" / "link.md").unlink()  # symlink 自体を削除（ターゲットは残す）
+    (tmp_path / "docs" / "link.md").unlink()
 
     result = cli.compute_impact_result(tmp_path, _config(), "HEAD")
 
@@ -1894,15 +1762,14 @@ def test_compute_impact_result_recovers_symlink_node_id_with_whitespace_target(
     # （例: 末尾に空白のあるファイル名）でありうる。ref 側の dereference
     # （`_resolve_ref_symlink_target`）が `strip()` すると working tree
     # （`os.readlink` ベースの `_symlink_target_relpath` は空白を保持する）とは
-    # 別パスに解決されてしまい、alias 削除時に旧 node_id を復元できなくなる
-    # （レビュー対応: 8巡目 codd.py:1037）。
+    # 別パスに解決されてしまい、alias 削除時に旧 node_id を復元できなくなる。
     _init_repo(tmp_path)
-    _write(tmp_path, "shared/actual.md ", _doc("design:d", "design"))  # ファイル名末尾に空白
+    _write(tmp_path, "shared/actual.md ", _doc("design:d", "design"))
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "link.md").symlink_to(Path("../shared/actual.md "))
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
-    (tmp_path / "docs" / "link.md").unlink()  # symlink 自体を削除（ターゲットは残す）
+    (tmp_path / "docs" / "link.md").unlink()
 
     result = cli.compute_impact_result(tmp_path, _config(), "HEAD")
 
@@ -1915,7 +1782,7 @@ def test_compute_impact_result_detects_change_via_intermediate_symlink_hop(
     # `api/alias.py -> ../links/current.py -> ../v1.py` のような中継 symlink チェーンで
     # 中間リンク（links/current.py）だけを別ターゲットへ retarget した場合、`git diff`
     # は中間リンクのパスを返す。最終ターゲットだけを追跡すると alias（api/alias.py）の
-    # 変更が検出できない（レビュー対応: 8巡目 codd.py:1009）。
+    # 変更が検出できない。
     _init_repo(tmp_path)
     _write(tmp_path, "v1.py", _py(["codd:node_id code:v1"]))
     _write(tmp_path, "v2.py", _py(["codd:node_id code:v2"]))
@@ -1929,7 +1796,6 @@ def test_compute_impact_result_detects_change_via_intermediate_symlink_hop(
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "init")
 
-    # alias.py 自体は変更せず、中間リンク（links/current.py）だけを retarget する。
     (tmp_path / "links" / "current.py").unlink()
     (tmp_path / "links" / "current.py").symlink_to(Path("../v2.py"))
 
@@ -1942,8 +1808,8 @@ def test_symlink_target_relpath_rejects_absolute_link_text(tmp_path) -> None:
     # symlink のリンク先が絶対パス（例: `docs/link.md -> /etc/hosts`）だと
     # `posixpath.join(dirname, link_text)` は join 元を無視して絶対パスを
     # そのまま返すため、`..` 始まりチェックだけでは root 外判定をすり抜けて
-    # しまう（9巡目レビュー対応: codd.py:1089）。working tree 側
-    # `_symlink_target_relpath` は絶対パスを早期 None で拒否する必要がある。
+    # しまう。working tree 側 `_symlink_target_relpath` は root 外を指す絶対パスを
+    # None にする必要がある。
     root = tmp_path
     (root / "docs").mkdir()
     (root / "docs" / "link.md").symlink_to("/etc/hosts")
@@ -1955,9 +1821,8 @@ def test_symlink_target_relpath_tracks_root_internal_absolute_link_text(tmp_path
     # symlink のリンク先が root 内の絶対パス（例: `/project/shared/mod.py`）の場合、
     # scan 側の containment 検査（`_glob_relpaths`）はこの alias をノードとして登録
     # するのに対し、リンク先解決側が絶対パスを一律 None にすると、リンク先だけを
-    # 変更してもチェーン追跡（drift 判定・impact 分析）に反映されない
-    # （11巡目レビュー対応: codd.py:1103）。root 内の絶対パスは root 相対へ変換して
-    # 追跡する必要がある。
+    # 変更してもチェーン追跡（drift 判定・impact 分析）に反映されない。root 内の
+    # 絶対パスは root 相対へ変換して追跡する必要がある。
     root = tmp_path
     (root / "aliases").mkdir()
     (root / "shared").mkdir()
@@ -1968,17 +1833,13 @@ def test_symlink_target_relpath_tracks_root_internal_absolute_link_text(tmp_path
 
 def test_resolve_ref_symlink_target_rejects_absolute_link_text(tmp_path) -> None:
     # ref 側（git symlink blob の内容）が絶対パスの場合も working tree 側と
-    # 同一規約を適用する必要がある（9巡目レビュー対応: codd.py:1089）。root 外の
-    # 絶対パス（例: `/etc/hosts`）は引き続き None（片方だけの修正は許されない。
-    # working tree 側の判定と食い違うと、alias 削除時の旧 node_id 復元シナリオの
-    # 整合が崩れる）。
+    # 同一規約を適用する必要がある。root 外の絶対パス（例: `/etc/hosts`）は
+    # 引き続き None（片方だけの修正は許されない。working tree 側の判定と食い違うと、
+    # alias 削除時の旧 node_id 復元シナリオの整合が崩れる）。
     assert cli._resolve_ref_symlink_target(tmp_path, "docs/link.md", "/etc/hosts") is None
 
 
 def test_resolve_ref_symlink_target_tracks_root_internal_absolute_link_text(tmp_path) -> None:
-    # root 内の絶対パス（例: `<root>/shared/mod.py`）を指す ref 側 symlink は、
-    # working tree 側 `_symlink_target_relpath` と同様に root 相対へ変換して
-    # 追跡する必要がある（11巡目レビュー対応: codd.py:1103）。
     abs_target = str(tmp_path / "shared" / "mod.py")
 
     assert (
@@ -1989,9 +1850,6 @@ def test_resolve_ref_symlink_target_tracks_root_internal_absolute_link_text(tmp_
 def test_compute_impact_result_reports_deleted_code_upstream_with_pep263_encoding(
     tmp_path,
 ) -> None:
-    # 削除された Python ファイルが Latin-1 の coding cookie を宣言していても、
-    # ref 側の内容を UTF-8 固定で復号せず PEP 263 に従う（working tree 側の
-    # `_read_source_text` と同じ規約。Issue #98 レビュー対応）。
     _init_repo(tmp_path)
     path = tmp_path / "src" / "legacy.py"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -2005,11 +1863,6 @@ def test_compute_impact_result_reports_deleted_code_upstream_with_pep263_encodin
     result = cli.compute_impact_result(tmp_path, config, "HEAD")
 
     assert "src/legacy.py" in result.deleted_upstream
-
-
-# ---------------------------------------------------------------------------
-# diff_changed_paths（非 ASCII パス / quotePath 対応）
-# ---------------------------------------------------------------------------
 
 
 def test_diff_changed_paths_detects_non_ascii_modification(tmp_path) -> None:
@@ -2059,9 +1912,7 @@ def test_diff_changed_paths_detects_non_ascii_deletion(tmp_path) -> None:
 
 
 def test_codd_config_has_no_external_links_field() -> None:
-    # EV-19: 依存宣言の正本はフロントマター1箇所のみ。config スキーマに doc_links
-    # 等の外部依存宣言ファイルを指すフィールドが存在しないことを確認する
-    # （「存在しないこと」の裏付け）。
+    # EV-19
     import dataclasses
 
     field_names = {f.name for f in dataclasses.fields(cc.CoddConfig)}
@@ -2070,14 +1921,12 @@ def test_codd_config_has_no_external_links_field() -> None:
 
 
 def test_scan_ignores_external_doc_links_sidecar(tmp_path) -> None:
-    # EV-19: scope 内に外部の依存宣言サイドカー（doc_links.yaml 等）を置いても、
-    # scan はそれを一切読まず、フロントマターに書かれた依存のみをグラフに反映する。
+    # EV-19
     _write(tmp_path, "docs/design.md", _doc("design:d", "design"))
     _write(tmp_path, "docs/doc_links.yaml", "design:d:\n  - req:phantom\n")
     config = _config(scope={"include": ["docs/**/*.md"], "exclude": []})
     result = cli.scan_project(tmp_path, config)
     node = result.graph.nodes["design:d"]
-    # サイドカー由来の依存（req:phantom）は取り込まれない。
     assert node.depends_on == ()
     assert not result.graph.has("req:phantom")
 
@@ -2088,7 +1937,6 @@ def test_scan_ignores_external_doc_links_sidecar(tmp_path) -> None:
 
 
 def test_scan_survives_malformed_frontmatter_without_crash(tmp_path) -> None:
-    # 壊れた YAML（閉じられていない配列）はクラッシュせず missing_frontmatter 扱い。
     _write(tmp_path, "docs/broken.md", "---\ncodd: [unclosed\n---\n# body\n")
     result = cli.scan_project(tmp_path, _config())
     assert result.nodes == []
@@ -2097,7 +1945,6 @@ def test_scan_survives_malformed_frontmatter_without_crash(tmp_path) -> None:
 
 
 def test_cmd_validate_survives_missing_root_directory(tmp_path) -> None:
-    # 存在しない --root パスでもクラッシュせず、対象 0 件として正常終了する。
     missing_root = tmp_path / "does-not-exist"
     assert cli.cmd_validate(missing_root, _config()) == 0
 
@@ -2124,17 +1971,15 @@ def test_write_graph_jsonl_failure_preserves_existing_graph(tmp_path, monkeypatc
     with pytest.raises(OSError):
         cli.write_graph_jsonl(result, out)
 
-    # 書き込み失敗前の既存グラフがそのまま残る（半端な内容で壊れていない）。
     assert out.read_text(encoding="utf-8") == existing_content
-    # temp ファイルも後始末される（失敗後に残骸を残さない）。
     assert list(out.parent.glob(f".{out.name}.*")) == []
 
 
 def test_write_graph_jsonl_uses_unique_tmp_name_for_concurrent_writes(tmp_path) -> None:
-    # Codex レビュー反映（Issue #128）: 固定 temp ファイル名（`graph.jsonl.tmp`）だと
-    # 2 つの並行 `codd scan` が同じ temp ファイルを共有し破壊し合う。
-    # `tempfile.mkstemp` による一意生成を検証するため、書き込み中に temp ファイル名を
-    # 収集し、2 回連続実行しても名前が重複しないことを確認する。
+    # 固定 temp ファイル名（`graph.jsonl.tmp`）だと 2 つの並行 `codd scan` が同じ
+    # temp ファイルを共有し破壊し合う（Issue #128）。`tempfile.mkstemp` による一意生成を
+    # 検証するため、書き込み中に temp ファイル名を収集し、2 回連続実行しても名前が
+    # 重複しないことを確認する。
     out = tmp_path / ".claude/codd/graph.jsonl"
     _write(tmp_path, "docs/design.md", _doc("design:d", "design"))
     result = cli.scan_project(tmp_path, _config())
@@ -2156,7 +2001,6 @@ def test_write_graph_jsonl_uses_unique_tmp_name_for_concurrent_writes(tmp_path) 
     # temp ファイルは出力先と同じディレクトリに作られる（rename の atomicity のため）。
     for name in seen_tmp_names:
         assert Path(name).parent == out.parent
-    # 実行後は正常な最終ファイルのみが残り、temp ファイルは残らない。
     assert list(out.parent.glob(f".{out.name}.*")) == []
 
 
@@ -2168,9 +2012,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_codd_validate_dogfoods_ai_orchestra_docs_with_zero_errors() -> None:
-    # EV-13: AI Orchestra 自身のドキュメント群に対して validate を実行すると
-    # error 0 で通る（ドッグフード）。warning（drift/orphan/missing_frontmatter 等）
-    # は許容する。
+    # EV-13
     config_path = _REPO_ROOT / ".claude" / "config" / "codd" / "codd.yaml"
     if not config_path.exists():
         pytest.skip("codd config が未導入のためスキップ")
@@ -2229,8 +2071,7 @@ def _run_orchex_codd(project: Path, *subcommand_args: str) -> subprocess.Complet
 
 
 def test_orchex_run_codd_scan_and_validate_backward_compatible(tmp_path) -> None:
-    # EV-21: scan / validate は `orchex run codd codd -- <subcommand>` として
-    # サブプロセス起動・引数パースが後方互換に動作する。
+    # EV-21
     project = tmp_path / "project"
     _write(project, "docs/req.md", _doc("req:r", "requirement"))
     config_dir = project / ".claude" / "config" / "codd"
@@ -3580,7 +3421,6 @@ codd:
 # 本文
 本文もそのまま。
 """
-    # 非 drift の上流を、対象 relation と対象外 relation の両方で参照する。
     text = text.replace(
         "    - id: req:r\n      relation: references  # outside drift scope\n",
         "    - id: req:other\n      relation: references  # outside drift scope\n",

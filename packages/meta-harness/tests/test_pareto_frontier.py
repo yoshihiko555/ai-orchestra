@@ -44,8 +44,8 @@ class TestComputeParetoFrontier:
 
     # EV-16
     def test_non_dominated_pair_both_on_frontier(self) -> None:
-        a = _point("a", quality_mean=90, cost_mean=200)  # 高品質・高コスト
-        b = _point("b", quality_mean=80, cost_mean=100)  # 低品質・低コスト
+        a = _point("a", quality_mean=90, cost_mean=200)
+        b = _point("b", quality_mean=80, cost_mean=100)
 
         frontier, dominated = mh.compute_pareto_frontier([a, b])
 
@@ -127,7 +127,7 @@ class TestComputeParetoFrontier:
         assert frontier == ["a"]
         assert dominated == ["b"]
 
-    # EV-16, EV-82 regression
+    # EV-16, EV-82
     def test_non_routing_target_keeps_cost_only_dominance(self) -> None:
         cheaper = _point("cheaper", quality_mean=80, cost_mean=50)
         baseline = _point("baseline", quality_mean=80, cost_mean=100)
@@ -145,11 +145,9 @@ class TestQualityScoreNotGamedByMissingReport:
         config = mh.DEFAULTS
         penalty_missing_report = config["scoring"]["penalty_missing_report"]
 
-        # 欠落 self-report によるペナルティを負った低い critical_pass_rate の結果
         gamed_score = mh.quality_score(
             critical_pass_rate=0.5, penalty=penalty_missing_report, config=config
         )
-        # 完全な self-report を伴う高い critical_pass_rate・ペナルティ0の結果
         genuine_score = mh.quality_score(critical_pass_rate=1.0, penalty=0, config=config)
 
         assert gamed_score < genuine_score
@@ -157,12 +155,12 @@ class TestQualityScoreNotGamedByMissingReport:
     def test_zero_penalty_is_additive_on_top_of_critical_pass_rate(self) -> None:
         config = mh.DEFAULTS
         score = mh.quality_score(critical_pass_rate=1.0, penalty=0, config=config)
-        assert score == 100.0  # 1.0 * 70 + max(0, 30 - 0) = 100
+        assert score == 100.0
 
     def test_large_penalty_floors_at_zero_bonus(self) -> None:
         config = mh.DEFAULTS
         score = mh.quality_score(critical_pass_rate=1.0, penalty=100, config=config)
-        assert score == 70.0  # penalty 項は 0 未満にならない
+        assert score == 70.0
 
 
 def _run_completed(
@@ -204,7 +202,7 @@ def _run_completed(
             "duration_ms": 1,
             "total_cost_usd": 0.01,
             "num_turns": 1,
-            # Issue #378: the repository's synced package config now defaults
+            # Issue #378: the repository's synced package config defaults
             # `frontier.cost_axis` to "cache_neutral_cost_usd" (mh.DEFAULTS itself
             # deliberately stays "total_cost_usd" for legacy-ledger fallback safety —
             # see meta_harness_common.py). Tests that exercise the real CLI against a
@@ -286,7 +284,7 @@ def _append_evaluated_run(project: Path, config: dict, event: dict) -> None:
 
 
 class TestAggregateRunPoints:
-    # EV-18 (via eligible flag)
+    # EV-18
     def test_non_holdout_fail_makes_candidate_ineligible(self) -> None:
         events = [
             _run_completed("c1", quality_score=90, verdict="fail"),
@@ -318,10 +316,9 @@ class TestAggregateRunPoints:
         assert points[0]["runs"] == 1
 
     def test_all_holdout_runs_yields_empty_points_not_a_zero_runs_point(self) -> None:
-        # PR #162 レビュー指摘: non-holdout run が 1 件も無い場合にスコープ選定不能な
-        # `runs: 0` の point を作ると frontier.schema.json の `minimum: 1` に違反する。
-        # 修正後は「non-holdout run が皆無」＝比較スコープを選定できないため、
-        # 空の points リストを返す（従来どおりの「no run_events」ケースと同じ扱い）。
+        # non-holdout run が皆無なら比較スコープを選定できないため、空の points リストを返す
+        # （「no run_events」ケースと同じ扱い）。`runs: 0` の point を作ると
+        # frontier.schema.json の `minimum: 1` に違反する。
         events = [
             _run_completed("c1", quality_score=10, total_tokens=99999, holdout=True),
         ]
@@ -341,17 +338,14 @@ class TestAggregateRunPoints:
             ),
         ]
         points = mh.aggregate_run_points(_evaluated(events), mh.DEFAULTS)
-        # 最後の run_completed（2番目）の hash ペアのみが集計対象になる
         assert len(points) == 1
         assert points[0]["quality_mean"] == 90
 
-    # PR #162 レビュー指摘 (FIX A): 末尾が holdout run かつ別 hash ペアでも、
-    # non-holdout run のスコープを維持すること
+    # 末尾が holdout run かつ別 hash ペアでも、non-holdout run のスコープを維持すること
     def test_trailing_holdout_with_different_hash_does_not_empty_the_scope(self) -> None:
         events = [
             _run_completed("c1", quality_score=70, suite_hash="a" * 64, evaluator_hash="e" * 64),
             _run_completed("c1", quality_score=90, suite_hash="a" * 64, evaluator_hash="e" * 64),
-            # 末尾に別 suite_hash の holdout run を追記（EVALUATOR が変わった holdout 再評価等）
             _run_completed(
                 "c1",
                 quality_score=5,
@@ -364,16 +358,13 @@ class TestAggregateRunPoints:
         assert len(points) == 1
         assert points[0]["runs"] >= 1
         assert points[0]["eligible"] is True
-        assert (
-            points[0]["quality_mean"] == 90
-        )  # 最新の non-holdout run のみ集計（別 scenario なし）
+        assert points[0]["quality_mean"] == 90
 
-    # PR #162 レビュー指摘 (FIX B): 同一 cand×scenario の再評価（fail→pass）は
-    # 最新 attempt 群のみが集計対象になる
+    # 同一 cand×scenario の再評価（fail→pass）は最新 attempt 群のみが集計対象になる
     def test_reevaluation_after_failure_uses_only_latest_attempt_group(self) -> None:
         events = [
-            _run_completed("c1", quality_score=10, verdict="fail"),  # attempt=1（旧・失敗）
-            _run_completed("c1", quality_score=90, verdict="pass"),  # attempt=1（再評価・成功）
+            _run_completed("c1", quality_score=10, verdict="fail"),
+            _run_completed("c1", quality_score=90, verdict="pass"),
         ]
         points = mh.aggregate_run_points(_evaluated(events), mh.DEFAULTS)
         assert len(points) == 1
@@ -381,8 +372,6 @@ class TestAggregateRunPoints:
         assert points[0]["quality_mean"] == 90
         assert points[0]["runs"] == 1
 
-    # PR #162 レビュー指摘 (FIX B): repeat 評価（attempt=1,2,3）は単一グループとして
-    # 全件集計されること
     def test_repeat_attempts_within_a_single_group_are_all_aggregated(self) -> None:
         events = [
             _run_completed("c1", quality_score=80, attempt=1, attempts_total=3),
@@ -392,7 +381,7 @@ class TestAggregateRunPoints:
         points = mh.aggregate_run_points(_evaluated(events), mh.DEFAULTS)
         assert len(points) == 1
         assert points[0]["runs"] == 3
-        assert points[0]["quality_mean"] == 90  # (80+90+100)/3
+        assert points[0]["quality_mean"] == 90
 
     def test_eligible_and_ineligible_split_helper(self) -> None:
         events = [
@@ -427,9 +416,7 @@ class TestFrontierCliRebuildVsCache:
         result = run_meta("frontier", "--json", project=git_project, check=True)
         payload = json.loads(result.stdout)
 
-        # 表示結果は最新 ledger を反映する
         assert payload["frontier"] == ["c1"]
-        # だがディスク上の frontier.json（永続キャッシュ）は書き換わらない
         cached_after = json.loads(frontier_path.read_text(encoding="utf-8"))
         assert cached_after == cached_before
 
@@ -538,8 +525,8 @@ class TestFrontierHashReflectsLatestRunCompleted:
         assert cached["suite_hash"] == suite_hash
         assert cached["evaluator_hash"] == evaluator_hash
 
-    # PR #162 レビュー指摘 (FIX A): 末尾が holdout run（別 hash ペア）でも、hash メタデータは
-    # non-holdout のスコープを反映し、points も空にならないこと
+    # 末尾が holdout run（別 hash ペア）でも、hash メタデータは non-holdout のスコープを
+    # 反映し、points も空にならないこと
     def test_hash_metadata_uses_latest_non_holdout_run_even_if_ledger_tail_is_holdout(
         self, git_project: Path, run_meta
     ) -> None:
@@ -554,7 +541,6 @@ class TestFrontierHashReflectsLatestRunCompleted:
                 "c1", quality_score=90, suite_hash=suite_hash, evaluator_hash=evaluator_hash
             ),
         )
-        # ledger 末尾に別 suite_hash の holdout run を追記する
         mh.append_ledger_event(
             git_project,
             config,
@@ -612,8 +598,8 @@ class TestFrontierHashReflectsLatestRunCompleted:
 
 
 class TestFrontierRebuildComputesInsideLock:
-    # PR #162 レビュー指摘 (FIX P2 / Fix 2): frontier 計算（ledger 読み込み含む）は
-    # store_lock 取得後に行われなければならない（lock 待ち中の追記との競合を防ぐため）
+    # frontier 計算（ledger 読み込み含む）は store_lock 取得後に行われなければならない
+    # （lock 待ち中の追記との競合を防ぐため）
     def test_compute_frontier_happens_while_store_lock_is_held(
         self, git_project: Path, run_meta, monkeypatch
     ) -> None:
@@ -671,8 +657,8 @@ class TestFrontierRebuildComputesInsideLock:
 
 
 class TestFrontierExcludesTerminalStates:
-    # PR #162 レビュー指摘 (FIX P2 / Fix 3): 畳み込み状態が retired/promoted の候補は
-    # points/frontier/dominated のいずれからも除外されること（Sec3-5「evaluated 候補」）
+    # 畳み込み状態が retired/promoted の候補は points/frontier/dominated のいずれからも
+    # 除外されること（Sec3-5「evaluated 候補」）
     def test_retired_candidate_excluded_from_frontier_and_points_after_rebuild(
         self, git_project: Path, run_meta
     ) -> None:
@@ -718,9 +704,8 @@ class TestFrontierExcludesTerminalStates:
 
 
 class TestFrontierScenarioCoverageEligibility:
-    # PR #162 レビュー指摘 (FIX P2 / Fix 4): 部分評価（一部シナリオのみ pass）の候補は
-    # 要求シナリオ集合（同一スコープで観測された scenario_id の和集合）を満たさない限り
-    # ineligible とする
+    # 部分評価（一部シナリオのみ pass）の候補は要求シナリオ集合（同一スコープで観測された
+    # scenario_id の和集合）を満たさない限り ineligible とする
     def test_candidate_missing_scenario_observed_by_others_is_ineligible(self) -> None:
         events = [
             _run_completed("a", quality_score=90, scenario_id="s1"),
@@ -746,8 +731,8 @@ class TestFrontierScenarioCoverageEligibility:
 
 
 class TestHoldoutOnlyCandidateExcludedFromPoints:
-    # PR #162 レビュー指摘 (FIX P2 / Fix 5): 通常 frontier 集計のグルーピング前に
-    # holdout run を除外し、holdout-only 候補は points にも dominated にも現れないこと
+    # 通常 frontier 集計のグルーピング前に holdout run を除外し、holdout-only 候補は
+    # points にも dominated にも現れないこと
     def test_holdout_only_candidate_in_shared_scope_produces_no_point(self) -> None:
         events = [
             _run_completed("c1", quality_score=90),
@@ -786,8 +771,7 @@ class TestHoldoutOnlyCandidateExcludedFromPoints:
 
 
 class TestCostAxisValidation:
-    # PR #162 レビュー指摘 (FIX P2 / Fix 7): cost_axis の typo / cost キー欠落を
-    # 黙って 0 にせず fail-closed する
+    # cost_axis の typo / cost キー欠落を黙って 0 にせず fail-closed する
     def test_invalid_cost_axis_raises(self) -> None:
         config = {**mh.DEFAULTS, "frontier": {"cost_axis": "totl_tokens"}}
         events = [_run_completed("c1", quality_score=90)]
@@ -814,8 +798,6 @@ class TestCostAxisValidation:
         else:
             raise AssertionError("missing cost field should raise MetaHarnessRootError")
 
-    # Issue #378 (ADR-20260817-051): cache_neutral_cost_usd (+ raw cache token fields)
-    # must be accepted as a valid frontier.cost_axis by the KNOWN_COST_FIELDS allowlist.
     def test_cache_neutral_cost_usd_is_a_valid_cost_axis(self) -> None:
         config = {**mh.DEFAULTS, "frontier": {"cost_axis": "cache_neutral_cost_usd"}}
         event = _run_completed("c1", quality_score=90)

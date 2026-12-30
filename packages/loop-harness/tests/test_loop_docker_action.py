@@ -766,11 +766,10 @@ def test_maker_lifecycle_uses_production_primitives_in_required_order(
     )
     runtime.finish(action_succeeded=True)
 
-    # Codex review, PR #262, High (round 3): `ensure_broker_image`/`start_broker` now run after
-    # `_prepare_mounts()` (git_prepare/settings/mount_spec), not before -- `needs_broker` is only
-    # known once the request is built, and skipping both entirely for a mechanical-only checker
-    # request (see `test_mechanical_only_checker_skips_broker_and_uses_isolated_network` below) is
-    # the whole point of this reordering.
+    # `ensure_broker_image`/`start_broker` run after `_prepare_mounts()`
+    # (git_prepare/settings/mount_spec), not before: `needs_broker` is only known once the
+    # request is built, and a mechanical-only checker request skips both entirely (see
+    # `test_mechanical_only_checker_skips_broker_and_uses_isolated_network` below).
     assert events == [
         "daemon",
         "stale_sweep",
@@ -811,9 +810,9 @@ def test_maker_scenario_container_env_includes_ruff_cache_dir_default(
         runtime_dir=tmp_path / "runtime", ephemeral_dir=tmp_path / "runtime" / "git-ephemeral"
     )
     bundle = docker_settings.DockerSettingsBundle(tmp_path / "trusted")
-    # Issue #409 (design pivot, belt-and-braces removed): `build_maker_git_mount_spec()`'s real
-    # `env` is always empty -- the `.git` pointer overlay is the sole resolution mechanism, no
-    # GIT_DIR/GIT_WORK_TREE env anywhere. This stub mirrors that.
+    # Issue #409: `build_maker_git_mount_spec()`'s real `env` is always empty -- the `.git`
+    # pointer overlay is the sole resolution mechanism, no GIT_DIR/GIT_WORK_TREE env
+    # anywhere. This stub mirrors that.
     mount_spec = SimpleNamespace(mounts=(), env={})
 
     class Broker:
@@ -896,11 +895,10 @@ def test_maker_scenario_container_env_includes_ruff_cache_dir_default(
         seen_specs[0].env["RUFF_CACHE_DIR"]
         == docker_action._MECHANICAL_ENV_DEFAULTS["RUFF_CACHE_DIR"]
     )
-    # Issue #409 (design pivot, belt-and-braces removed): GIT_DIR/GIT_WORK_TREE must never reach
-    # the scenario container's own startup env -- `docker exec` inherits it for every exec
-    # otherwise. No `_claude_git_env`-style stash exists any more either; the `.git` pointer
-    # overlay in `loop_git_ephemeral.py` (see `_pinned_git_pointer_content()`) is the sole
-    # resolution mechanism for every exec into this container, `execute_claude()` included.
+    # Issue #409: GIT_DIR/GIT_WORK_TREE must never reach the scenario container's own
+    # startup env -- `docker exec` inherits it for every exec otherwise. The `.git` pointer
+    # overlay (see `_pinned_git_pointer_content()`) is the sole resolution mechanism for
+    # every exec into this container, `execute_claude()` included.
     assert "GIT_DIR" not in seen_specs[0].env
     assert "GIT_WORK_TREE" not in seen_specs[0].env
     assert not hasattr(runtime, "_claude_git_env")
@@ -1436,7 +1434,6 @@ def test_mechanical_timeout_skips_subsequent_commands_instead_of_docker_exec(
     assert first_exit_code == 124
     assert second_exit_code == 124
     assert "isolated runtime unusable" in second_output
-    # Only the first command actually reached `docker exec`; the second was short-circuited.
     assert calls["host_child"] == 1
 
 
@@ -1477,8 +1474,6 @@ def test_mechanical_timeout_latch_also_short_circuits_execute_claude(
     with pytest.raises(docker_action.driver_support.ClaudePTimeoutError):
         runtime.execute_claude(["claude", "-p", "prompt"], "/tmp", 30, {})
 
-    # Only the mechanical command reached a real host child; execute_claude's short-circuit
-    # never attempted a docker exec against the already-removed container.
     assert calls["host_child"] == 1
 
 
@@ -1901,7 +1896,6 @@ def test_discard_after_lease_loss_skips_git_finalize_and_verify_but_still_cleans
     assert events == ["broker_cleanup"]
     assert runtime._finished is True
 
-    # Idempotent, like finish()/cancel(): a second call must not repeat any cleanup step.
     runtime.discard_after_lease_loss()
 
     assert events == ["broker_cleanup"]

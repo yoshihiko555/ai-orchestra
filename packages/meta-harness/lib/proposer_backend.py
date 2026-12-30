@@ -26,9 +26,9 @@ _LIB_DIR = Path(__file__).resolve().parent
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import isolation as iso  # noqa: E402
-import meta_harness_common as mh  # noqa: E402
-import proposer_security as psec  # noqa: E402
+import isolation as iso
+import meta_harness_common as mh
+import proposer_security as psec
 
 PROPOSAL_SCHEMA_NAME = "proposal.schema.json"
 DEFAULT_PROPOSER_TIMEOUT_SECONDS = 600

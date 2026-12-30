@@ -91,11 +91,6 @@ def _write_cli_tools_yaml(project_dir: Path, base: dict, *, local: dict | None =
         )
 
 
-# ---------------------------------------------------------------------------
-# Tier 1: fixture ベーステスト（live config 非依存の振る舞い契約）
-# ---------------------------------------------------------------------------
-
-
 class TestFixtureTaskNotification:
     def test_task_notification_prompt_produces_no_output(self, tmp_path: Path) -> None:
         _write_cli_tools_yaml(tmp_path, {"agents": {"planner": {"tool": "codex"}}})
@@ -217,7 +212,6 @@ class TestFixtureRequestGate:
         assert _run_hook(prompt, cwd=str(tmp_path)) == {}
 
     def test_request_sentence_after_report_is_suggested(self, tmp_path: Path) -> None:
-        # 報告の節の「テスト」ではなく、依頼の節の「README」で決まる
         ctx = _additional_context(
             _run_hook("単体テストを追加しました。README を直してください", cwd=str(tmp_path))
         )
@@ -345,11 +339,6 @@ class TestFixtureMalformedConfig:
         _assert_no_cli_markers(ctx)
 
 
-# ---------------------------------------------------------------------------
-# Tier 2: live-config 契約テスト（実効 config 追従）
-# ---------------------------------------------------------------------------
-
-
 class TestLiveConfigRoutingContract:
     """実効 config（cli-tools.yaml + .local.yaml 上書き）に追従する契約テスト。
 
@@ -392,11 +381,6 @@ class TestLiveConfigRoutingContract:
         self._assert_routing_suggestion(ctx, "researcher")
 
 
-# ---------------------------------------------------------------------------
-# エージェント検出時の出力（config 値に依存しない既存契約）
-# ---------------------------------------------------------------------------
-
-
 class TestHookOutputForAgentDetection:
     def test_tester_agent_detected(self) -> None:
         result = _run_hook("単体テストを追加してください")
@@ -409,11 +393,6 @@ class TestHookOutputForAgentDetection:
         result = _run_hook("テストを書いて")
         hook_out = result.get("hookSpecificOutput", {})
         assert hook_out.get("hookEventName") == "UserPromptSubmit"
-
-
-# ---------------------------------------------------------------------------
-# スキップ条件
-# ---------------------------------------------------------------------------
 
 
 class TestHookSkipConditions:

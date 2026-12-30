@@ -156,7 +156,6 @@ def is_html_comment_only(text: str) -> bool:
     return bool(stripped) and bool(_HTML_COMMENT_ONLY_PATTERN.match(stripped))
 
 
-# Sensitive file patterns to exclude from diff
 SENSITIVE_PATTERNS = {".env", "credentials", "secret", ".pem", ".key"}
 # Same allowed set as hook_common._CODEX_MODEL_SAFE_PATTERN (a test pins the two together).
 CODEX_MODEL_SAFE_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.,:/@+=\-]*")
@@ -540,10 +539,8 @@ def get_recent_commits(cwd: Path, count: int = 5) -> list[dict[str, str]]:
 
 def get_diff_stat(cwd: Path) -> str:
     """Get uncommitted changes as diff --stat output."""
-    # Include both staged and unstaged
     stat = run_git(["diff", "--stat", "HEAD"], cwd)
     if not stat:
-        # Maybe no commits yet, try just diff
         stat = run_git(["diff", "--stat"], cwd)
     return stat or ""
 

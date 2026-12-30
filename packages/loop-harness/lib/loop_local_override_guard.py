@@ -10,13 +10,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _LOCAL_OVERRIDE_SUFFIXES = (".local.yaml", ".local.json")
-# PR #262 push-front adversarial review, P2 (round 10): chunk size used to stream-hash a
-# symlinked override's target so an ordinary but huge target file cannot balloon memory use
-# during a snapshot. Unlike the previous fixed 10 MiB *read cap* this bounds only the
-# per-iteration read; the whole file is still folded into the digest (see
-# `_resolved_symlink_target_digest()` below), so there is no size past which tampering goes
-# undetected. Tests may monkeypatch this to a small value to exercise multi-chunk hashing
-# cheaply, without needing to materialize a multi-megabyte fixture.
+# Chunk size for stream-hashing a symlinked override's target, so a huge but
+# ordinary target cannot balloon memory. It bounds only each read, not the total: the
+# whole file is folded into the digest (see `_resolved_symlink_target_digest()`
+# below), because a read cap would leave a size past which tampering goes
+# undetected. Tests may monkeypatch it small to exercise multi-chunk hashing cheaply.
 _SYMLINK_TARGET_HASH_CHUNK_BYTES = 1024 * 1024
 
 
@@ -43,15 +41,14 @@ def snapshot_local_overrides(worktree_path: Path) -> tuple[LocalOverrideSnapshot
     """Snapshot every ``.claude/config/**/*.local.{yaml,json}`` entry."""
     root = worktree_path / ".claude" / "config"
     if root.is_symlink():
-        # Codex review, PR #262, High (round 5): a symlinked config root is not a supported
-        # project layout (no sync/scaffolding tool in this codebase creates one), but if a
-        # worktree ever has one, `load_config()` still follows it and treats the pointed-to
-        # `*.local.yaml`/`*.local.json` files as effective configuration. Silently returning an
-        # empty snapshot here (the old behavior) made `_verify_local_override_snapshot()` compare
-        # `()` to `()` forever, so the tamper guard could never safe-stop even if a Maker edited
-        # those files through the worktree. Fail closed instead: this is an infrastructure error
-        # (`LocalOverrideSnapshotError`), not a `maker_partial_worktree` safety-stop, since a
-        # symlinked root can be present before any Maker activity at all.
+        # A symlinked config root is not a supported project layout (no sync/scaffolding
+        # tool here creates one), but `load_config()` still follows it and treats the
+        # pointed-to `*.local.yaml`/`*.local.json` as effective configuration. An empty
+        # snapshot would make `_verify_local_override_snapshot()` compare `()` to `()`
+        # forever, so the tamper guard could never safe-stop even if a Maker edited those
+        # files. Fail closed with an infrastructure error (`LocalOverrideSnapshotError`), not
+        # a `maker_partial_worktree` safety stop, since a symlinked root can exist before any
+        # Maker activity.
         raise LocalOverrideSnapshotError(
             "project-local configuration root (.claude/config) is a symlink; refusing to snapshot"
         )
@@ -70,16 +67,12 @@ def snapshot_local_overrides(worktree_path: Path) -> tuple[LocalOverrideSnapshot
             onerror=raise_walk_error,
         ):
             for dirname in dirnames:
-                # Codex review, PR #262, P2 (round 8): `followlinks=False` above keeps this
-                # walk from descending into a symlinked subdirectory, but that just means any
-                # `.local.yaml`/`.local.json` override sitting inside one is silently invisible
-                # to this snapshot instead -- neither this run's nor any later run's tamper
-                # check ever sees it, so a Maker that swaps an intermediate directory under
-                # `.claude/config` for a symlink to elsewhere can add, remove, or edit overrides
-                # inside it with zero detection signal. Mirrors the round 5 fail-closed
-                # treatment of a symlinked config *root* above, one level deeper: any symlinked
-                # directory anywhere under the root aborts the snapshot instead of silently
-                # skipping it.
+                # `followlinks=False` keeps the walk out of symlinked subdirectories, which would
+                # make any `.local.yaml`/`.local.json` inside them invisible to every tamper check:
+                # a Maker could swap a directory under `.claude/config` for a symlink and then add,
+                # remove, or edit overrides with no signal. As for a symlinked config *root* above,
+                # any symlinked directory under the root aborts the snapshot instead of being
+                # skipped.
                 if (Path(directory) / dirname).is_symlink():
                     raise LocalOverrideSnapshotError(
                         "project-local configuration directory is a symlink; refusing to "
@@ -171,15 +164,12 @@ def _snapshot_entry(worktree_path: Path, path: Path) -> LocalOverrideSnapshot:
     metadata = path.lstat()
     if stat.S_ISLNK(metadata.st_mode):
         kind = "symlink"
-        # Codex review, PR #262, High (round 2): hashing only the link text let a Maker change
-        # the *contents* of a symlinked `.local.yaml`/`.local.json` override's target -- the
-        # effective, currently-loaded override -- without changing the symlink path itself, so
-        # `_verify_local_override_snapshot()` saw no delta. Combining the link text with the
-        # resolved target's digest (`_resolved_symlink_target_digest()` below) catches either
-        # the link being repointed or the target being edited in place. A target that cannot be
-        # read, is not a regular file, or is missing/a directory still falls back to detecting
-        # only link-path changes rather than raising or blocking, since none of those on their
-        # own is a content-tampering signal this guard needs to stop.
+        # Hashing only the link text would let a Maker change the *contents* of a symlinked
+        # override's target (the loaded override) without changing the link path. Combining
+        # the link text with the target's digest (`_resolved_symlink_target_digest()` below)
+        # catches both repointing and in-place edits. A target that is unreadable, not a
+        # regular file, missing, or a directory falls back to detecting only link-path
+        # changes: none of those alone is a content-tampering signal worth stopping on.
         link_target = os.readlink(path).encode()
         resolved_digest = _resolved_symlink_target_digest(path)
         material = link_target + b"\0" + resolved_digest

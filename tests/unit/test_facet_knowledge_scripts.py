@@ -15,11 +15,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FACETS_DIR = REPO_ROOT / "facets"
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _setup_minimal_sources(
     orchestra_dir: Path,
     *,
@@ -70,11 +65,6 @@ def _setup_minimal_sources(
     )
 
 
-# ---------------------------------------------------------------------------
-# Real-repo integrity tests
-# ---------------------------------------------------------------------------
-
-
 class TestRealCompositionIntegrity:
     def test_all_composition_knowledge_files_exist(self) -> None:
         """全 composition.yaml の knowledge エントリに対応するファイルが存在する。"""
@@ -115,15 +105,9 @@ class TestRealCompositionIntegrity:
         assert missing == [], "Missing script files:\n" + "\n".join(missing)
 
 
-# ---------------------------------------------------------------------------
-# FacetBuilder unit tests
-# ---------------------------------------------------------------------------
-
-
 class TestKnowledgeDeployment:
     def test_knowledge_deployed_to_references(self, tmp_path: Path) -> None:
         """knowledge エントリのファイルが skill_dir/references/ にデプロイされる。"""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -131,10 +115,8 @@ class TestKnowledgeDeployment:
 
         builder = FacetBuilder(orchestra_dir)
 
-        # Act
         output_path = builder.build_one("sample-skill", "claude", project_dir)
 
-        # Assert
         assert output_path is not None
         skill_dir = output_path.parent
         deployed = skill_dir / "references" / "sample-kb.md"
@@ -144,7 +126,6 @@ class TestKnowledgeDeployment:
 
     def test_scripts_deployed_to_scripts_dir(self, tmp_path: Path) -> None:
         """scripts エントリのファイルが skill_dir/scripts/ にデプロイされる。"""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -152,10 +133,8 @@ class TestKnowledgeDeployment:
 
         builder = FacetBuilder(orchestra_dir)
 
-        # Act
         output_path = builder.build_one("sample-skill", "claude", project_dir)
 
-        # Assert
         assert output_path is not None
         skill_dir = output_path.parent
         deployed = skill_dir / "scripts" / "run.py"
@@ -165,7 +144,6 @@ class TestKnowledgeDeployment:
 
     def test_multiple_knowledge_files_all_deployed(self, tmp_path: Path) -> None:
         """複数の knowledge エントリが全て references/ にデプロイされる。"""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -173,10 +151,8 @@ class TestKnowledgeDeployment:
 
         builder = FacetBuilder(orchestra_dir)
 
-        # Act
         output_path = builder.build_one("sample-skill", "claude", project_dir)
 
-        # Assert
         assert output_path is not None
         skill_dir = output_path.parent
         assert (skill_dir / "references" / "kb-alpha.md").is_file()
@@ -186,7 +162,6 @@ class TestKnowledgeDeployment:
 class TestSkillMdReferencesSection:
     def test_skill_md_contains_additional_resources_section(self, tmp_path: Path) -> None:
         """knowledge を持つスキルの SKILL.md に '## Additional resources' セクションが含まれる。"""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -194,17 +169,14 @@ class TestSkillMdReferencesSection:
 
         builder = FacetBuilder(orchestra_dir)
 
-        # Act
         output_path = builder.build_one("sample-skill", "claude", project_dir)
 
-        # Assert
         assert output_path is not None
         content = output_path.read_text(encoding="utf-8")
         assert "## Additional resources" in content
 
     def test_skill_md_contains_correct_markdown_link(self, tmp_path: Path) -> None:
         """knowledge エントリの markdown リンクが正しい形式で SKILL.md に含まれる。"""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -212,17 +184,14 @@ class TestSkillMdReferencesSection:
 
         builder = FacetBuilder(orchestra_dir)
 
-        # Act
         output_path = builder.build_one("sample-skill", "claude", project_dir)
 
-        # Assert
         assert output_path is not None
         content = output_path.read_text(encoding="utf-8")
         assert "[references/my-kb.md](references/my-kb.md)" in content
 
     def test_skill_md_contains_links_for_all_knowledge_entries(self, tmp_path: Path) -> None:
         """複数の knowledge エントリが全て SKILL.md のリンクとして含まれる。"""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -230,10 +199,8 @@ class TestSkillMdReferencesSection:
 
         builder = FacetBuilder(orchestra_dir)
 
-        # Act
         output_path = builder.build_one("sample-skill", "claude", project_dir)
 
-        # Assert
         assert output_path is not None
         content = output_path.read_text(encoding="utf-8")
         assert "[references/kb-one.md](references/kb-one.md)" in content
@@ -243,18 +210,15 @@ class TestSkillMdReferencesSection:
 class TestBackwardCompatibility:
     def test_composition_without_knowledge_scripts_works(self, tmp_path: Path) -> None:
         """knowledge/scripts キーを持たない composition が正常にビルドされる。"""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
-        _setup_minimal_sources(orchestra_dir)  # no knowledge or scripts
+        _setup_minimal_sources(orchestra_dir)
 
         builder = FacetBuilder(orchestra_dir)
 
-        # Act
         output_path = builder.build_one("sample-skill", "claude", project_dir)
 
-        # Assert
         assert output_path is not None
         content = output_path.read_text(encoding="utf-8")
         assert "## Additional resources" not in content
@@ -265,7 +229,6 @@ class TestBackwardCompatibility:
 
     def test_composition_without_knowledge_scripts_skill_md_intact(self, tmp_path: Path) -> None:
         """knowledge/scripts なし構成でも SKILL.md の基本コンテンツは正しく生成される。"""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -273,10 +236,8 @@ class TestBackwardCompatibility:
 
         builder = FacetBuilder(orchestra_dir)
 
-        # Act
         output_path = builder.build_one("sample-skill", "claude", project_dir)
 
-        # Assert
         assert output_path is not None
         content = output_path.read_text(encoding="utf-8")
         assert "name: sample-skill" in content
@@ -289,7 +250,6 @@ class TestBackwardCompatibility:
 class TestOrphanCleanupWithResources:
     def test_cleanup_removes_references_and_scripts_dirs(self, tmp_path: Path) -> None:
         """孤児スキルの削除時に references/ と scripts/ サブディレクトリも削除される。"""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -303,7 +263,6 @@ class TestOrphanCleanupWithResources:
         assert (skill_dir / "references" / "kb-x.md").is_file()
         assert (skill_dir / "scripts" / "tool.py").is_file()
 
-        # Act — remove the composition and rebuild
         (orchestra_dir / "facets" / "compositions" / "sample-skill.yaml").unlink()
         builder2 = FacetBuilder(orchestra_dir)
 
@@ -323,20 +282,17 @@ class TestOrphanCleanupWithResources:
         )
         builder2.build_all("claude", project_dir)
 
-        # Assert — both resource subdirs and the skill dir itself are gone
         assert not (skill_dir / "references").exists()
         assert not (skill_dir / "scripts").exists()
         assert not skill_dir.exists()
 
     def test_cleanup_leaves_surviving_skill_references_intact(self, tmp_path: Path) -> None:
         """孤児でないスキルの references/ は削除されない。"""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
         _setup_minimal_sources(orchestra_dir, knowledge=["keep-kb"])
 
-        # Add a second composition (orphan candidate)
         orphan_comp = {
             "name": "orphan-skill",
             "frontmatter": {
@@ -358,12 +314,10 @@ class TestOrphanCleanupWithResources:
         survivor_skill_dir = project_dir / ".claude" / "skills" / "sample-skill"
         assert (survivor_skill_dir / "references" / "keep-kb.md").is_file()
 
-        # Act — remove only the orphan composition
         (orchestra_dir / "facets" / "compositions" / "orphan-skill.yaml").unlink()
         builder2 = FacetBuilder(orchestra_dir)
         builder2.build_all("claude", project_dir)
 
-        # Assert — survivor's references remain untouched
         assert (survivor_skill_dir / "references" / "keep-kb.md").is_file()
 
 
@@ -375,7 +329,6 @@ class TestOrphanCleanupWithResources:
 class TestExtractOneStripsResources:
     def test_extract_one_strips_additional_resources_section(self, tmp_path: Path) -> None:
         """extract_one should NOT include the auto-generated Additional resources section in the extracted instruction."""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -383,18 +336,15 @@ class TestExtractOneStripsResources:
 
         builder = FacetBuilder(orchestra_dir)
 
-        # Act
         output_path = builder.build_one("sample-skill", "claude", project_dir)
         assert output_path is not None
 
-        # Verify SKILL.md contains the section (precondition)
         skill_md_content = output_path.read_text(encoding="utf-8")
         assert "## Additional resources" in skill_md_content
 
         extracted_path = builder.extract_one("sample-skill", "claude", project_dir)
         assert extracted_path is not None
 
-        # Assert — extracted instruction must NOT contain the auto-generated section
         extracted_content = extracted_path.read_text(encoding="utf-8")
         assert "## Additional resources" not in extracted_content
 
@@ -402,7 +352,6 @@ class TestExtractOneStripsResources:
 class TestStaleResourcesCleanup:
     def test_stale_knowledge_removed_on_rebuild(self, tmp_path: Path) -> None:
         """When a knowledge entry is removed from composition, the old file in references/ should be cleaned up on rebuild."""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -416,7 +365,6 @@ class TestStaleResourcesCleanup:
         assert (skill_dir / "references" / "kb-a.md").is_file()
         assert (skill_dir / "references" / "kb-b.md").is_file()
 
-        # Act — rewrite composition to only include kb-a, and remove kb-b source
         new_composition: dict[str, object] = {
             "name": "sample-skill",
             "frontmatter": {
@@ -436,13 +384,11 @@ class TestStaleResourcesCleanup:
         builder2 = FacetBuilder(orchestra_dir)
         builder2.build_one("sample-skill", "claude", project_dir)
 
-        # Assert — kb-b.md removed, kb-a.md remains
         assert not (skill_dir / "references" / "kb-b.md").exists()
         assert (skill_dir / "references" / "kb-a.md").is_file()
 
     def test_stale_scripts_removed_on_rebuild(self, tmp_path: Path) -> None:
         """When a script entry is removed from composition, the old file in scripts/ should be cleaned up on rebuild."""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -456,7 +402,6 @@ class TestStaleResourcesCleanup:
         assert (skill_dir / "scripts" / "script-a.py").is_file()
         assert (skill_dir / "scripts" / "script-b.py").is_file()
 
-        # Act — rewrite composition to only include script-a.py, and remove script-b.py source
         new_composition: dict[str, object] = {
             "name": "sample-skill",
             "frontmatter": {
@@ -476,7 +421,6 @@ class TestStaleResourcesCleanup:
         builder2 = FacetBuilder(orchestra_dir)
         builder2.build_one("sample-skill", "claude", project_dir)
 
-        # Assert — script-b.py removed, script-a.py remains
         assert not (skill_dir / "scripts" / "script-b.py").exists()
         assert (skill_dir / "scripts" / "script-a.py").is_file()
 
@@ -484,7 +428,6 @@ class TestStaleResourcesCleanup:
 class TestFullLifecycleKnowledgeCleanup:
     def test_full_lifecycle_knowledge_cleanup(self, tmp_path: Path) -> None:
         """Full lifecycle: knowledge files are deployed on build and cleaned up on orphan removal."""
-        # Arrange
         orchestra_dir = tmp_path / "orchestra"
         project_dir = tmp_path / "project"
         project_dir.mkdir(parents=True)
@@ -499,7 +442,6 @@ class TestFullLifecycleKnowledgeCleanup:
         assert references_dir.is_dir()
         assert (references_dir / "lifecycle-kb.md").is_file()
 
-        # Act — simulate orphan removal by deleting composition and rebuilding with dummy
         (orchestra_dir / "facets" / "compositions" / "sample-skill.yaml").unlink()
 
         dummy_comp: dict[str, object] = {
@@ -519,6 +461,5 @@ class TestFullLifecycleKnowledgeCleanup:
         builder2 = FacetBuilder(orchestra_dir)
         builder2.build_all("claude", project_dir)
 
-        # Assert — references/ dir and skill dir are fully removed
         assert not references_dir.exists()
         assert not skill_dir.exists()

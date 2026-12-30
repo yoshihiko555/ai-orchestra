@@ -280,7 +280,7 @@ def test_ev45_writer_starts_a_new_line_after_a_truncated_previous_write(project)
     directory = project / ".claude/logs/skill-evolution"
     directory.mkdir(parents=True)
     path = directory / f"runs-{datetime.now(UTC):%Y%m}.jsonl"
-    path.write_bytes(b'{"v": 2, "type": "turn.st')  # 前回の書き込みが途中で失敗した断片
+    path.write_bytes(b'{"v": 2, "type": "turn.st')
     event = se.build_scope_event("turn.stopped", {"session_id": "s", "prompt_id": "p"})
     assert se.append_run_event(str(project), event)
     lines = path.read_bytes().split(b"\n")

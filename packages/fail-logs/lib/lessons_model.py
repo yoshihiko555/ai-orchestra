@@ -29,7 +29,6 @@ STATE_PROMOTED = "promoted"
 STATE_REJECTED = "rejected"
 STATES = (STATE_CANDIDATE, STATE_PROMOTING, STATE_PROMOTED, STATE_REJECTED)
 
-# 状態の遷移（設計 §10.3）。表に無い遷移は拒否する。
 TRANSITIONS = frozenset(
     {
         (STATE_CANDIDATE, STATE_PROMOTING),
@@ -68,7 +67,6 @@ SIGNALS = frozenset(
 TARGET_KINDS = frozenset({"agents_md", "rules", "guard"})
 EVIDENCE_KINDS = frozenset({"session", "pr", "agent"})
 
-# 字数の上限（設計 §7.5 の出力スキーマ）。
 TEXT_LIMITS = {"title": 80, "event": 400, "cause": 400, "avoidance": 600}
 MAX_FAILURE_REFS = 50
 MAX_CHANGES_KEPT = 20
@@ -250,9 +248,6 @@ def build_revised_data(payload: dict, masker: Masker) -> dict:
         raise ValidationError("nothing to revise")
     data["confirmed"] = True
     return data
-
-
-# --- 畳み込み -----------------------------------------------------------------
 
 
 def empty_snapshot() -> dict:
@@ -574,9 +569,6 @@ def _is_evidence(value: object) -> bool:
         and _is_iso(value.get("ts"))
         and isinstance(value.get("failures", []), list)
     )
-
-
-# --- 提示の選定（設計 §9）-------------------------------------------------------
 
 
 REASON_CRITICAL_SINGLE = "critical_single"

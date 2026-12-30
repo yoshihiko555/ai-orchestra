@@ -22,7 +22,7 @@ git_ephemeral = load_module(
 # `load_module` call above, which puts the lib dir on `sys.path`) already registers this module
 # under `sys.modules["loop_git_ephemeral_support"]`; import it directly rather than loading a
 # second, distinct module object via `load_module`.
-import loop_git_ephemeral_support as git_ephemeral_support  # noqa: E402
+import loop_git_ephemeral_support as git_ephemeral_support
 
 BRANCH = "issue-211"
 LOOP_ID = "loop-211"
@@ -260,7 +260,7 @@ def test_prepare_ephemeral_git_initializes_trusted_maker_repository(
     assert _git("config", "safe.directory", env=_ephemeral_env(session)).stdout.strip() == str(
         linked_worktree.worktree_path
     )
-    # Issue #409 (design pivot): `core.bare false` lets a container process with no `GIT_DIR`/
+    # Issue #409: `core.bare false` lets a container process with no `GIT_DIR`/
     # `GIT_WORK_TREE` env resolve a worktree via the `.git` pointer overlay alone.
     assert _git("config", "core.bare", env=_ephemeral_env(session)).stdout.strip() == "false"
     assert (
@@ -405,10 +405,9 @@ def test_prepare_never_creates_runtime_dir_when_local_override_snapshot_fails(
     linked_worktree: GitFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # CodeRabbit review, PR #262, Medium: the local-override snapshot must run before the
-    # runtime directory is created, so a snapshot failure never leaves a freshly created
-    # runtime_dir behind for a caller to clean up (there was previously nothing wrapping
-    # this call in the cleanup `try`/`except` that removes the runtime dir on failure).
+    # The local-override snapshot must run before the runtime directory is created, so a
+    # snapshot failure never leaves a freshly created runtime_dir behind for a caller to
+    # clean up.
     runtime_dir = (
         linked_worktree.project_dir / ".claude" / "loop" / LOOP_ID / "docker-runtime" / ACTION_ID
     )
@@ -429,9 +428,9 @@ def test_prepare_never_creates_runtime_dir_when_local_override_snapshot_fails(
 def test_prepare_rejects_uncommitted_worktree_change_left_over_from_prior_action(
     linked_worktree: GitFixture,
 ) -> None:
-    # Simulates worktree_manager.create_worktree() reusing a worktree left dirty by a previous,
-    # interrupted action (Fix-10, PR #256 review, High). Without this check the leftover content
-    # would silently seed the new ephemeral index and could ride along into a candidate commit.
+    # Simulates worktree_manager.create_worktree() reusing a worktree left dirty by a
+    # previous, interrupted action. Without this check the leftover content would silently
+    # seed the new ephemeral index and could ride along into a candidate commit.
     Path(linked_worktree.worktree_path, "tracked.txt").write_text(
         "leftover from a previous interrupted action, never committed\n", encoding="utf-8"
     )
@@ -504,8 +503,6 @@ def test_prepare_accepts_clean_worktree_when_primary_worktree_head_has_diverged(
 def test_prepare_commit_finalize_succeeds_when_primary_worktree_head_diverges_mid_action(
     linked_worktree: GitFixture,
 ) -> None:
-    # Same bug as above, exercised across a full prepare -> commit -> finalize round trip: `main`
-    # moving further while the action is in flight must not affect either trusted-tree check.
     session = _prepare(linked_worktree)
     Path(linked_worktree.project_dir, "tracked.txt").write_text(
         "main moved on mid-action\n", encoding="utf-8"
@@ -542,8 +539,8 @@ def test_build_maker_git_mount_spec_preserves_overlay_order_and_one_to_one_paths
             True,
         ),
     ]
-    # Issue #409 (design pivot, belt-and-braces removed): the `.git` pointer overlay is the sole
-    # resolution mechanism -- no GIT_DIR/GIT_WORK_TREE env is ever attached anywhere any more.
+    # Issue #409: the `.git` pointer overlay is the sole resolution mechanism -- no
+    # GIT_DIR/GIT_WORK_TREE env is ever attached anywhere.
     assert spec.env == {}
     git_ephemeral.cleanup_ephemeral_git(session)
 
@@ -674,8 +671,8 @@ def test_build_checker_git_mount_spec_is_read_only_and_preserves_overlay_order(
             True,
         ),
     ]
-    # Issue #409 (design pivot, belt-and-braces removed): the `.git` pointer overlay is the sole
-    # resolution mechanism -- no GIT_DIR/GIT_WORK_TREE env is ever attached anywhere any more.
+    # Issue #409: the `.git` pointer overlay is the sole resolution mechanism -- no
+    # GIT_DIR/GIT_WORK_TREE env is ever attached anywhere.
     assert dict(spec.env) == {}
     excluded_common_paths = {Path(session.common_dir, name) for name in ("refs", "config", "hooks")}
     assert all(Path(mount.source) not in excluded_common_paths for mount in spec.mounts)
@@ -827,8 +824,6 @@ def test_build_checker_git_mount_spec_rejects_stale_baseline_after_concurrent_fi
     linked_worktree: GitFixture,
 ) -> None:
     session = _prepare(linked_worktree)
-    # Simulate a concurrent Maker finalize that fast-forwarded the shared branch after this
-    # Checker session was prepared, so `session.baseline_sha` is no longer the branch tip.
     tree = _git("rev-parse", "HEAD^{tree}", cwd=session.worktree_path).stdout.strip()
     concurrent_sha = _git(
         "--git-dir",
@@ -878,8 +873,6 @@ def test_build_checker_git_mount_spec_rejects_maker_commit_before_finalize(
     """
     session = _prepare(linked_worktree)
     _maker_commit(session)
-    # The Maker commit landed only in `session.ephemeral_dir`; the shared branch in `common_dir`
-    # is still exactly at baseline, so the pre-fix tip-only check alone would not catch this.
     assert _shared_ref(session) == session.baseline_sha
 
     with pytest.raises(git_ephemeral.EphemeralGitInfrastructureError, match="advanced"):
@@ -1372,14 +1365,13 @@ def test_finalize_neutralizes_alternates_confused_deputy_object_smuggling(
     ).stdout.strip()
     other_objects_dir = Path(other_git_dir) / "objects"
 
-    # Maker rewrites alternates to add the unrelated object store alongside the trusted one.
     alternates = Path(session.ephemeral_dir, "objects", "info", "alternates")
     alternates.write_text(f"{session.common_dir}/objects\n{other_objects_dir}\n", encoding="utf-8")
 
     # Maker fabricates a baseline-descendant commit that swaps `tracked.txt`'s blob for the
-    # foreign one, and mirrors the same bytes into the working tree so the later
-    # `git status --porcelain` finalize check (a pure content-hash comparison, not an
-    # object-store-locality one) stays clean.
+    # foreign one, and mirrors the same bytes into the working tree so the later finalize
+    # worktree-drift check (`_verify_worktree_matches_trusted_tree`, a pure content-hash
+    # comparison, not an object-store-locality one) stays clean.
     env = _ephemeral_env(session)
     Path(session.worktree_path, "tracked.txt").write_bytes(secret_content)
     _git(
@@ -1441,8 +1433,6 @@ def test_finalize_rejects_symlinked_objects_fanout_directory(
     fanout = foreign_blob_sha[:2]
     other_fanout_dir = Path(other_git_dir) / "objects" / fanout
 
-    # Maker replaces the ephemeral repo's own loose-object fanout directory with a symlink into
-    # the foreign repository's object store.
     ephemeral_fanout = Path(session.ephemeral_dir, "objects", fanout)
     ephemeral_fanout.parent.mkdir(parents=True, exist_ok=True)
     ephemeral_fanout.symlink_to(other_fanout_dir)
@@ -1575,10 +1565,10 @@ def test_prepare_and_finalize_ignore_ambient_git_index_file_env_var(
     assert ephemeral_files == ["tracked.txt", "unchanged.txt"]
 
     # Simulate a Maker commit against the real (non-rogue) index using `_ephemeral_env()`'s
-    # GIT_DIR/GIT_WORK_TREE for this host-side test's convenience only. Issue #409 (design
-    # pivot): a real Maker container never actually receives this env at all any more -- it
-    # resolves the same repository purely through the `.git` pointer overlay -- but exercising
-    # that same GIT_DIR/GIT_WORK_TREE pairing from the host still exercises the identical
+    # GIT_DIR/GIT_WORK_TREE for this host-side test's convenience only. Issue #409: a real
+    # Maker container never receives this env at all -- it resolves the same repository
+    # purely through the `.git` pointer overlay -- but exercising that same
+    # GIT_DIR/GIT_WORK_TREE pairing from the host still exercises the identical
     # ephemeral-index code path this test targets.
     maker_env = _ephemeral_env(session)
     maker_env.pop("GIT_INDEX_FILE", None)
@@ -1636,7 +1626,6 @@ def test_prepare_pins_runtime_under_project_dir_when_common_git_dir_is_relocated
     assert session.runtime_dir == (
         project_dir.resolve() / ".claude" / "loop" / LOOP_ID / "docker-runtime" / ACTION_ID
     )
-    # Without the fix, runtime_dir lands under external_common_dir.parent == tmp_path instead.
     assert not (tmp_path / ".claude").exists()
     git_ephemeral.cleanup_ephemeral_git(session)
 
@@ -1735,10 +1724,10 @@ def _linked_worktree_with_tracked_config(tmp_path: Path) -> GitFixture:
 def test_prepare_and_finalize_ignore_untracked_config_local_override_files(
     tmp_path: Path,
 ) -> None:
-    # CodeRabbit (PR #256 review, Major): .claude/config/**/*.local.{yaml,json} are intentional,
-    # project-local overrides (`.claude/rules/config-loading.md`) that must not be clobbered or
-    # blocked on. A worktree reused across actions can legitimately carry one as an untracked
-    # file; the dirty-worktree safety check must not stall prepare/finalize on its presence.
+    # .claude/config/**/*.local.{yaml,json} are intentional, project-local overrides
+    # (`.claude/rules/config-loading.md`) that must not be clobbered or blocked on. A
+    # worktree reused across actions can legitimately carry one as an untracked file; the
+    # dirty-worktree safety check must not stall prepare/finalize on its presence.
     fixture = _linked_worktree_with_tracked_config(tmp_path)
     override_file = fixture.worktree_path / ".claude" / "config" / "cli-tools.local.yaml"
     override_file.write_text("codex:\n  model: o3-pro\n", encoding="utf-8")

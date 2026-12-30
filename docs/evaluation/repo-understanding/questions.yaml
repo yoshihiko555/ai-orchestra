@@ -6,8 +6,8 @@ questions:
   - inject-shared-context.py の build_routing_value_lines が描画し、ハイフンで始まる profile には --profile= を使う
   evidence:
   - path: packages/core/hooks/inject-shared-context.py
-    start_line: 246
-    end_line: 261
+    start_line: 238
+    end_line: 253
     contains: profile_option =
 - id: L-02
   category: location
@@ -37,7 +37,7 @@ questions:
   evidence:
   - path: scripts/lib/facet_builder.py
     start_line: 329
-    end_line: 336
+    end_line: 335
     contains: if target != "claude"
 - id: L-05
   category: location
@@ -46,8 +46,8 @@ questions:
   - packages/agent-routing/config/cli-tools.yaml の codex.requires_sandbox_disable は true
   evidence:
   - path: packages/agent-routing/config/cli-tools.yaml
-    start_line: 29
-    end_line: 33
+    start_line: 27
+    end_line: 31
     contains: 'requires_sandbox_disable: true'
 - id: F-01
   category: flow
@@ -76,8 +76,8 @@ questions:
   - local を先に走査して seen_names に記録し、配布元で同じ stem をスキップするので local が優先する
   evidence:
   - path: scripts/lib/facet_builder.py
-    start_line: 548
-    end_line: 586
+    start_line: 544
+    end_line: 582
     contains: 'if stem in seen_names:'
 - id: F-04
   category: flow
@@ -140,8 +140,8 @@ questions:
   - resolve_agent_routing は claude-direct に戻し、codex.enabled is false の理由を notes に追加する
   evidence:
   - path: packages/core/hooks/hook_common.py
-    start_line: 449
-    end_line: 461
+    start_line: 448
+    end_line: 460
     contains: resolved_tool = "claude-direct"
 - id: C-05
   category: configuration
@@ -194,12 +194,12 @@ questions:
     と provider_enabled を除き routing.api に格納し、build_routing_value_lines が描画する
   evidence:
   - path: packages/core/hooks/hook_common.py
-    start_line: 474
-    end_line: 497
+    start_line: 473
+    end_line: 496
     contains: routing["api"] = values
   - path: packages/core/hooks/inject-shared-context.py
-    start_line: 246
-    end_line: 261
+    start_line: 238
+    end_line: 253
     contains: 'lines.append(f"- api.{field}: {rendered}")'
 - id: X-04
   category: cross_file
@@ -210,7 +210,7 @@ questions:
   evidence:
   - path: facets/compositions/rules/context-sharing.yaml
     start_line: 1
-    end_line: 8
+    end_line: 7
     contains: 'instruction: context-sharing'
   - path: scripts/lib/facet_builder.py
     start_line: 160

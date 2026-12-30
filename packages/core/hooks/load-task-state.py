@@ -20,14 +20,11 @@ _HOOK_DIR = Path(__file__).resolve().parent
 if str(_HOOK_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOK_DIR))
 
-# AC (Acceptance Criteria) 解析ロジックは共有モジュールへ切り出し済み（Issue #299）。
-# task-state スキル支援ツール等、他コンポーネントからも ac_parser を直接 import して再利用できる。
-from ac_parser import ac_checkbox_line_indices, has_unchecked_ac  # noqa: E402
+from ac_parser import ac_checkbox_line_indices, has_unchecked_ac
 
 PLANS_DIR = Path(".claude/plans")
 _PLAN_NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*\.md")
 
-# 状態マーカー定義
 DEFAULT_MARKERS = {
     "todo": "cc:TODO",
     "wip": "cc:WIP",
@@ -328,7 +325,6 @@ def load_config(project_dir: str) -> dict:
     if orchestra_dir:
         candidate_core_hooks.append(Path(orchestra_dir) / "packages" / "core" / "hooks")
 
-    # AI_ORCHESTRA_DIR 未設定時でも、リポジトリ直下の packages/core/hooks を探索する。
     candidate_core_hooks.append(Path(__file__).resolve().parents[2] / "core" / "hooks")
 
     for core_hooks in candidate_core_hooks:
@@ -391,7 +387,6 @@ def parse_tasks(
             continue
 
         if line_index in ac_lines:
-            # AC セクション内のチェックボックス行は cc: マーカーの有無にかかわらずタスクではない
             continue
 
         marker_match = marker_pattern.search(stripped)
@@ -403,10 +398,8 @@ def parse_tasks(
         if not state:
             continue
 
-        # マーカー以降のテキストをタスク名として取得
         after_marker = stripped[marker_match.end() :].strip()
 
-        # blocked の理由を抽出
         reason = None
         if state == "blocked":
             reason_match = BLOCKED_REASON_PATTERN.search(after_marker)
@@ -432,7 +425,6 @@ def format_summary(
     """タスク状態のサマリーをフォーマットする。"""
     parts: list[str] = []
 
-    # 統計
     total = sum(len(v) for v in tasks.values())
     stats = []
     for state in ("done", "WIP", "TODO", "blocked"):

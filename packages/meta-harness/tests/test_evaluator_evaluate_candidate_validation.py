@@ -136,7 +136,7 @@ class TestRepeatValidation:
             tmp_path, scenario_ids=["summarize-readme"], repeat_override=None
         )
         assert len(results) >= 1
-        assert calls  # run_single_attempt was actually invoked
+        assert calls
 
     def test_repeat_none_uses_holdout_dependent_config_defaults(
         self, tmp_path: Path, monkeypatch

@@ -32,12 +32,12 @@ _SCHEMA_DIR = _PACKAGE_DIR / "schemas"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import evaluator as ev  # noqa: E402
-import loop_cli  # noqa: E402
-import meta_harness_common as mh  # noqa: E402
-import promoter as prm  # noqa: E402
-import propose_cli  # noqa: E402
-import skill_targets  # noqa: E402
+import evaluator as ev
+import loop_cli
+import meta_harness_common as mh
+import promoter as prm
+import propose_cli
+import skill_targets
 
 EXIT_OK = 0
 EXIT_RUNTIME_ERROR = 1
@@ -397,13 +397,11 @@ def cmd_frontier(
         return EXIT_VALIDATION_ERROR
 
     if rebuild:
-        # 【判断】PR #162 レビュー指摘 (FIX P2): frontier 計算（ledger 読み込み込み）を
-        # lock 取得前に行うと、lock 待ちの間に別 writer が run_completed を追記した場合、
-        # 「古い points + （lock 内で再読した）新しい ledger_line_count」という不整合な
-        # キャッシュができてしまい、しかも ledger_line_count が一致してしまうため
-        # status の陳腐化警告も出ない。修正: ledger 読み込み + frontier 計算 +
-        # frontier_updated 追記 + キャッシュ書き込みを、すべて同一の store_lock ブロック
-        # 内で行う。
+        # 【判断】ledger 読み込み + frontier 計算 + frontier_updated 追記 + キャッシュ書き込みは、
+        # すべて同一の store_lock ブロック内で行う。計算を lock 取得前に行うと、lock 待ちの間に
+        # 別 writer が run_completed を追記した場合、「古い points + （lock 内で再読した）新しい
+        # ledger_line_count」という不整合なキャッシュができ、しかも ledger_line_count が一致する
+        # ため status の陳腐化警告も出ない。
         try:
             with mh.store_lock(main_root, config):
                 frontier_doc = _compute_frontier(main_root, config, target)
@@ -739,9 +737,9 @@ def _run_evaluate_under_lock(
     except (ValueError, OSError, ev.yaml.YAMLError, ev.EvaluatorStageError) as exc:
         # `load_scenario()` の `path.read_text()` / `yaml.safe_load()` 由来の OSError /
         # yaml.YAMLError も ValueError と同様に入力検証エラーとして扱う(traceback を
-        # main() まで漏らさない、CodeRabbit 指摘)。`EvaluatorStageError`(改ざんされた
-        # ledger provenance 等)も同様に validation error として正規化する(`cmd_register`
-        # の既存 `except ev.EvaluatorStageError` と同じ扱い、PR #252 R2-5 レビュー指摘)。
+        # main() まで漏らさない)。`EvaluatorStageError`(改ざんされた ledger provenance 等)も
+        # 同様に validation error として正規化する(`cmd_register` の既存
+        # `except ev.EvaluatorStageError` と同じ扱い)。
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_VALIDATION_ERROR
 

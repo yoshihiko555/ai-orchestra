@@ -31,7 +31,6 @@ LEGACY_DATA_KEYS = {
     "cwd",
     "branch",
 }
-# 強化版マスキングの評価に使う見本と同じ形（audit の test_secret_masking.py）。
 API_KEY_SAMPLE = "sk-" + "abcdefghijklmnopqrstuvwxyz012345"
 GITHUB_TOKEN_SAMPLE = "gh" + "p_" + "A" * 36
 
@@ -93,7 +92,7 @@ def _denied_payload(project: Path, **overrides: object) -> dict:
     return payload
 
 
-# EV-22: Bash の `Exit code N` から終了コード・検知根拠・抜粋（2 行目以降）を記録する。
+# EV-22
 def test_bash_exit_code_failure_is_recorded(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     _run_hook(monkeypatch, _failure_payload(project))
@@ -110,7 +109,7 @@ def test_bash_exit_code_failure_is_recorded(monkeypatch, tmp_path) -> None:
     assert data["tool"] == "Bash"
 
 
-# EV-22: failure_type はコマンドの種別で test / lint / cli、それ以外は tool_error になる。
+# EV-22
 @pytest.mark.parametrize(
     ("command", "failure_type", "command_kind"),
     [
@@ -135,7 +134,7 @@ def test_failure_type_follows_command_kind(
     assert data["exit_code"] == 1
 
 
-# EV-23: `Exit code N` で始まらない Bash のエラーは tool_error / tool_error / exit_code null。
+# EV-23
 def test_bash_error_without_exit_code_line(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     error = "Sandbox is enabled but failed to initialize: EPERM: operation not permitted"
@@ -150,7 +149,7 @@ def test_bash_error_without_exit_code_line(monkeypatch, tmp_path) -> None:
     assert data["error_excerpt"] == error
 
 
-# EV-23: Bash 以外のツールの失敗は command が空・command_kind が none になる。
+# EV-23
 def test_non_bash_tool_failure(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     _run_hook(
@@ -172,7 +171,7 @@ def test_non_bash_tool_failure(monkeypatch, tmp_path) -> None:
     assert data["exit_code"] is None
 
 
-# EV-24: 中断（is_interrupt: true）は記録しない。
+# EV-24
 def test_interrupt_is_not_recorded(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     _run_hook(monkeypatch, _failure_payload(project, is_interrupt=True))
@@ -180,7 +179,7 @@ def test_interrupt_is_not_recorded(monkeypatch, tmp_path) -> None:
     assert _read_log(project) == []
 
 
-# EV-25: auto mode の拒否を permission_denied として記録し、抜粋は reason から作る。
+# EV-25
 def test_permission_denied_is_recorded(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     _run_hook(monkeypatch, _denied_payload(project))
@@ -198,7 +197,7 @@ def test_permission_denied_is_recorded(monkeypatch, tmp_path) -> None:
     assert data["tool_use_id"] == "toolu_01DEN"
 
 
-# EV-25: Bash 以外のツールの拒否は command が空になる。
+# EV-25
 def test_permission_denied_non_bash_tool(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     _run_hook(
@@ -212,7 +211,7 @@ def test_permission_denied_non_bash_tool(monkeypatch, tmp_path) -> None:
     assert data["tool"] == "WebFetch"
 
 
-# EV-26: 1 回の失敗は 1 件だけ記録し、出力パターンの検知を重ねて適用しない。
+# EV-26
 def test_failure_event_is_recorded_once_without_output_pattern(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     _run_hook(
@@ -230,7 +229,7 @@ def test_failure_event_is_recorded_once_without_output_pattern(monkeypatch, tmp_
     assert records[0]["data"]["detected_by"] == "exit_code"
 
 
-# EV-16: 新しいイベントの記録も重複排除しない（同じ入力 2 回で 2 件）。
+# EV-16
 def test_new_event_duplicates_are_not_deduplicated(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     _run_hook(monkeypatch, _failure_payload(project))
@@ -261,7 +260,7 @@ def test_secret_straddling_truncation_boundary_is_masked(monkeypatch, tmp_path) 
         assert "sk-abc" not in value
 
 
-# EV-27: 強化版の範囲（GitHub トークン・PII）も新しい行で伏せられる。
+# EV-27
 def test_new_event_texts_use_strong_masking_and_pii(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     error = f"Exit code 128\ntoken {GITHUB_TOKEN_SAMPLE} for alice@example.com at /Users/alice/repo"
@@ -273,7 +272,7 @@ def test_new_event_texts_use_strong_masking_and_pii(monkeypatch, tmp_path) -> No
     assert "/Users/alice" not in excerpt
 
 
-# EV-28: 強化版マスキングが使えないときは command / error_excerpt を空にして記録を続ける。
+# EV-28
 def test_masking_unavailable_blanks_texts(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     monkeypatch.setattr(capture.masking, "load_masker", lambda *_args, **_kwargs: None)
@@ -287,7 +286,7 @@ def test_masking_unavailable_blanks_texts(monkeypatch, tmp_path) -> None:
     assert data["exit_code"] == 1
 
 
-# EV-28: 伏せる関数が呼び出しで失敗したときも原文を残さない。
+# EV-28
 def test_masker_raising_blanks_texts(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
 
@@ -302,7 +301,7 @@ def test_masker_raising_blanks_texts(monkeypatch, tmp_path) -> None:
     assert data["error_excerpt"] == ""
 
 
-# EV-29: targets.permission_denied: false で auto mode の拒否を記録しない。
+# EV-29
 def test_permission_denied_target_toggle(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path, "targets:\n  permission_denied: false\n")
     _run_hook(monkeypatch, _denied_payload(project))
@@ -310,7 +309,7 @@ def test_permission_denied_target_toggle(monkeypatch, tmp_path) -> None:
     assert _read_log(project) == []
 
 
-# EV-08 / EV-29: 既存の種別のトグルは新しいイベントの行にも効く。
+# EV-08 / EV-29
 def test_existing_target_toggle_applies_to_new_event(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path, "targets:\n  tool_error: false\n")
     _run_hook(monkeypatch, _failure_payload(project))
@@ -318,7 +317,7 @@ def test_existing_target_toggle_applies_to_new_event(monkeypatch, tmp_path) -> N
     assert _read_log(project) == []
 
 
-# EV-07: enabled: false は新しいイベントの記録も止める。
+# EV-07
 def test_disabled_stops_new_events(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path, "enabled: false\n")
     _run_hook(monkeypatch, _failure_payload(project))
@@ -327,7 +326,7 @@ def test_disabled_stops_new_events(monkeypatch, tmp_path) -> None:
     assert _read_log(project) == []
 
 
-# EV-04 / EV-17: 新しい行は従来の項目 + branch + tool_use_id を持つ。
+# EV-04 / EV-17
 def test_new_event_record_schema(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     _run_hook(monkeypatch, _failure_payload(project))
@@ -340,7 +339,7 @@ def test_new_event_record_schema(monkeypatch, tmp_path) -> None:
     assert record["data"]["tool_use_id"] == "toolu_01ABC"
 
 
-# EV-30: PostToolUse の経路の行は従来の項目だけで、tool_use_id を足さない。
+# EV-30
 def test_post_tool_use_record_keeps_legacy_schema(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     _run_hook(
@@ -375,7 +374,7 @@ def _run_subprocess(project: Path, payload: dict) -> subprocess.CompletedProcess
     )
 
 
-# EV-11 / EV-17: 新しいイベントでも stdout は無出力で exit 0。
+# EV-11 / EV-17
 @pytest.mark.parametrize("builder", [_failure_payload, _denied_payload])
 def test_new_events_exit_zero_without_stdout(tmp_path, builder) -> None:
     project = _make_project(tmp_path)
@@ -386,7 +385,7 @@ def test_new_events_exit_zero_without_stdout(tmp_path, builder) -> None:
     assert len(_read_log(project)) == 1
 
 
-# EV-12: 内部例外が起きても exit 0 で終了する。
+# EV-12
 def test_new_event_internal_exception_exits_zero(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
 
@@ -402,7 +401,7 @@ def test_new_event_internal_exception_exits_zero(monkeypatch, tmp_path) -> None:
     assert _read_log(project) == []
 
 
-# EV-04: tool_use_id は決まった形のときだけ残す（長すぎる・不正な値は空）。
+# EV-04
 @pytest.mark.parametrize(
     ("value", "expected"),
     [("toolu_01ABC", "toolu_01ABC"), ("x" * 200, ""), ("bad id\n", ""), (None, "")],
@@ -414,7 +413,7 @@ def test_tool_use_id_is_normalized(monkeypatch, tmp_path, value, expected) -> No
     assert _read_log(project)[0]["data"]["tool_use_id"] == expected
 
 
-# EV-12 / NF-06: lib の読み込みに失敗しても、PostToolUse の経路は記録を続け、新しい行は伏せ字なしで空にする。
+# EV-12
 def test_missing_masking_module_keeps_post_tool_use(monkeypatch, tmp_path) -> None:
     project = _make_project(tmp_path)
     monkeypatch.setattr(capture, "masking", None)

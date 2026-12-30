@@ -11,14 +11,11 @@ frontmatter:
   metadata:
     short-description: Issue 消化ループ（伴走型自律反復）
 
-# 参照するポリシー
 policies:
   - cli-language
   - pr-standards
 
-# 参照する Output Contract（Checker の LLM レビューで Tiered Output を使用）
 output_contracts:
   - tiered-review
 
-# スキル固有の instruction
 instruction: loop-issue

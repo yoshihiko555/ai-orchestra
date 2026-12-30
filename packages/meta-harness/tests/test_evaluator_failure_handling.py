@@ -84,7 +84,6 @@ class TestWorktreeCreationFailureIsRecordedAsError:
         assert run_completed[-1]["verdict"] == "error"
         assert run_completed[-1]["run_id"] == result["run_id"]
 
-        # metadata.json は失敗時にも書き込まれる
         metadata = json.loads((run_dir / "metadata.json").read_text(encoding="utf-8"))
         assert metadata["run_id"] == result["run_id"]
         assert metadata["finished_at"] is not None
@@ -135,7 +134,7 @@ class TestEachStageFailureForcesErrorVerdict:
 class TestNoCriticalChecksIsRecordedAsError:
     def test_zero_critical_checks_yields_error_verdict(self, tmp_path: Path, monkeypatch) -> None:
         def fake_lifecycle(**kwargs):
-            return [], [], [], False, []  # critical checks が空
+            return [], [], [], False, []
 
         monkeypatch.setattr(ev, "_run_attempt_lifecycle", fake_lifecycle)
         result, main_root = _run_attempt(tmp_path, manifest_source_commit="0" * 40)
@@ -411,7 +410,7 @@ def test_judge_claude_bare_nonzero_exit_reports_both_stderr_and_stdout(monkeypat
 
     assert verdict.error is True
     assert "claude --bare exited 1" in verdict.reason
-    assert "model not allowed by broker" in verdict.reason  # stdout 抜粋が残ること
+    assert "model not allowed by broker" in verdict.reason
     assert "stderr=" in verdict.reason and "stdout=" in verdict.reason
 
 
@@ -585,7 +584,7 @@ def test_judge_permanent_setup_failure_is_not_retried(monkeypatch, tmp_path) -> 
     assert verdict.error is True
     assert verdict.retryable is False
     assert "requires ANTHROPIC_API_KEY" in verdict.reason
-    assert calls == []  # 認証不備では claude --bare の起動自体を試みない
+    assert calls == []
 
 
 def test_judge_rubric_fail_is_not_retried(monkeypatch, tmp_path) -> None:

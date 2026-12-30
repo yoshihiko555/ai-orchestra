@@ -59,14 +59,13 @@ import re
 import sys
 from pathlib import Path
 
-# hook_common を $AI_ORCHESTRA_DIR/packages/core/hooks/ から読み込む
 _orchestra_dir = os.environ.get("AI_ORCHESTRA_DIR", "")
 if _orchestra_dir:
     _core_hooks = os.path.join(_orchestra_dir, "packages", "core", "hooks")
     if _core_hooks not in sys.path:
         sys.path.insert(0, _core_hooks)
 
-from hook_common import (  # noqa: E402
+from hook_common import (
     ensure_package_path,
     read_hook_input,
     safe_hook_execution,
@@ -88,7 +87,7 @@ _GIT_OPTION = r"(?:\s+-[Cc](?:=\S+|\s+\S+)|\s+-[ABD-Zabd-z]|\s+--[\w-]+(?:=\S+)?
 _GIT_COMMIT_PATTERN = re.compile(rf"\bgit(?:{_GIT_OPTION})*\s+commit(?=$|[\s;&|()<>$])")
 
 # `-C <path>` / `-C=<path>` の値を抽出する（`git` 直後〜`commit` 直前のグローバル
-# オプション区間のみに適用する。T5: Issue #95 bot レビュー対応）。
+# オプション区間のみに適用する。Issue #95）。
 _DASH_C_PATTERN = re.compile(r"-C(?:=(\S+)|\s+(\S+))")
 
 # `git ... commit` 呼び出しの直前が shell 連結演算子（バックグラウンド実行の `&` を含む）か、
@@ -288,28 +287,28 @@ def main() -> None:
         sys.exit(0)
 
     if not _is_guard_target_root(root, command):
-        sys.exit(0)  # -C が hook root 以外を指す → ガード対象外（安全側 skip、T5）
+        sys.exit(0)
 
     config_path = _codd_config_path(root)
     if not config_path.is_file():
-        sys.exit(0)  # codd 未初期化プロジェクト
+        sys.exit(0)
 
     if not _orchestra_dir:
         sys.exit(0)
 
     ensure_package_path("codd", "lib")
-    import codd_common as cc  # noqa: E402
+    import codd_common as cc
 
     config = cc.load_config(config_path)
     if not config.enabled or config.hooks.validate_on_commit == cc.VALIDATE_ON_COMMIT_OFF:
         sys.exit(0)
 
-    import codd_commit_args as commit_args  # noqa: E402
-    import codd_index_snapshot as snapshot  # noqa: E402
+    import codd_commit_args as commit_args
+    import codd_index_snapshot as snapshot
 
     # `-a`/`--all` は working tree の追跡ファイル変更を候補ツリーへ含める必要がある。
     # `-p`/`--patch`/`-i`/`--interactive`/`--include`/`--only`/pathspec 指定は正確な
-    # 再現が困難なため、その場合は再現を試みず注記のみ付ける（反復3: Issue #338）。
+    # 再現が困難なため、その場合は再現を試みず注記のみ付ける（Issue #338）。
     has_all, has_unsupported_reconstruction = commit_args.classify_commit_invocation(
         _git_commit_invocation(command)
     )

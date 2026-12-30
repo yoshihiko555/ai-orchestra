@@ -43,28 +43,14 @@ _LINE_CONTINUATION = re.compile(r"(?<!\\)\\\n")
 # 分割前に取り除いてリダイレクト演算子として扱わせる（EV-101）。
 _FD_REDIRECT_PREFIX = re.compile(r"(?<=\s)\d+(?=[<>])")
 
-# ---------------------------------------------------------------------------
-# 短縮オプション文字の分類テーブル（allowlist）。各集合は互いに素（テストで担保）。
-# ---------------------------------------------------------------------------
-
-# 値を必須で取る短縮オプション（attached value が無ければ次トークンを値として消費）。
-# `-m`/`-F`/`-c`/`-C`/`-t`。
 _SHORT_VALUE_REQUIRED_CHARS = frozenset("mFcCt")
 # attached value のみを取る短縮オプション（次トークンは値として消費しない）。
 # `-u`（`--untracked-files`）/`-S`（`--gpg-sign`）。
 _SHORT_VALUE_OPTIONAL_CHARS = frozenset("uS")
-# `-a`（`--all`）に相当する短縮オプション文字。
 _SHORT_ALL_CHAR = "a"
-# 値を取らず commit tree に影響しない短縮オプション（中立）。
 _SHORT_NEUTRAL_CHARS = frozenset("enqsv")
-# 再現困難と明示する短縮オプション（patch / interactive / only）。
 _SHORT_UNSUPPORTED_CHARS = frozenset("pio")
 
-# ---------------------------------------------------------------------------
-# long option の分類テーブル（allowlist）。各集合は互いに素（テストで担保）。
-# ---------------------------------------------------------------------------
-
-# 値を取る long option（"=value" 形式でなければ次トークンを値として読み飛ばす）。
 _LONG_VALUE_FLAGS = frozenset(
     {
         "--message",
@@ -80,7 +66,6 @@ _LONG_VALUE_FLAGS = frozenset(
         "--trailer",
     }
 )
-# 値を取らず commit tree に影響しない long option（中立）。
 _LONG_NO_VALUE_FLAGS = frozenset(
     {
         "--amend",
@@ -106,10 +91,7 @@ _LONG_NO_VALUE_FLAGS = frozenset(
 # 消費しない）。`--gpg-sign keyid` の `keyid` はこのオプションの値ではなく、別の
 # 非オプショントークン（pathspec）として扱われる。
 _LONG_VALUE_ONLY_VIA_EQUALS_FLAGS = frozenset({"--gpg-sign", "--untracked-files"})
-# 再現困難と明示する long option（値を取らないもの）。
 _LONG_UNSUPPORTED_NO_VALUE_FLAGS = frozenset({"--patch", "--interactive", "--include", "--only"})
-# 再現困難と明示する long option のうち、値を取るもの（"=value" 形式でなければ
-# 次トークンを値として読み飛ばす）。
 _LONG_UNSUPPORTED_VALUE_FLAGS = frozenset({"--pathspec-from-file"})
 
 
@@ -284,6 +266,5 @@ def classify_commit_invocation(invocation: str) -> tuple[bool, bool]:
                 has_unsupported = True
                 break
             continue
-        # commit 直後の非オプション引数 = pathspec 指定
         has_unsupported = True
     return has_all, has_unsupported

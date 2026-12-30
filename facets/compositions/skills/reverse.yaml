@@ -1,4 +1,3 @@
-# reverse スキルのファセット構成定義
 name: reverse
 description: 既存コードベースのリバースエンジニアリング（5 フェーズ対話型解析）
 

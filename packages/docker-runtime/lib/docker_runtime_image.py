@@ -34,35 +34,32 @@ RECIPE_TAG_LENGTH = 12
 # checks below) always forces a cleanup regardless of this TTL; a pending
 # record that still looks like it could be an in-flight build does not.
 CLEANUP_TTL_SECONDS = 6 * 60 * 60
-# Extra grace period beyond BUILD_TIMEOUT_SECONDS before a pending record
-# with no live family-lock holder is treated as abandoned rather than
-# possibly still finishing up post-build steps (clock skew, slow `docker
-# tag`/manifest write) (Issue #231 review, defense in depth alongside the
-# family-lock liveness probe in `_family_build_in_progress`).
+# Extra grace period beyond BUILD_TIMEOUT_SECONDS before a pending record with no
+# live family-lock holder is treated as abandoned rather than possibly still
+# finishing post-build steps (clock skew, slow `docker tag`/manifest write)
+# (Issue #231; defense in depth alongside the family-lock liveness probe in
+# `_family_build_in_progress`).
 PENDING_LIVENESS_GRACE_SECONDS = 5 * 60
-# Sidecar directory holding the pending-build journal and pin-lease ledger,
-# kept next to `manifest_path` (e.g. `docker-image-cache.json` ->
-# `docker-image-cache.json.sidecars/`). Namespaced as a *subdirectory* of the
-# full manifest filename -- not a sibling file sharing its stem -- because a
-# sibling-file scheme (the original `<stem>.pending.json`/`<stem>.pins.json`)
-# can collide with a *different* policy's own configured `manifest_path` or
-# `lock_path` in the same directory (e.g. policy A's manifest literally named
-# `cache.pending.json` while policy B's manifest is `cache.json` in the same
-# directory): a collision `_validate_distinct_cache_paths` cannot see, since
-# it only ever compares paths within a single policy (PR #320 review, third
-# round, P1). A `.sidecars/pending.json` *directory* path is not something
-# any policy would plausibly configure as its own `manifest_path`/`lock_path`
-# (a file), closing that gap structurally rather than by chance.
+# Sidecar directory holding the pending-build journal and pin-lease ledger, kept
+# next to `manifest_path` (e.g. `docker-image-cache.json` ->
+# `docker-image-cache.json.sidecars/`). It is a *subdirectory* named after the full
+# manifest filename, not a sibling file sharing its stem: a sibling scheme
+# (`<stem>.pending.json`/`<stem>.pins.json`) can collide with a *different* policy's
+# own `manifest_path` or `lock_path` in the same directory (e.g. policy A's manifest
+# named `cache.pending.json` while policy B's is `cache.json`), which
+# `_validate_distinct_cache_paths` cannot see since it only compares paths within one
+# policy. No policy would plausibly configure a `.sidecars/pending.json` *directory*
+# path as its own `manifest_path`/`lock_path` (a file), so the gap is closed
+# structurally rather than by chance.
 _SIDECAR_DIR_SUFFIX = ".sidecars"
 _PENDING_JOURNAL_FILENAME = "pending.json"
 _PIN_LEDGER_FILENAME = "pins.json"
-# TTL for the pin lease recorded for every `image_id` `ensure_recipe_image()`
-# hands back to a caller. A same-tag rebuild by a concurrent
-# `ensure_recipe_image()` caller can make *this* image_id dangling in the
-# window between a caller resolving it and actually starting a container
-# from it (meta-harness: `image_id` is captured up front, containers are
-# started later). While an image_id's lease is unexpired, opportunistic
-# dangling cleanup must never remove it (Issue #231 review, PR #320).
+# TTL for the pin lease recorded for every `image_id` `ensure_recipe_image()` hands
+# back to a caller. A same-tag rebuild by a concurrent `ensure_recipe_image()` caller
+# can make this image_id dangling between a caller resolving it and actually starting
+# a container from it (meta-harness captures `image_id` up front and starts
+# containers later). While the lease is unexpired, opportunistic dangling cleanup
+# must never remove the image (Issue #231).
 IMAGE_ID_LEASE_TTL_SECONDS = 6 * 60 * 60
 _DANGLING_MARKER = "<none>"
 _DIGEST_IMAGE_RE = re.compile(r"@sha256:[0-9a-f]{64}\Z")
@@ -103,7 +100,6 @@ _REPOSITORY_RE = re.compile(
     rf"^(?:{_REGISTRY_HOST_RE}/)?{_REPOSITORY_COMPONENT_RE}(?:/{_REPOSITORY_COMPONENT_RE})*$"
 )
 _BUILDX_DRIVER_RE = re.compile(r"^Driver:\s*(\S+)", re.MULTILINE)
-# Under `${XDG_CACHE_HOME:-~/.cache}`; see `_builder_lock_path`.
 BUILDER_LOCK_SUBDIR = Path("orchex") / "buildx"
 
 
@@ -182,11 +178,10 @@ class EnsuredImage:
     tag: str
     recipe_hash: str | None
     built: bool
-    # Populated only when the caller already resolved a verified `claude
-    # --version` output for this image (currently: the meta-harness scenario
-    # image adapter, when `image_pin` is configured). Lets callers reuse an
-    # already-known version instead of launching another container just to
-    # look it up again (Issue #307 review).
+    # Populated only when the caller already resolved a verified `claude --version`
+    # output for this image (currently: the meta-harness scenario image adapter, when
+    # `image_pin` is configured), so callers can reuse it instead of launching another
+    # container just to look it up again (Issue #307).
     claude_version: str | None = None
 
 
@@ -231,14 +226,12 @@ def ensure_recipe_image(
     _validate_policy(policy)
     now_dt = _now(clock)
 
-    # Best-effort, throttled reclaim of images this recipe's label owns but
-    # no longer has a live claim on (Issue #231). Runs on every call --
-    # including the fast reuse-cache-hit path below and, since PR #320
-    # review, the immutable-image (`auto_build=False`) path too -- so
-    # residue from a prior auto-build (before a config switched to
-    # immutable digests) still gets reclaimed instead of leaking forever,
-    # matching the ADR's "cleanup always runs at the top of
-    # ensure_recipe_image" invariant.
+    # Best-effort, throttled reclaim of images this recipe's label owns but no longer
+    # has a live claim on (Issue #231). Runs on every call -- including the reuse-cache
+    # hit path below and the immutable-image (`auto_build=False`) path -- so residue
+    # from a prior auto-build (before a config switched to immutable digests) is still
+    # reclaimed instead of leaking forever, matching the ADR's "cleanup always runs at
+    # the top of ensure_recipe_image" invariant.
     _cleanup_stale_owned_images_best_effort(recipe, policy, now_dt, runner=runner)
 
     if not auto_build:
@@ -264,18 +257,11 @@ def ensure_recipe_image(
         return EnsuredImage(image_id, tag, digest, built=False)
 
     with exclusive_file_lock(_family_lock_path(policy.lock_path, recipe.family)):
-        # Another process building the same family may have already produced
-        # this recipe while this process waited for the family build lock.
         image_id = _reuse_cached_image(recipe, policy, digest, tag, now, runner=runner)
         if image_id is not None:
-            # Best-effort, not fail-closed -- see the fast reuse path above
-            # and `_lease_image_id_best_effort`'s docstring.
             _lease_image_id_best_effort(policy, image_id, _now(clock))
             return EnsuredImage(image_id, tag, digest, built=False)
 
-        # Hold the host-wide builder lock from builder setup through the
-        # post-build prune, then stop the builder if no other checkout is
-        # still using it (see `_builder_in_use`).
         with _builder_in_use(policy.builder_name, runner=runner):
             _ensure_builder(policy.builder_name, runner=runner)
             # Record the tag as in-flight *before* invoking buildx, so a crash
@@ -310,7 +296,6 @@ def ensure_recipe_image(
                     )
                 _tag_latest(tag, recipe.repository, runner=runner)
             except Exception:
-                # Never mask the original failure with a cleanup error.
                 _best_effort_remove_pending_tag(
                     policy,
                     recipe,
@@ -324,21 +309,14 @@ def ensure_recipe_image(
                 )
                 raise
             with exclusive_file_lock(policy.lock_path):
-                # Re-read from disk (rather than reusing an earlier in-memory
-                # snapshot) so a concurrent write by a different family is
-                # merged into, not clobbered by, this write.
+                # Re-read from disk rather than reusing an earlier in-memory snapshot, so a
+                # concurrent write by a different family is merged into, not clobbered.
                 manifest = _load_valid_manifest(policy.manifest_path, runner=runner)
                 manifest[digest] = ManifestEntry(image_id, now, now)
                 manifest = _prune_image_family(recipe, policy, manifest, _now(clock), runner=runner)
                 _write_manifest(policy.manifest_path, manifest)
                 _clear_pending_entry(policy, tag)
             _prune_buildkit_cache(policy, runner=runner)
-        # Best-effort, not fail-closed (PR #320 review, fifth round): the
-        # build already succeeded and `image_id` is already durably recorded
-        # in the manifest above -- a lease-write failure here (disk
-        # pressure, a sidecar permission problem) must not fail this
-        # otherwise-successful build. See `_lease_image_id_best_effort`'s
-        # docstring for the full rationale.
         _lease_image_id_best_effort(policy, image_id, _now(clock))
         return EnsuredImage(image_id, tag, digest, built=True)
 
@@ -371,10 +349,8 @@ def _reuse_cached_image(
         current_image_id = _inspect_image_id(tag, runner=runner)
         if current_image_id != cached.image_id:
             return None
-        # Skip the `docker tag` mutation entirely when `:latest` already
-        # resolves to this exact image (the common case on repeated cache
-        # hits) -- avoids a needless Docker CLI write on every cache hit
-        # (Issue #307 review).
+        # Skip `docker tag` when `:latest` already resolves to this image (the common case on repeated
+        # cache hits), to avoid a needless Docker CLI write (Issue #307).
         latest_ref = f"{recipe.repository}:latest"
         if _inspect_image_id(latest_ref, runner=runner) != current_image_id:
             _tag_latest(tag, recipe.repository, runner=runner)
@@ -392,16 +368,6 @@ def _family_lock_path(lock_path: Path, family: str) -> Path:
     if _SAFE_BUILDER_RE.fullmatch(family) is None:
         raise DockerImageError(f"invalid image family name: {family}")
     return lock_path.with_name(f"{lock_path.name}.{family}")
-
-
-# --- Shared namespace-adapter config helpers (Issue #250 Fix A) ---
-#
-# `scenario_docker_image.py` (meta-harness) and `loop_docker_image.py`
-# (loop-harness) each translate a harness-specific config block into
-# `ImageRecipe` / `ImageCachePolicy`. The path-safety and cache-policy
-# construction logic below used to be duplicated verbatim in both adapters;
-# it now lives here once, with each adapter supplying only its own
-# namespace's defaults.
 
 
 def mapping(value: object) -> dict[str, Any]:
@@ -549,8 +515,8 @@ def _validate_recipe(recipe: ImageRecipe) -> None:
     if not recipe.family or not recipe.docker_label:
         raise DockerImageError("image family and Docker label must not be empty")
     if _SAFE_BUILDER_RE.fullmatch(recipe.family) is None:
-        # `family` is interpolated into the per-family build-lock filename
-        # (see `_family_lock_path`), so it must be filesystem-safe.
+        # `family` is interpolated into the per-family build-lock filename (see `_family_lock_path`), so
+        # it must be filesystem-safe.
         raise DockerImageError(f"invalid image family name: {recipe.family}")
     if not recipe.repository or "@" in recipe.repository:
         raise DockerImageError(f"invalid managed image repository: {recipe.repository}")
@@ -999,8 +965,6 @@ def _best_effort_remove_pending_tag(
         if label_match:
             if not _remove_image_best_effort(tag, runner=runner):
                 return
-        # else: a *confirmed* mismatch -- do not remove, but still fall
-        # through to the journal-entry pop below (see docstring above).
     path = _pending_journal_path(policy.manifest_path)
     try:
         with exclusive_file_lock(policy.lock_path):
@@ -1208,7 +1172,7 @@ def _inspect_image_id_with_confidence(
         image_id = completed.stdout.strip()
         if re.fullmatch(r"sha256:[0-9a-f]{64}", image_id) is not None:
             return image_id, False
-        return None, True  # malformed output -- not a confirmed miss
+        return None, True
     if cli.reports_missing_resource(completed, kind="image"):
         return None, False
     return None, True
@@ -1342,8 +1306,6 @@ def _stop_builder_if_idle(builder: str, fd: int, *, runner: SubprocessRunner) ->
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            # Another process is still using the builder; whichever process
-            # releases it last stops it.
             return
         stopped = cli.run(["docker", "buildx", "stop", builder], runner=runner, timeout=60)
         if stopped.returncode != 0:
@@ -1532,7 +1494,7 @@ def _cleanup_stale_owned_images_best_effort(
     """
     try:
         _cleanup_stale_owned_images(recipe, policy, now, runner=runner)
-    except Exception as exc:  # noqa: BLE001 - defense in depth, must never propagate
+    except Exception as exc:  # defense in depth, must never propagate
         _LOGGER.warning(
             "stale Docker image cleanup failed for label %s (continuing): %s",
             recipe.docker_label,
@@ -1619,11 +1581,10 @@ def _cleanup_stale_owned_images(
             images = []
             scan_succeeded = False
         dangling_ids = _dangling_image_ids(images)
-        # Never remove a dangling image another `ensure_recipe_image()`
-        # caller in *this* checkout has an unexpired pin lease on (Issue
-        # #231 review, PR #320): a same-tag rebuild can make an already-
-        # ensured image_id dangling before its caller gets around to
-        # starting a container from it.
+        # Never remove a dangling image on which another `ensure_recipe_image()` caller in
+        # *this* checkout has an unexpired pin lease (Issue #231): a same-tag rebuild can
+        # make an already-ensured image_id dangling before its caller starts a container
+        # from it.
         active_pin_ids = _purge_expired_pin_leases(pin_ledger_path, now)
         dangling_ids = [image_id for image_id in dangling_ids if image_id not in active_pin_ids]
 
@@ -1638,16 +1599,13 @@ def _cleanup_stale_owned_images(
         digest = entry.get("digest")
         if not isinstance(family, str) or not isinstance(digest, str):
             continue
-        # Acquire (and, crucially, *hold*) the family build lock for the
-        # duration of the ownership check and the removal itself (Issue
-        # #231 review, PR #320): the liveness judgment above ran under the
-        # manifest lock, but `docker image rm` itself runs after releasing
-        # it. A bare probe-then-release still leaves a TOCTOU window in
-        # which a new build for this family could start, acquire the family
-        # lock, and `--load` this very tag in between the probe and the
-        # removal; holding the lock across both closes that window (a new
-        # build for the same family cannot proceed past `_ensure_builder`
-        # until this `with` block releases it).
+        # Acquire and *hold* the family build lock across both the ownership check and the
+        # removal (Issue #231): the liveness judgment above ran under the manifest lock, but
+        # `docker image rm` runs after releasing it. A bare probe-then-release leaves a
+        # TOCTOU window in which a new build for this family could acquire the family lock
+        # and `--load` this very tag between the probe and the removal. A new build for the
+        # same family cannot proceed past `_ensure_builder` until this `with` block releases
+        # the lock.
         with _hold_family_lock_if_free(policy, family) as lock_held:
             if not lock_held:
                 continue
@@ -1659,22 +1617,17 @@ def _cleanup_stale_owned_images(
             # candidate.
             if _image_recently_created(tag, now, runner=runner):
                 continue
-            # Verify the *actual* image `tag` currently resolves to still
-            # carries our owner label and this recipe's digest label
-            # (Issue #231 review, PR #320 third round): the journal only
-            # ever self-reports `docker_label`/`digest`, so if `tag` was
-            # retagged to an unrelated, unlabeled (or differently labeled)
-            # image after the crash, the CreatedAt check above would not
-            # catch it -- only inspecting the real image's own labels does.
-            # Matches EV-34's "ownership proof is pending record AND owner
-            # label" contract at the point of deletion, not just at
-            # candidate-selection time.
+            # Verify that the image `tag` *actually* resolves to now still carries our owner
+            # label and this recipe's digest label (Issue #231): the journal only self-reports
+            # `docker_label`/`digest`, so if `tag` was retagged to an unrelated, unlabeled (or
+            # differently labeled) image after the crash, the CreatedAt check above would not
+            # catch it -- only inspecting the real image's labels does. Matches EV-34's
+            # "ownership proof is pending record AND owner label" contract at the point of
+            # deletion, not just at candidate selection.
             label_match = _image_owner_label_matches(
                 tag, recipe.docker_label, digest, runner=runner
             )
             if label_match is None:
-                # Indeterminate: leave both the image and the journal entry
-                # untouched for a later retry.
                 continue
             if not label_match:
                 # Confirmed mismatch (PR #320 review, fifth round, Medium):
@@ -1718,21 +1671,17 @@ def _cleanup_stale_owned_images(
     with exclusive_file_lock(policy.lock_path):
         journal = _load_pending_journal(journal_path)
         for tag in removed_stale_tags:
-            # Only consume the journal entry if it still matches the stale
-            # snapshot this removal decision was based on (Issue #231
-            # review, PR #320): the manifest lock was released for the
-            # entire removal above, so a new build for this same tag could
-            # have already re-recorded a fresh pending entry
-            # (`_record_pending_build`) in the meantime. An unconditional
-            # `pop` would destroy that new build's bookkeeping; if it later
-            # crashes after `--load`, its orphaned tag would then have no
+            # Only consume the journal entry if it still matches the stale snapshot this removal
+            # was decided on (Issue #231): the manifest lock was released for the whole removal
+            # above, so a new build for this tag could have re-recorded a fresh pending entry
+            # (`_record_pending_build`). An unconditional `pop` would destroy that build's
+            # bookkeeping; if it later crashed after `--load`, its orphaned tag would have no
             # record left to be reclaimed by.
             if _pending_entry_matches(journal["entries"].get(tag), pending.get(tag)):
                 journal["entries"].pop(tag, None)
-        # Only advance the TTL clock when the scan that backs it actually
-        # succeeded (Issue #231 review): otherwise a transient `docker image
-        # ls` failure would suppress the next real dangling-image sweep for
-        # up to CLEANUP_TTL_SECONDS even after the daemon recovers.
+        # Advance the TTL clock only when the scan backing it succeeded (Issue #231):
+        # otherwise a transient `docker image ls` failure would suppress the next real
+        # dangling-image sweep for up to CLEANUP_TTL_SECONDS even after the daemon recovers.
         if scan_succeeded:
             journal["last_cleanup_at"] = now.isoformat()
         _write_pending_journal(journal_path, journal)

@@ -9,17 +9,12 @@ from tests.module_loader import load_module
 # event_logger を先にロード（dashboard-html が import するため）
 event_logger = load_module("event_logger", "packages/audit/hooks/event_logger.py")
 dashboard_stats = load_module("dashboard_stats", "packages/audit/scripts/dashboard_stats.py")
-# ファイル名はハイフン (dashboard-html.py) だが Python モジュール名にハイフンは
-# 使えないため、load_module ではアンダースコアに読み替えて登録する。
 dashboard_html = load_module("dashboard_html", "packages/audit/scripts/dashboard-html.py")
 
 generate_html = dashboard_html.generate_html
 _js_dumps = dashboard_html._js_dumps
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture()
 def sample_events() -> list[dict]:
     """テスト用イベント群を返す。"""
@@ -43,9 +38,6 @@ def sample_events() -> list[dict]:
     ]
 
 
-# ---------------------------------------------------------------------------
-# TestGenerateHtml
-# ---------------------------------------------------------------------------
 class TestGenerateHtml:
     """generate_html のテスト。"""
 

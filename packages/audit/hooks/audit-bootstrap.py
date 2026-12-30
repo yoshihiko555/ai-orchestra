@@ -24,7 +24,7 @@ from event_logger import emit_event, generate_id, init_session_dir, save_trace_s
 from hook_common import read_hook_input, safe_hook_execution
 from log_common import find_project_root
 
-# 案内専用の一覧。quality-gates.json の features / paths と対応する。
+# 案内専用の一覧。audit-flags から quality-gates.json の features / paths へ移動したキー。
 MOVED_FEATURE_KEYS = ("quality_gate", "context_optimization", "evaluation_set_check")
 MOVED_PATH_KEYS = ("state_dir",)
 AUDIT_LOCAL_FILENAME = "audit-flags.local.json"
@@ -118,8 +118,6 @@ def main() -> None:
 
     init_session_dir(session_id, project_dir=cwd)
 
-    # セッション開始時にトレース ID を生成して保存
-    # 後続 hook が load_trace_state() で参照する
     initial_tid = generate_id()
     save_trace_state(initial_tid, session_id=session_id, project_dir=cwd)
 

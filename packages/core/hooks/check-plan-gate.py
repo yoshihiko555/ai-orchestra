@@ -11,21 +11,19 @@ import json
 import os
 import sys
 
-# hook_common を $AI_ORCHESTRA_DIR/packages/core/hooks/ から読み込む
 _orchestra_dir = os.environ.get("AI_ORCHESTRA_DIR", "")
 if _orchestra_dir:
     _core_hooks = os.path.join(_orchestra_dir, "packages", "core", "hooks")
     if _core_hooks not in sys.path:
         sys.path.insert(0, _core_hooks)
 
-from hook_common import (  # noqa: E402
+from hook_common import (
     get_field,
     read_hook_input,
     read_json_safe,
     safe_hook_execution,
 )
 
-# 実装系エージェント（plan gate でブロック対象）
 IMPLEMENTATION_AGENTS: set[str] = {
     "frontend-dev",
     "backend-python-dev",
@@ -63,13 +61,11 @@ def main() -> None:
         tool_input = {}
     subagent_type = get_field(tool_input, "subagent_type").lower()
 
-    # 対象外エージェントは無視
     is_impl = subagent_type in IMPLEMENTATION_AGENTS
     is_warn = subagent_type in WARN_AGENTS
     if not is_impl and not is_warn:
         sys.exit(0)
 
-    # plan gate の状態を確認
     gate_path = _get_gate_path(data)
     if not gate_path:
         sys.exit(0)
@@ -94,7 +90,6 @@ def main() -> None:
         print(json.dumps(output))
         sys.exit(0)
 
-    # 実装系エージェント: ブロック（exit 2）
     message = (
         f"[Plan Gate] 計画（{plan_agent}）がユーザーに未提示です。\n"
         f"実装エージェント `{subagent_type}` の呼び出しをブロックしました。\n\n"

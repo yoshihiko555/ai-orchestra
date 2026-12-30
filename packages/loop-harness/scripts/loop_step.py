@@ -20,10 +20,10 @@ _LIB_DIR = _SCRIPT_DIR.parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import loop_common as lc  # noqa: E402
-import loop_definition as ld  # noqa: E402
-import loop_driver_support as lds  # noqa: E402
-import worktree_manager as wm  # noqa: E402
+import loop_common as lc
+import loop_definition as ld
+import loop_driver_support as lds
+import worktree_manager as wm
 
 EXIT_SUCCESS = 0
 EXIT_GENERAL_ERROR = 1
@@ -165,7 +165,7 @@ def cmd_start(args: argparse.Namespace) -> dict[str, Any]:
             branch=worktree.branch,
             owner_id=_owner_id(),
             ttl_seconds=_lp1_ttl(project),
-            # Issue #208 (SEC-H2): pin the stronger re-verification baseline so
+            # Issue #208: pin the stronger re-verification baseline so
             # `lc.is_repo_identity_verified()` prefers it over the legacy truncated-hash check.
             repo_identity_material_digest=worktree.repo_identity_material_digest,
             worktree_gitlink_digest=worktree.gitlink_fingerprint,
@@ -517,7 +517,7 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         _write_error("validation_error", _message(exc, "validation error"))
         return EXIT_GENERAL_ERROR
-    except Exception as exc:  # noqa: BLE001 - CLI boundary must never traceback-only crash.
+    except Exception as exc:  # CLI boundary must never traceback-only crash.
         _write_error("internal_error", _message(exc, "unexpected error"))
         return EXIT_GENERAL_ERROR
 
@@ -983,12 +983,11 @@ def _proposal_response(
     params = context.pop("params", {})
     if not isinstance(params, dict):
         params = {}
-    # Issue #196 PR review round 2 ("Surface the warning in loop_step responses"): `propose()`
-    # adds this only to `ProposeResult.context`, and everything below builds `response` fresh
-    # from named keys -- any other context key (this one included) would otherwise be silently
-    # discarded here, leaving the operator's primary stdout signal (this CLI's own JSON response,
-    # per the CHANGELOG-promised contract) missing it entirely, with only the journal file (which
-    # nothing here tails live) carrying the warning.
+    # Issue #196: `propose()` adds this only to `ProposeResult.context`, and `response`
+    # below is built from named keys, so any context key not copied here is silently
+    # dropped. The operator's primary signal (this CLI's JSON response, the contract
+    # promised in the CHANGELOG) would miss it, leaving only the journal file, which
+    # nothing here tails live.
     push_integrity_warning = context.pop("push_integrity_warning", None)
     if project is not None:
         state = lc.load_state(loop_id, project)

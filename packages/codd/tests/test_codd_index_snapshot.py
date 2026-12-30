@@ -36,7 +36,7 @@ _doc = helpers._doc
 _DANGLING_DOC = helpers._DANGLING_DOC
 _CLEAN_DOC = helpers._CLEAN_DOC
 
-from hook_common import sanitized_git_env  # noqa: E402
+from hook_common import sanitized_git_env
 
 commit_args = load_module("codd_commit_args", "packages/codd/lib/codd_commit_args.py")
 cc = load_module("codd_common", "packages/codd/lib/codd_common.py")
@@ -295,7 +295,6 @@ class TestValidateHookIndexSnapshot:
         _write(tmp_path, "docs/d.md", _DANGLING_DOC)
         _write_codd_config(tmp_path, _codd_config_dict(validate_on_commit="block"))
         _git_add_all(tmp_path)
-        # working tree だけ正常なドキュメントへ書き換える（index はまだ壊れた内容のまま）
         _write(tmp_path, "docs/d.md", _CLEAN_DOC)
         payload = {
             "cwd": str(tmp_path),
@@ -303,7 +302,7 @@ class TestValidateHookIndexSnapshot:
             "tool_input": {"command": 'git commit -m "msg"'},
         }
         result = _run_hook("codd-validate-precommit.py", payload, tmp_path)
-        assert result.returncode == 2  # index の壊れた内容で block される
+        assert result.returncode == 2
         assert "ブロック" in result.stderr
 
     def test_block_mode_ignores_unstaged_working_tree_errors_when_index_is_clean(
@@ -320,7 +319,6 @@ class TestValidateHookIndexSnapshot:
         _write(tmp_path, "docs/clean.md", _CLEAN_DOC)
         _write_codd_config(tmp_path, _codd_config_dict(validate_on_commit="block"))
         _git_add_all(tmp_path)
-        # working tree だけ壊れた内容に書き換える（index はクリーンなまま）
         _write(tmp_path, "docs/clean.md", _DANGLING_DOC)
         payload = {
             "cwd": str(tmp_path),
@@ -392,7 +390,7 @@ class TestValidateHookIndexSnapshotDriftGitContext:
             "tool_input": {"command": 'git commit -m "msg"'},
         }
         result = _run_hook("codd-validate-precommit.py", payload, tmp_path)
-        assert result.returncode == 2  # drift が error 昇格されているため block される
+        assert result.returncode == 2
         assert "ブロック" in result.stderr
 
 
@@ -749,7 +747,7 @@ class TestValidateHookMonorepoPrefixAndConfigMaterialization:
             "tool_input": {"command": 'git commit -m "msg"'},
         }
         result = _run_hook("codd-validate-precommit.py", payload, project_dir)
-        assert result.returncode == 2  # サブディレクトリ root でも壊れた依存を検出できる
+        assert result.returncode == 2
         assert "ブロック" in result.stderr
 
     def test_local_config_override_is_materialized_into_snapshot(self, tmp_path: Path) -> None:
@@ -778,7 +776,7 @@ class TestValidateHookMonorepoPrefixAndConfigMaterialization:
             "tool_input": {"command": 'git commit -m "msg"'},
         }
         result = _run_hook("codd-validate-precommit.py", payload, tmp_path)
-        assert result.returncode == 2  # local override の scope が反映され block される
+        assert result.returncode == 2
         assert "ブロック" in result.stderr
 
 
@@ -1048,7 +1046,7 @@ class TestValidateHookRealIndexImmutability:
         assert outcome is not None
 
         after = real_index_path.read_bytes()
-        assert after == before  # write-tree は候補コピーに対してのみ実行される（C-1）
+        assert after == before
 
 
 class TestValidateHookCandidateIndexPropagatedToValidate:
@@ -1087,8 +1085,6 @@ class TestValidateHookCandidateIndexPropagatedToValidate:
             "tool_input": {"command": 'git commit -am "msg"'},
         }
         result = _run_hook("codd-validate-precommit.py", payload, tmp_path)
-        # `-a` 候補 index（working tree 内容へ戻された upstream）が正しく validate へ
-        # 伝播されれば、実質的に変更なしの commit であり drift は検出されない。
         assert result.returncode == 0
         assert result.stdout == ""
 
@@ -1118,7 +1114,6 @@ class TestValidateHookDriftIndependentOfCheckoutOrder:
         _git_add_all(tmp_path)
         _git_commit_at(tmp_path, "init")
 
-        # 両ノードを同一の変更として stage する（実 commit しない）。
         _write(
             tmp_path,
             "docs/a-design.md",
@@ -1242,7 +1237,7 @@ class TestValidateHookSnapshotCleanupOnMaterializeFailure:
         after = set(tmp_root.glob("codd-index-snapshot-*")) | set(
             tmp_root.glob("codd-candidate-index-*")
         )
-        assert after == before  # 例外発生時も finally で snapshot・候補 index を cleanup する
+        assert after == before
 
 
 class TestValidateHookSkipWorktreeEntriesExpanded:
@@ -1269,7 +1264,6 @@ class TestValidateHookSkipWorktreeEntriesExpanded:
             check=True,
             capture_output=True,
         )
-        # 下流を新しい変更で stage する（内容自体は妥当）。
         _write(
             tmp_path,
             "docs/z-design.md",
@@ -1392,7 +1386,6 @@ class TestValidateHookCommitAllReconstruction:
         _write_codd_config(tmp_path, _codd_config_dict(validate_on_commit="block"))
         _git_add_all(tmp_path)
         _git_commit_at(tmp_path, "init")
-        # 追跡済みファイルを未ステージのまま壊れた内容へ書き換える（`git add` はしない）
         _write(tmp_path, "docs/clean.md", _DANGLING_DOC)
         payload = {
             "cwd": str(tmp_path),
@@ -1400,7 +1393,7 @@ class TestValidateHookCommitAllReconstruction:
             "tool_input": {"command": 'git commit -am "msg"'},
         }
         result = _run_hook("codd-validate-precommit.py", payload, tmp_path)
-        assert result.returncode == 2  # -a により未ステージの追跡変更も候補ツリーに含まれる
+        assert result.returncode == 2
         assert "ブロック" in result.stderr
 
     def test_plain_commit_without_dash_a_ignores_unstaged_tracked_modification(

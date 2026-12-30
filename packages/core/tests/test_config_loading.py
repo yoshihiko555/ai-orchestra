@@ -20,7 +20,6 @@ from tests.module_loader import REPO_ROOT, load_module
 
 hook_common = load_module("hook_common", "packages/core/hooks/hook_common.py")
 
-# route_config は hook_common を import するため sys.path を設定
 sys.path.insert(0, str(REPO_ROOT / "packages" / "core" / "hooks"))
 route_config = load_module("route_config", "packages/agent-routing/hooks/route_config.py")
 
@@ -50,13 +49,7 @@ def _read_cli_tools_yaml_raw() -> dict:
     return hook_common.deep_merge(base, local) if local else base
 
 
-# agents.<name>.tool が取りうる実行先の語彙（config-loading ルール・codex-system スキル準拠）
 VALID_AGENT_TOOLS = frozenset({"codex", "antigravity", "claude-direct", "auto", "api"})
-
-
-# =========================================================================
-# _read_config_file
-# =========================================================================
 
 
 class TestReadConfigFile:
@@ -69,11 +62,6 @@ class TestReadConfigFile:
         f = tmp_path / "bad.json"
         f.write_text("{invalid")
         assert hook_common._read_config_file(str(f)) == {}
-
-
-# =========================================================================
-# route_config.load_config（load_package_config への委譲）
-# =========================================================================
 
 
 class TestRouteConfigLoadConfig:
@@ -97,19 +85,11 @@ class TestRouteConfigLoadConfig:
         agents = config.get("agents", {})
         expected_agents = _read_cli_tools_yaml_raw()["agents"]
         assert len(agents) >= 20
-        # ローダが agent を取りこぼしたり増やしたりしないこと（yaml との集合一致）
         assert set(agents) == set(expected_agents)
-        # tool 値は yaml 由来で導出（literal 比較を廃止し、ルーティング変更で壊れない）
         for name in ("planner", "debugger", "researcher"):
             assert agents.get(name, {}).get("tool") == expected_agents[name]["tool"]
-        # 構造契約: 全 agent の tool が既知の実行先語彙に含まれる（ファイル健全性の保証）
         for name, spec in agents.items():
             assert spec.get("tool") in VALID_AGENT_TOOLS, f"unknown tool for agent: {name}"
-
-
-# =========================================================================
-# 実ファイル統合テスト（ai-orchestra 内の config が読めるか）
-# =========================================================================
 
 
 class TestRealConfigFiles:
@@ -129,7 +109,6 @@ class TestRealConfigFiles:
         assert "features" in flags
         assert "route_audit" in flags["features"]
         assert isinstance(flags["features"]["route_audit"].get("enabled"), bool)
-        # Contract: 具体的なデフォルト値の検証
         assert flags["features"]["route_audit"]["max_excerpt_chars"] == 160
         assert flags["paths"]["logs_dir"] == ".claude/logs/audit"
 
@@ -146,7 +125,6 @@ class TestRealConfigFiles:
         assert "default_route" in policy
         assert "rules" in policy
         assert isinstance(policy["rules"], list)
-        # Contract: デフォルトルートとエイリアス定義の検証
         assert policy["default_route"] == "claude-direct"
         assert "aliases" in policy
         assert "claude-direct" in policy["aliases"]
@@ -159,8 +137,7 @@ class TestRealConfigFiles:
         expected = _read_cli_tools_yaml_raw()
         assert "codex" in config
         assert "agents" in config
-        # モデル値・sandbox 値は yaml 由来で導出（literal 比較を廃止し、モデル変更で壊れない）
         assert config["codex"]["model"] == expected["codex"]["model"]
         assert config["codex"]["sandbox"]["analysis"] == expected["codex"]["sandbox"]["analysis"]
-        # 構造契約: model は非空かつ allowlist に含まれる（ファイル健全性の保証）
+        # 構造契約: model は非空の文字列（ファイル健全性の保証）
         assert isinstance(config["codex"]["model"], str) and config["codex"]["model"]

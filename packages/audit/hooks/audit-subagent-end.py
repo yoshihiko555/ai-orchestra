@@ -45,7 +45,6 @@ def main() -> None:
 
     cwd = get_field(data, "cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
 
-    # サブエージェント固有のトレース情報を復元
     sub_trace = load_subagent_trace(agent_id, project_dir=cwd)
     agent_type = get_field(data, "agent_type") or sub_trace.get("agent_type") or ""
     # SubagentStart を伴わない内部エージェント（prompt suggestion 等）の終了は agent_type が空で届く。
@@ -54,13 +53,12 @@ def main() -> None:
         return
     ptid = sub_trace.get("ptid") or None
 
-    # sub_trace が消えていた場合は親トレース → session_id の順でフォールバック
     sub_tid = sub_trace.get("tid", "")
     if not sub_tid:
         parent_trace = load_trace_state(project_dir=cwd)
         sub_tid = parent_trace.get("tid") or session_id
 
-    # success / result_summary は SubagentStop hook の入力に含まれないため null
+    # success / result_summary は未取得のため null
     # 将来的に transcript 解析で補完する
     emit_event(
         "subagent_end",

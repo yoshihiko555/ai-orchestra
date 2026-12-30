@@ -218,7 +218,7 @@ def test_uses_last_citations_delimiter_outside_fences() -> None:
 
 def test_salvages_shortened_spec_reviewer_answer_with_quotes_and_regex_escape() -> None:
     parser = importlib.import_module("lib.llm.agent_answer")
-    # spec-reviewer-result.json の引用符と不正エスケープによる壊れ方を残す。
+    # 引用符と不正エスケープによる壊れ方を残す。
     text = r"""```json
 {
   "answer": "`_safe_name` (`[A-Za-z0-9_.:/@+=\-]+`) checks `config["api"]`.",
@@ -252,7 +252,7 @@ def test_salvages_shortened_spec_reviewer_answer_with_quotes_and_regex_escape() 
 
 def test_salvages_shortened_reverse_answer_with_unescaped_command_quotes() -> None:
     parser = importlib.import_module("lib.llm.agent_answer")
-    # reverse-result.json のコマンド引用にある未エスケープの引用符を残す。
+    # コマンド引用にある未エスケープの引用符を残す。
     text = r"""```json
 {
   "answer": "Builds `claude -p --restricted --tools "" --settings {"disableAllHooks": true}`.",

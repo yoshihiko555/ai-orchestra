@@ -31,7 +31,6 @@ class TestMainRootFromWorktree:
 
         assert Path(payload["main_root"]).resolve() == git_project.resolve()
         assert (git_project / ".claude" / "meta-harness" / "ledger.jsonl").is_file()
-        # feature worktree 自身の直下には store が作られない
         assert not (worktree_dir / ".claude" / "meta-harness").exists()
 
     # EV-32
@@ -57,7 +56,6 @@ class TestMainRootFromWorktree:
         payload = json.loads(result.stdout)
         cand_id = payload["cand_id"]
 
-        # 候補は main root 側の candidates/ に現れる（worktree 側には作られない）
         assert (git_project / ".claude" / "meta-harness" / "candidates" / cand_id).is_dir()
         assert not (worktree_dir / ".claude" / "meta-harness").exists()
 
@@ -80,7 +78,6 @@ class TestStorageRootOverride:
 
         assert Path(payload["main_root"]) == override_root
         assert (override_root / ".claude" / "meta-harness" / "ledger.jsonl").is_file()
-        # git 解決先（git_project 自身）には store が作られない
         assert not (git_project / ".claude" / "meta-harness").exists()
 
     def test_resolve_main_root_relative_storage_root_is_rejected(self, tmp_path: Path) -> None:
@@ -103,7 +100,6 @@ class TestStorageRootOverride:
 
 
 class TestStorageDirTraversal:
-    # PR #162 レビュー指摘 (FIX P2): storage.dir の '..' トラバーサルを拒否する
     def test_store_dir_rejects_dotdot_traversal(self, tmp_path: Path) -> None:
         config = {"storage": {"dir": "../escape"}}
         try:

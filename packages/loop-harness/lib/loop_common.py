@@ -27,7 +27,7 @@ _LIB_DIR = Path(__file__).resolve().parent
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import loop_maker_reports as lmr  # noqa: E402
+import loop_maker_reports as lmr
 
 SCHEMA_VERSION = 1
 FILE_MODE = 0o600
@@ -79,8 +79,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
 SECRET_PATTERNS = [
     re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
     re.compile(
-        # PR #446 Codex (P2): `["']?` after the key lets quoted JSON keys
-        # (`"api_token": "..."`) match too, not only bare `token=` / `token:` forms.
+        # `["']?` after the key also matches quoted JSON keys (`"api_token": "..."`).
         r"\b[A-Za-z0-9_-]{0,20}(api[_-]?key|token|password|secret|credential)\b[\"']?\s*[:=]\s*"
         r"(\"[^\"]*\"|'[^']*'|[^,;\n]+)",
         re.IGNORECASE,
@@ -232,12 +231,12 @@ class LoopState:
     # failure in between does not erase the baseline the secondary progress axis compares
     # against. Loaded via `data.get`, so an older harness simply ignores the key.
     last_progress_check_result: dict[str, Any] | None = None
-    # Issue #208 (SEC-H2) hardening: both captured once from the *root* project_dir / the
-    # freshly created worktree at loop-creation time (the earliest trustworthy moment, before
-    # any Maker child has ever run) and never re-derived afterward. `None` on state.json
-    # predating this field -- `is_repo_identity_verified()` falls back to the legacy
-    # 8-hex-truncated-hash re-derivation in that case, so existing loops keep working
-    # unchanged. See `worktree_manager.resolve_repo_identity_material_digest()` /
+    # Issue #208: both captured once, from the *root* project_dir / the freshly created
+    # worktree at loop creation (the earliest trustworthy moment, before any Maker child
+    # has run), and never re-derived. `None` on state.json predating this field --
+    # `is_repo_identity_verified()` then falls back to the legacy 8-hex-truncated-hash
+    # re-derivation, so existing loops keep working. See
+    # `worktree_manager.resolve_repo_identity_material_digest()` /
     # `worktree_manager.gitlink_fingerprint()` for what each value pins.
     repo_identity_material_digest: str | None = None
     worktree_gitlink_digest: str | None = None
@@ -537,9 +536,9 @@ def start(
         repo_identity_material_digest=repo_identity_material_digest,
         worktree_gitlink_digest=worktree_gitlink_digest,
     )
-    # `_drop_none_remote_head_baseline()`: keep the journal payload byte-for-byte identical to
-    # the pre-Issue #196 shape for non-opted-in callers (bot review, PR #277, Codex P2) -- see
-    # its docstring for the full contract. Omit empty `maker_reports` to preserve that shape.
+    # `_drop_none_remote_head_baseline()` keeps the journal payload byte-for-byte
+    # identical to the pre-Issue #196 shape for non-opted-in callers (see its docstring).
+    # Empty `maker_reports` is omitted to preserve that shape.
     journal_payload = _drop_none_remote_head_baseline(asdict(state))
     if not journal_payload["maker_reports"]:
         del journal_payload["maker_reports"]
@@ -626,8 +625,6 @@ def propose(
     with guarded_lease_section(loop_id, project_dir, lease_token):
         _ensure_unchanged_since(loop_id, project_dir, state.state_version)
         if precedent_push_head is not None:
-            # Warning only (see `_detect_precedent_push()`): never blocks this proposal or
-            # changes `state.status`, only leaves an audit trail for the human driving LP-1.
             append_journal_event(
                 loop_id,
                 project_dir,
@@ -728,7 +725,7 @@ def complete(
         state, action, loop_id, project_dir, precedent_push_check=precedent_push_check
     )
     payload = _completed_payload(action, result, remote_head_refresh)
-    # DH1: see `propose()` for why validation and the write must share one held flock.
+    # See `propose()` for why validation and the write must share one held flock.
     with guarded_lease_section(loop_id, project_dir, lease_token):
         _ensure_unchanged_since(loop_id, project_dir, state.state_version)
         append_journal_event(
@@ -999,13 +996,12 @@ def apply_action_effect(
                 allow_legacy_maker_result,
             )
         if result.get("infrastructure_failure"):
-            # I5 (PR #210 review round 5): a Maker that times out or exits non-zero
-            # (`_run_maker`'s `infrastructure_failure: True` result) used to always complete
-            # as `status="running"` here, unconditionally treated as a normal run_maker
-            # success — `evaluate_guards()`'s infra-retry counter was only ever reachable via
-            # `_apply_checker_result` (RUN_CHECKER/WAIT_EXTERNAL_REVIEW), never RUN_MAKER, so
-            # repeated Maker infra failures never counted toward `guards.infrastructure_failure.
-            # max_retries` and could not turn into a real loop failure.
+            # A Maker that times out or exits non-zero (`_run_maker`'s `infrastructure_failure:
+            # True` result) must not complete as a normal success: `evaluate_guards()`'s
+            # infra-retry counter is otherwise reached only via `_apply_checker_result`
+            # (RUN_CHECKER/WAIT_EXTERNAL_REVIEW), never RUN_MAKER, so repeated Maker infra
+            # failures would never count toward `guards.infrastructure_failure.max_retries` or
+            # turn into a loop failure.
             _apply_maker_infrastructure_failure(state, project_dir)
             return
         state.status = "running"
@@ -1040,14 +1036,12 @@ def apply_action_effect(
         )
         return
     if action == Action.EXIT_FAILURE.value:
-        # Issue #196 PR review round 2 ("Refresh after failure-exit draft pushes"): an
-        # `exit_failure` completion whose phase's `on_failure.exec` pushed a Draft PR branch
-        # (`draft_pr_exec`, `_proposal_params()`) is itself a legitimate push, exactly like the
-        # `ADVANCE_PHASE`/`WAIT_EXTERNAL_REVIEW` branches above -- `resume()` explicitly allows
-        # resuming a `failed` loop back to `running`, so leaving the pre-push baseline stale here
-        # would make that same push look like Maker drift at the *next* `propose()` call's
-        # `_detect_precedent_push` check (a false positive blaming the loop's own prior
-        # failure-exit push instead of a real out-of-band one).
+        # Issue #196: an `exit_failure` completion whose `on_failure.exec` pushed a Draft PR
+        # branch (`draft_pr_exec`, `_proposal_params()`) is a legitimate push, like the
+        # `ADVANCE_PHASE`/`WAIT_EXTERNAL_REVIEW` branches above. `resume()` allows resuming a
+        # `failed` loop to `running`, so a stale pre-push baseline would make the next
+        # `propose()`'s `_detect_precedent_push` report the loop's own push as Maker drift
+        # (a false positive).
         _apply_remote_head_refresh(
             state,
             should_refresh=precedent_push_check and _exit_failure_requires_push(state, project_dir),
@@ -2310,9 +2304,9 @@ def _proposal_params(state: LoopState, action: str, project_dir: str) -> dict[st
             _nested(config, ("pr_review", "timeout_seconds"), 3600),
         )
         params["pr_number"] = state.pr_number
-        # Issue #426 (PR #443 Codex): an LP-1 orchestrator may only read `loop_step` JSON, so
-        # the fenced `pr_review` values its post-poll steps need (DH5 same-action check, and
-        # the addressed-but-unresolved retry candidates from Issue #424) ride along here as a
+        # Issue #426: an LP-1 orchestrator may only read `loop_step` JSON, so the fenced
+        # `pr_review` values its post-poll steps need (the same-action check, and the
+        # addressed-but-unresolved retry candidates from Issue #424) ride along here as a
         # read-only snapshot taken at proposal time.
         pr_review = state.pr_review if isinstance(state.pr_review, dict) else {}
         params["pr_review"] = {
@@ -2945,13 +2939,12 @@ def _reconcile_from_payload(
         and state.maker_agent is None
         and "maker" not in result
     )
-    # Issue #196 PR review round 2 ("Persist remote head for crash replay"): replay the same
-    # `remote_head_refresh` `_completed_payload()` baked into this event (rather than falling
-    # back to `apply_action_effect()`'s own live `_remote_head()` query, which would be a fresh,
-    # possibly different observation) so a crash between the `completed` journal write and the
-    # original `_write_state()` still restores the exact baseline that legitimate push observed.
-    # Already-resolved (a plain string or `None`, never the `_NotPrecomputed` sentinel), so it
-    # applies regardless of `precedent_push_check` -- see `_apply_remote_head_refresh()`.
+    # Issue #196: replay the `remote_head_refresh` that `_completed_payload()` baked into
+    # this event, not `apply_action_effect()`'s live `_remote_head()` query (possibly a
+    # different observation), so a crash between the `completed` journal write and
+    # `_write_state()` restores the exact baseline that legitimate push observed.
+    # Already resolved (a string or `None`, never `_NotPrecomputed`), so it applies
+    # regardless of `precedent_push_check` -- see `_apply_remote_head_refresh()`.
     stored_remote_head_refresh = payload.get("remote_head_refresh")
     apply_action_effect(
         state,
@@ -3062,7 +3055,6 @@ def _mark_unresolved_pending(
     state.pending_action = None
     state.state_version += 1
     state.updated_at = now_iso()
-    # DH1: see `_finalize_reconciled` for why validation and the write share one held flock.
     with guarded_lease_section(loop_id, project_dir, lease_token):
         _ensure_unchanged_since(loop_id, project_dir, previous_version)
         append_journal_event(

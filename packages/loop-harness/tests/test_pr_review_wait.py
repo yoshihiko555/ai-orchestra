@@ -261,7 +261,6 @@ def test_record_baseline_reuses_injected_review_items_snapshot_without_refetchin
         "abcd1234-issue-1", project_dir, 12, client, lease_token, review_items=review_items
     )
 
-    # No additional `gh api` round trips beyond the one snapshot fetch above.
     assert client.calls == [
         "repos/owner/repo/pulls/12/reviews",
         "repos/owner/repo/pulls/12/comments",
@@ -304,9 +303,6 @@ def test_record_baseline_uses_snapshot_captured_at_instead_of_write_time(
     )
     review_items = prw.fetch_review_items(client, 12)
 
-    # Stands in for the (much later) real write time, e.g. after severity classification
-    # finished -- it must never leak into `baseline_recorded_at` when `snapshot_captured_at`
-    # is explicitly supplied.
     monkeypatch.setattr(lc, "now_iso", lambda: "2099-01-01T00:00:00+00:00")
 
     record = prw.record_baseline(
@@ -355,8 +351,6 @@ def test_ev192_pre_rebaseline_collect_preserves_findings_across_next_record_base
         },
     )
     lease_token = _lease(project_dir)
-    # A second reviewer (CodeRabbit) posts a CHANGES_REQUESTED review while the Maker is still
-    # working on the previous iteration's findings, i.e. after the OLD baseline was recorded.
     late_review_comment = _trusted(
         {
             "id": 40,
@@ -375,7 +369,6 @@ def test_ev192_pre_rebaseline_collect_preserves_findings_across_next_record_base
         }
     )
 
-    # Pre-rebaseline drain: collect using the OLD (still baseline_review_id=5) baseline.
     result = prw.collect_review_findings(
         "abcd1234-issue-1", project_dir, 12, _config(), client, 1, lease_token
     )
@@ -383,9 +376,6 @@ def test_ev192_pre_rebaseline_collect_preserves_findings_across_next_record_base
     state_after_collect = lc.load_state("abcd1234-issue-1", project_dir)
     assert "review_comment:40" in _findings_signature_source_ids(state_after_collect)
 
-    # The Maker then pushes a fresh commit, and the orchestrator re-baselines. record_baseline
-    # fetches the SAME reviews/comments (now including id=9 / review_comment:40) again and marks
-    # them all "processed", but must not clobber the already-imported finding.
     prw.record_baseline("abcd1234-issue-1", project_dir, 12, client, lease_token)
 
     state_after_rebaseline = lc.load_state("abcd1234-issue-1", project_dir)
@@ -1637,7 +1627,7 @@ def test_ev33_ev34_ev35_collects_only_trusted_post_baseline_unprocessed_comments
         "review_comment:3",
         "issue_comment:3",
     ]
-    # DC4: explicit-severity findings are deliberately *not* marked processed by
+    # Explicit-severity findings are deliberately *not* marked processed by
     # `collect_review_findings` itself -- only `confirm_review_findings_reported` (called
     # after the caller has durably captured `result`) does, so a crash before that
     # confirmation safely re-surfaces them on retry instead of silently dropping them.
@@ -2208,9 +2198,6 @@ def test_review_findings_snapshot_preserves_explicit_finding_across_process_boun
     artifact_path = prw.save_review_findings_snapshot(
         "abcd1234-issue-1", project_dir, "action-1", collected, lease_token
     )
-    # DC4: the explicit-severity finding (`issue_comment:12`) is only marked processed once
-    # the caller confirms it has durably captured `collected` -- mirroring how
-    # `loop_driver` calls this right after `save_review_findings_snapshot` succeeds.
     prw.confirm_review_findings_reported(
         "abcd1234-issue-1", project_dir, collected, lease_token, action_id="action-1"
     )
@@ -2619,13 +2606,12 @@ def test_load_review_findings_snapshot_rejects_mismatched_envelope(
             lc.WriteRejectedError,
             id="invalid_lease-WriteRejectedError-save",
         ),
-        # over-partition: the `load` side of pending_none/stale_action_id/phase_mismatch/
-        # wrong_action is dropped here -- `save`/`load` both hit the same non-branching
-        # `_validate_review_findings_snapshot_action(...)` guard call as their first
-        # statement, so the `save` boundary cases above already exercise every branch of that
-        # shared guard. Only `invalid_lease` is kept on both sides as the `load`-specific
-        # wiring sample (its lease check happens after the shared guard, at the artifact
-        # read/write call itself).
+        # The `load` side of pending_none/stale_action_id/phase_mismatch/wrong_action is
+        # deliberately not listed -- `save`/`load` both hit the same non-branching
+        # `_validate_review_findings_snapshot_action(...)` guard call as their first statement,
+        # so the `save` boundary cases above already exercise every branch of that shared guard.
+        # Only `invalid_lease` is kept on both sides as the `load`-specific wiring sample (its
+        # lease check happens after the shared guard, at the artifact read/write call itself).
         pytest.param(
             "load",
             "invalid_lease",
@@ -3317,7 +3303,6 @@ def test_ev101_iteration_findings_severities_filter_excludes_medium_low() -> Non
     assert unfiltered.new_count == 3
     assert blocking.signatures == frozenset({"sig-crit", "sig-high"})
     assert blocking.new_count == 1
-    # Identical blocking set across iterations stays no-progress even while lows churn.
     assert lc.evaluate_pr_review_no_progress(blocking, blocking).no_progress is True
 
 
@@ -3460,8 +3445,6 @@ def test_confirm_review_findings_reported_blocks_on_concurrent_flock_holder(
     thread.start()
     try:
         time.sleep(0.2)
-        # While this test still holds the flock, the confirm's write must be blocked, not
-        # racing ahead to mutate state.json underneath it.
         assert events == []
         events.append("released")
     finally:
@@ -3628,8 +3611,6 @@ def test_reraise_after_addressed_reopens_and_allows_later_re_addressing(
     state = lc.load_state("abcd1234-issue-1", project_dir)
     assert state.pr_review["findings"]["sig-a"]["status"] == "addressed"
 
-    # The signature reraises at iteration 3: re-imported via _upsert_finding, then persisted the
-    # same way collect_review_findings() would.
     findings_map = state.pr_review["findings"]
     prw._upsert_finding(
         findings_map,
@@ -3692,9 +3673,9 @@ class _FakeGitWorkflowModule:
     ) -> dict[str, Any]:
         if self._fetch_error is not None:
             raise self._fetch_error
-        # `origin_verified: True` unless a test overrides it in `fetch_result`, so existing
-        # call sites (written before PR #276's fail-closed `origin_verified` check) keep
-        # exercising the resolve path without every one needing the key spelled out.
+        # `origin_verified: True` unless a test overrides it in `fetch_result`, so call sites
+        # keep exercising the resolve path past the fail-closed `origin_verified` check without
+        # every one needing the key spelled out.
         return {"origin_verified": True, **self._fetch_result}
 
     def reply_to_comment(
@@ -4032,8 +4013,6 @@ def test_resolve_addressed_findings_treats_is_resolved_false_as_failure(
     outcome = result.thread_outcomes[0]
     assert outcome.status == "resolve_failed"
     assert outcome.thread_id == "THREAD-1"
-    # The mutation was actually attempted (unlike a skip); only its *outcome* is treated as a
-    # failure.
     assert fake.resolve_calls == ["THREAD-1"]
 
     state = lc.load_state("abcd1234-issue-1", project_dir)
@@ -4161,7 +4140,7 @@ def test_resolve_addressed_findings_reports_lease_expired_without_github_calls(
             },
         },
     )
-    _lease(project_dir)  # a live lease exists, but the caller below presents a stale token
+    _lease(project_dir)
     fake = _FakeGitWorkflowModule({"unresolved_threads": [_trusted_thread("THREAD-1", 1)]})
     monkeypatch.setattr(prw, "_load_git_workflow_module", lambda: fake)
 
@@ -4525,7 +4504,7 @@ def test_post_retrigger_comment_invalid_lease_prevents_post_and_journal(
     POST, so a stale worker can neither post a duplicate comment nor journal an event for an
     action it no longer owns."""
     project_dir = _setup_state(tmp_path, monkeypatch, pr_review={"processed_comment_ids": []})
-    _lease(project_dir)  # a lock now exists; the token below intentionally does not match it
+    _lease(project_dir)
 
     class _BoomClient:
         def post_issue_comment(self, _repo: str, _issue_number: int, _body: str) -> None:

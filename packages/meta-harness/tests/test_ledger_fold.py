@@ -92,7 +92,7 @@ class TestFoldCandidateStates:
             "unexpected" in states["c1"]["warnings"][0] or "terminal" in states["c1"]["warnings"][0]
         )
 
-    # EV-08 (retired 側も同様)
+    # EV-08
     def test_run_completed_after_retired_warns_without_changing_status(self) -> None:
         events = [
             _event(event="candidate_registered", cand_id="c1"),

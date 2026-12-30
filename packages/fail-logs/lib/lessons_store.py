@@ -126,8 +126,6 @@ class LessonStore:
         self.state_path = os.path.join(log_dir, STATE_FILE)
         self.markdown_path = os.path.join(log_dir, MARKDOWN_FILE)
 
-    # --- 読み取り -------------------------------------------------------------
-
     def _ledger_size(self) -> int:
         try:
             return os.lstat(self.ledger_path).st_size
@@ -209,8 +207,6 @@ class LessonStore:
                 return updated
         except OSError:
             return snapshot
-
-    # --- 書き込み -------------------------------------------------------------
 
     def _persist(self, snapshot: dict) -> None:
         """一覧を先に、写像を後に置き換える（写像の置換の前に落ちても、次の追いつきで一覧も作り直す）。"""
@@ -303,8 +299,6 @@ class LessonStore:
             raise
 
 
-# --- 一覧（lessons.md）-----------------------------------------------------------
-
 _STATE_HEADINGS = (
     (model.STATE_CANDIDATE, "候補"),
     (model.STATE_PROMOTING, "昇格中"),
@@ -355,9 +349,6 @@ def render_markdown(snapshot: dict, threshold: int, stale_days: int) -> str:
         for lesson in selected:
             lines += _lesson_block(lesson)
     return "\n".join(lines) + "\n"
-
-
-# --- spool（root に書けない環境）-------------------------------------------------
 
 
 _SPOOL_NAME = re.compile(r"[0-9a-f]{32}\.json")
@@ -521,7 +512,7 @@ def _collect_spool(
             raw = _read_spool_entry(dir_fd, name)
             eid = name[: -len(".json")]
             event = normalize_spool_event(raw, eid, masker, roots, cache) if raw else None
-        except Exception:  # noqa: BLE001 - 不正なファイルは消して、次回の取り込みを止めない
+        except Exception:  # 不正なファイルは消して、次回の取り込みを止めない
             event = None
         if event is not None:
             events.append(event)

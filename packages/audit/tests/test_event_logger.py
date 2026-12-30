@@ -16,11 +16,6 @@ sys.path.insert(0, str(REPO_ROOT / "packages" / "audit" / "hooks"))
 event_logger = load_module("event_logger", "packages/audit/hooks/event_logger.py")
 
 
-# ---------------------------------------------------------------------------
-# generate_id
-# ---------------------------------------------------------------------------
-
-
 class TestGenerateId:
     """`generate_id` のテスト。"""
 
@@ -34,11 +29,6 @@ class TestGenerateId:
         """100 回の生成で重複が発生しないことを確認する。"""
         ids = {event_logger.generate_id() for _ in range(100)}
         assert len(ids) == 100
-
-
-# ---------------------------------------------------------------------------
-# emit_event
-# ---------------------------------------------------------------------------
 
 
 class TestEmitEvent:
@@ -193,11 +183,6 @@ class TestEmitEvent:
         assert len(lines) == 3
 
 
-# ---------------------------------------------------------------------------
-# Trace State
-# ---------------------------------------------------------------------------
-
-
 class TestTraceState:
     """`save_trace_state` / `load_trace_state` のテスト。"""
 
@@ -222,11 +207,6 @@ class TestTraceState:
         """state ファイルが存在しない場合は空辞書を返すことを確認する。"""
         state = event_logger.load_trace_state(str(tmp_path))
         assert state == {}
-
-
-# ---------------------------------------------------------------------------
-# Session Lifecycle
-# ---------------------------------------------------------------------------
 
 
 class TestSessionLifecycle:

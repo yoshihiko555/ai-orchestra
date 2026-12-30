@@ -93,7 +93,6 @@ def _route(
     if engine != jev_router.ENGINE_JEV:
         return keyword_agent, keyword_trigger, record
     if SLASH_COMMAND_RE.match(prompt.lstrip()):
-        # スラッシュコマンドは Jev に送らない
         return keyword_agent, keyword_trigger, {**record, "status": STATUS_SLASH_COMMAND}
 
     judgment = jev_router.judge(prompt, config)

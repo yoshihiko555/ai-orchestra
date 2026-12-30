@@ -75,11 +75,6 @@ class _FakePopen:
         return self.returncode
 
 
-# --------------------------------------------------------------------------------------------
-# config resolution (packages/loop-harness/config/loop-harness.yaml)
-# --------------------------------------------------------------------------------------------
-
-
 def test_concurrency_limit_default(tmp_path: Path) -> None:
     assert scheduler.concurrency_limit(str(tmp_path)) == 2
 
@@ -105,11 +100,6 @@ def test_priority_labels_local_override(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert scheduler.priority_labels(str(tmp_path)) == ["priority:high", "priority:medium"]
-
-
-# --------------------------------------------------------------------------------------------
-# loop-definition-derived discovery parameters (3.1 節: never hardcode the label)
-# --------------------------------------------------------------------------------------------
 
 
 def test_resolve_label_from_bundled_issue_loop_definition(tmp_path: Path) -> None:
@@ -141,11 +131,6 @@ def test_resolve_poll_interval_defaults_when_key_absent() -> None:
         id="x", trigger={"lp2": {"label": "loop:x"}}, phases=[], notifications={}, source_path=""
     )
     assert scheduler.resolve_poll_interval(definition) == scheduler.DEFAULT_POLL_INTERVAL_SECONDS
-
-
-# --------------------------------------------------------------------------------------------
-# sort_candidates: priority label rank, then created_at ascending
-# --------------------------------------------------------------------------------------------
 
 
 def test_sort_candidates_orders_by_priority_then_created_at() -> None:
@@ -518,11 +503,6 @@ def test_reap_finished_workers_skips_clean_exit_without_restart(tmp_path: Path) 
     assert loop_id not in runtime.workers
 
 
-# --------------------------------------------------------------------------------------------
-# reap_finished_workers: foreign-lease restart-storm cooldown (code H4)
-# --------------------------------------------------------------------------------------------
-
-
 def test_reap_finished_workers_does_not_immediately_respawn_foreign_lease_exit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -569,7 +549,6 @@ def test_reap_finished_workers_respawns_after_foreign_lease_cooldown_elapses(
     assert first == []
     assert loop_id not in runtime.workers
 
-    # Still within the cooldown window: no respawn yet.
     fake_clock["now"] += 100
     respawned = _FakePopen(returncode=None)
     monkeypatch.setattr(
@@ -579,7 +558,6 @@ def test_reap_finished_workers_respawns_after_foreign_lease_cooldown_elapses(
     assert still_cooling == []
     assert loop_id not in runtime.workers
 
-    # Past the cooldown window: eligible for restart again.
     fake_clock["now"] += 300
     after_cooldown = scheduler.reap_finished_workers(runtime, project_dir)
     assert after_cooldown == [loop_id]
@@ -634,7 +612,7 @@ def test_reap_finished_workers_counts_untracked_live_loop_against_cooldown_cap(
     cooldown_loop_id = "aaaaaaaa-issue-2"
     _seed_state(tmp_path, occupying_loop_id, status="running")
     lc.acquire_lock(occupying_loop_id, project_dir, "previous-process", 300)  # still alive
-    _seed_state(tmp_path, cooldown_loop_id, status="running")  # foreign lease already expired
+    _seed_state(tmp_path, cooldown_loop_id, status="running")
     runtime = scheduler.SchedulerRuntime(foreign_lease_cooldown_until={cooldown_loop_id: 500.0})
     monkeypatch.setattr(scheduler.time, "monotonic", lambda: 1000.0)
 
@@ -669,7 +647,7 @@ def test_reap_finished_workers_respawns_cooldown_using_slot_freed_this_same_call
         workers={"busy-1": _FakePopen(None), finishing_loop_id: _FakePopen(returncode=0)},
         foreign_lease_cooldown_until={cooling_loop_id: 500.0},
     )
-    monkeypatch.setattr(scheduler.time, "monotonic", lambda: 1000.0)  # cooldown already elapsed
+    monkeypatch.setattr(scheduler.time, "monotonic", lambda: 1000.0)
 
     respawned_proc = _FakePopen(returncode=None)
     monkeypatch.setattr(
@@ -682,11 +660,6 @@ def test_reap_finished_workers_respawns_cooldown_using_slot_freed_this_same_call
     assert runtime.workers[cooling_loop_id] is respawned_proc
     assert cooling_loop_id not in runtime.foreign_lease_cooldown_until
     assert finishing_loop_id not in runtime.workers
-
-
-# --------------------------------------------------------------------------------------------
-# reap_finished_workers: immediate-restart branch must respect the concurrency cap (RH4)
-# --------------------------------------------------------------------------------------------
 
 
 def test_reap_finished_workers_immediate_restart_respects_cap_with_untracked_live_loop(
@@ -750,11 +723,6 @@ def test_reap_finished_workers_immediate_restart_uses_slot_when_available(
 
     assert result == [dead_loop_id]
     assert runtime.workers[dead_loop_id] is respawned
-
-
-# --------------------------------------------------------------------------------------------
-# respawn_orphaned_active_loops: scheduler-restart recovery (#F4)
-# --------------------------------------------------------------------------------------------
 
 
 def test_respawn_orphaned_active_loops_respawns_when_lease_absent(
@@ -852,7 +820,7 @@ def test_respawn_orphaned_active_loops_counts_untracked_live_loop_against_cap(
     _seed_state(tmp_path, live_loop_id, status="running")
     _seed_state(tmp_path, expired_loop_id, status="running")
     lc.acquire_lock(live_loop_id, project_dir, "previous-process", 300)  # still alive
-    runtime = scheduler.SchedulerRuntime()  # fresh restart; workers empty
+    runtime = scheduler.SchedulerRuntime()
 
     def _fail_spawn(lid: str, project: str, definition_id: str = "issue-loop") -> None:
         raise AssertionError("must not respawn past the concurrency cap")
@@ -863,11 +831,6 @@ def test_respawn_orphaned_active_loops_counts_untracked_live_loop_against_cap(
 
     assert result == []
     assert expired_loop_id not in runtime.workers
-
-
-# --------------------------------------------------------------------------------------------
-# recover_orphaned_pending_loops (#H3/#H11)
-# --------------------------------------------------------------------------------------------
 
 
 def test_recover_orphaned_pending_loops_retires_dir_when_lease_expired(
@@ -1248,7 +1211,7 @@ def test_spawn_new_workers_counts_live_pending_lease_against_cap(
     pending_loop_id = "aaaaaaaa-issue-1"
     _seed_state(tmp_path, pending_loop_id, status="pending")
     lc.acquire_lock(pending_loop_id, project_dir, "previous-process", 300)  # still alive
-    runtime = scheduler.SchedulerRuntime()  # fresh restart: workers empty, 1 slot already taken
+    runtime = scheduler.SchedulerRuntime()
 
     monkeypatch.setattr(scheduler, "discover_loop_ids", lambda project, defn, **kw: ["b", "c"])
     monkeypatch.setattr(
@@ -1397,9 +1360,7 @@ def test_verify_repo_identity_at_startup_ignores_orphaned_pending_dirs(tmp_path:
     stopped = scheduler.verify_repo_identity_at_startup(project_dir)
 
     assert stopped == []
-    # The original (no-suffix) path must not be resurrected with a fresh `stopped` state.
     assert not loop_dir.exists()
-    # The orphaned dir itself must be left completely untouched.
     orphaned_state = lc.load_state(orphaned_dir.name, project_dir)
     assert orphaned_state.status == "pending"
 
@@ -1508,7 +1469,7 @@ def test_respawn_expired_cooldowns_safety_stops_instead_of_respawning_mismatch(
     loop_id = "deadbeef-issue-1"
     _seed_state(tmp_path, loop_id, status="running", repo_identity_hash="deadbeef")
     runtime = scheduler.SchedulerRuntime(foreign_lease_cooldown_until={loop_id: 500.0})
-    monkeypatch.setattr(scheduler.time, "monotonic", lambda: 1000.0)  # cooldown already elapsed
+    monkeypatch.setattr(scheduler.time, "monotonic", lambda: 1000.0)
 
     monkeypatch.setattr(lds, "notify_macos", lambda title, message: True)
     monkeypatch.setattr(scheduler, "lds", lds)
@@ -1584,11 +1545,6 @@ def test_reap_finished_workers_defers_crash_restart_when_mismatch_lease_alive(
     assert state.stop_reason is None
 
 
-# --------------------------------------------------------------------------------------------
-# _safe_stop_repo_identity_mismatch: stale pre-coord-lock read must be re-validated (RH1)
-# --------------------------------------------------------------------------------------------
-
-
 def test_safe_stop_repo_identity_mismatch_skips_write_when_purged_concurrently(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1606,9 +1562,6 @@ def test_safe_stop_repo_identity_mismatch_skips_write_when_purged_concurrently(
     state = _seed_state(tmp_path, loop_id, status="running", repo_identity_hash="deadbeef")
     expected = wm.resolve_repo_identity_hash(project_dir)
 
-    # Simulate a concurrent purge (state dir gone + tombstone written) having completed
-    # entirely in the window between `state` being read above and the coord lock being
-    # acquired inside `_safe_stop_repo_identity_mismatch`.
     shutil.rmtree(lc.loop_dir(loop_id, project_dir))
     tombstone_path = lc.loop_root(project_dir) / f"{loop_id}.tombstone.json"
     tombstone_path.write_text(
@@ -1678,11 +1631,6 @@ def test_safe_stop_repo_identity_mismatch_writes_when_state_unchanged(
     assert written.stop_reason == "repo_identity_mismatch"
 
 
-# --------------------------------------------------------------------------------------------
-# run_scheduler: startup safety-stop feeds into the exclusion set, finite max_cycles
-# --------------------------------------------------------------------------------------------
-
-
 def test_run_scheduler_excludes_startup_stopped_loop_and_respects_max_cycles(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1731,11 +1679,6 @@ def test_run_scheduler_raises_for_unknown_definition(tmp_path: Path) -> None:
     _init_repo(tmp_path)
     with pytest.raises(ld.DefinitionValidationError):
         scheduler.run_scheduler(str(tmp_path), "not-a-real-definition", max_cycles=1)
-
-
-# --------------------------------------------------------------------------------------------
-# cron / launchd templates (3.5 節)
-# --------------------------------------------------------------------------------------------
 
 
 def test_render_launchd_plist_contains_keepalive_and_paths(tmp_path: Path) -> None:
@@ -1787,11 +1730,6 @@ def test_render_cron_entry_honors_explicit_python_bin_override(tmp_path: Path) -
     assert "/custom/venv/bin/python3" in tokens
 
 
-# --------------------------------------------------------------------------------------------
-# --definition in cron/launchd templates (#H15)
-# --------------------------------------------------------------------------------------------
-
-
 def test_render_launchd_plist_omits_definition_flag_for_default(tmp_path: Path) -> None:
     plist = scheduler.render_launchd_plist(str(tmp_path))
     assert "--definition" not in plist
@@ -1829,11 +1767,6 @@ def test_main_print_launchd_and_print_cron_forward_definition(
     )
     assert exit_code == 0
     assert "custom-loop" in capsys.readouterr().out
-
-
-# --------------------------------------------------------------------------------------------
-# multi-project launchd label uniqueness (#H16)
-# --------------------------------------------------------------------------------------------
 
 
 def test_render_launchd_plist_label_is_unique_per_project(tmp_path: Path) -> None:
@@ -2213,16 +2146,11 @@ def test_render_launchd_plist_label_omits_definition_id_for_default(tmp_path: Pa
     assert "custom-loop" not in _launchd_label(plist)
 
 
-# --------------------------------------------------------------------------------------------
-# log-dir creation before redirection (#H17)
-# --------------------------------------------------------------------------------------------
-
-
 def test_render_cron_entry_creates_log_dir_before_redirect(tmp_path: Path) -> None:
     """#H17: `.claude/loop/` may not exist yet on a fresh checkout; the shell's `>>` redirect
     at the end of the cron line fails outright if its parent directory is missing."""
     entry = scheduler.render_cron_entry(str(tmp_path))
-    # EV-173: the line now opens with `export PATH=...;`; the mkdir must still precede `>>`.
+    # EV-173
     assert entry.strip().startswith("*/5 * * * * export PATH=")
     mkdir_index = entry.index("mkdir -p ")
     assert mkdir_index < entry.index(" >> ")
@@ -2239,7 +2167,7 @@ def test_render_launchd_plist_creates_log_dir_before_exec(tmp_path: Path) -> Non
     command_end = plist.index("</string>", command_start)
     command = plist[command_start + len("<string>") : command_end]
     assert command.startswith("mkdir -p")
-    assert " &amp;&amp; exec " in command  # XML-escaped `&&`
+    assert " &amp;&amp; exec " in command
     assert str(tmp_path.resolve()) in command
 
 
@@ -2253,7 +2181,7 @@ def test_render_launchd_plist_escapes_xml_special_characters(tmp_path: Path) -> 
     assert "a &amp; b &lt;weird&gt;" in plist
     import xml.etree.ElementTree as ET
 
-    ET.fromstring(plist)  # must parse as well-formed XML
+    ET.fromstring(plist)
 
 
 def test_render_cron_entry_shell_quotes_project_path_with_special_characters(
@@ -2281,8 +2209,7 @@ def test_render_cron_entry_escapes_percent_in_project_path(tmp_path: Path) -> No
     entry = scheduler.render_cron_entry(str(project))
 
     assert "\\%" in entry
-    assert entry.count("\n") == 1  # only the trailing newline; no unescaped `%` split it
-    # Every literal `%` in the resolved path must be escaped, not left bare.
+    assert entry.count("\n") == 1
     unescaped = entry.replace("\\%", "")
     assert "%" not in unescaped
 
@@ -2331,7 +2258,7 @@ def test_render_launchd_plist_allows_lone_lf_in_project_path(tmp_path: Path) -> 
 
     import xml.etree.ElementTree as ET
 
-    ET.fromstring(plist)  # must still parse as well-formed XML
+    ET.fromstring(plist)
 
 
 def test_main_print_launchd_and_print_cron(
@@ -2374,11 +2301,6 @@ def test_main_print_cron_creates_log_dir(
     assert exit_code == 0
     capsys.readouterr()
     assert log_dir.is_dir()
-
-
-# --------------------------------------------------------------------------------------------
-# spawn_worker: exact child argv (3.3 節)
-# --------------------------------------------------------------------------------------------
 
 
 def test_spawn_worker_builds_expected_argv(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2518,7 +2440,7 @@ def test_docker_spawn_gate_never_probes_when_docker_execution_is_disabled(
     _init_repo(tmp_path)
     monkeypatch.setattr(scheduler.docker_config, "docker_execution_enabled", lambda cfg: False)
 
-    def _must_not_probe(*, runner):  # noqa: ANN001
+    def _must_not_probe(*, runner):
         raise AssertionError("daemon probed with execution_backend none")
 
     monkeypatch.setattr(scheduler.runtime_cli, "docker_daemon_available", _must_not_probe)
@@ -2573,7 +2495,7 @@ def test_run_cycle_skips_every_spawn_path_while_docker_daemon_is_unavailable(
     scheduler.run_cycle(runtime, project_dir, definition)
 
     assert spawned == []
-    assert orphan_id not in runtime.workers  # still reaped
+    assert orphan_id not in runtime.workers
     assert orphan_id not in runtime.stopped_loop_ids
     assert lc.load_state(orphan_id, project_dir).status == "running"
 

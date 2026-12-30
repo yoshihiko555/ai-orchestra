@@ -39,7 +39,7 @@ for _candidate in reversed(
     if _candidate and os.path.isdir(_candidate) and _candidate not in sys.path:
         sys.path.insert(0, _candidate)
 
-from hook_common import resolve_log_root, resolve_root_worktree  # noqa: E402
+from hook_common import resolve_log_root, resolve_root_worktree
 
 
 def _resolve_root_worktree(project_dir: str | None = None) -> str | None:
@@ -65,18 +65,12 @@ def _resolve_log_root(project_dir: str | None = None) -> str:
     return resolve_log_root(resolved)
 
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
 SCHEMA_VERSION = 1
-# 以下のパス定数はプロジェクトルートとの相対パス。_resolve_project_dir() と結合して使用する
 LOG_BASE_DIR = os.path.join(".claude", "logs", "audit")
 SESSIONS_DIR = os.path.join(LOG_BASE_DIR, "sessions")
 STATE_DIR = os.path.join(".claude", "state")
 TRACE_STATE_FILE = "audit-trace.json"
 
-# ログディレクトリ / state ファイルのパーミッション（所有者のみ読み書き可）
 LOG_DIR_MODE = 0o700
 LOG_FILE_MODE = 0o600
 
@@ -86,7 +80,6 @@ EVENT_TYPES = frozenset(
         "session_end",
         "prompt",
         "route_decision",
-        # agent-routing の agent-router.py が記録するルーターの判定（ADR-20261029-062）
         "routing_suggestion",
         "impl_routing",
         "cli_call",
@@ -103,11 +96,6 @@ EVENT_TYPES = frozenset(
 )
 
 
-# ---------------------------------------------------------------------------
-# ID Generation
-# ---------------------------------------------------------------------------
-
-
 def generate_id() -> str:
     """イベント ID / トレース ID 用の短縮 UUID を生成する。
 
@@ -115,11 +103,6 @@ def generate_id() -> str:
         12 文字の 16 進文字列。
     """
     return uuid.uuid4().hex[:12]
-
-
-# ---------------------------------------------------------------------------
-# Path Resolution
-# ---------------------------------------------------------------------------
 
 
 def _resolve_project_dir(project_dir: str | None = None) -> str:
@@ -198,11 +181,6 @@ def get_log_base_path(project_dir: str | None = None) -> str:
     """
     root = _resolve_log_root(project_dir)
     return os.path.join(root, LOG_BASE_DIR)
-
-
-# ---------------------------------------------------------------------------
-# Trace State (hook 間でトレース ID を受け渡す)
-# ---------------------------------------------------------------------------
 
 
 def _trace_state_path(project_dir: str | None = None) -> str:
@@ -307,11 +285,6 @@ def load_trace_state(project_dir: str | None = None) -> dict[str, str]:
         return {}
 
 
-# ---------------------------------------------------------------------------
-# Subagent Trace State (サブエージェント固有の trace ID を保持)
-# ---------------------------------------------------------------------------
-
-
 def _subagent_trace_path(agent_id: str, project_dir: str | None = None) -> str:
     """サブエージェント固有の state ファイルパスを返す。"""
     root = _resolve_project_dir(project_dir)
@@ -379,11 +352,6 @@ def cleanup_subagent_trace(aid: str, project_dir: str | None = None) -> None:
         os.remove(path)
     except OSError:
         pass
-
-
-# ---------------------------------------------------------------------------
-# Event Emission
-# ---------------------------------------------------------------------------
 
 
 def _append_jsonl(path: str, record: dict) -> None:
@@ -467,11 +435,6 @@ def emit_event(
     return record
 
 
-# ---------------------------------------------------------------------------
-# Session Lifecycle
-# ---------------------------------------------------------------------------
-
-
 def init_session_dir(session_id: str, project_dir: str | None = None) -> str:
     """セッション用ログディレクトリを初期化し、パスを返す。
 
@@ -490,11 +453,6 @@ def init_session_dir(session_id: str, project_dir: str | None = None) -> str:
     except OSError:
         pass
     return get_session_log_path(session_id, project_dir)
-
-
-# ---------------------------------------------------------------------------
-# Log Reader API (スクリプトから使用)
-# ---------------------------------------------------------------------------
 
 
 def iter_session_events(

@@ -110,7 +110,7 @@ class TestComputeSelfReportAndPenalty:
             '"retries": 0}[/skill-self-report]',
         )
         report, penalty = ev.compute_self_report_and_penalty(events_path, self._CONFIG)
-        assert report["ambiguities"] == 0  # 安全側にフォールバック
+        assert report["ambiguities"] == 0
         assert penalty == 2.0
 
 
@@ -127,7 +127,7 @@ class TestQualityScoreMissingReportPenaltyZeroesOutTerm:
             }
         }
         score_with_full_critical = mh.quality_score(1.0, 6.0, config)
-        assert score_with_full_critical == 70.0  # 70 + max(0, 30 - 30) = 70
+        assert score_with_full_critical == 70.0
 
     def test_honest_low_quality_report_scores_higher_than_missing_report(self) -> None:
         """reward-hacking 耐性: penalty=5（境界に近い低品質だが self_report あり）が

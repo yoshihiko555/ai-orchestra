@@ -169,7 +169,6 @@ class TestAddHookToSettingsTimeout:
         hook = settings_hooks["PostToolUse"][0]["hooks"][0]
         assert changed is True
         assert hook["timeout"] == 90
-        # 他の属性（コマンド・type）は保たれる
         assert hook["command"] == "cmd"
         assert hook["type"] == "command"
 

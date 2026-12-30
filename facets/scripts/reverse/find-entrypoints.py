@@ -10,7 +10,6 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-# --- constants ---
 EXCLUDED_DIRS: frozenset[str] = frozenset(
     {
         ".git",
@@ -41,9 +40,6 @@ EXCLUDED_DIRS: frozenset[str] = frozenset(
 Entry = dict[str, Any]
 
 
-# --- helpers ---
-
-
 def _make_entry(
     language: str,
     config_file: str,
@@ -64,9 +60,6 @@ def _make_entry(
 
 def _warn(msg: str) -> None:
     print(f"Warning: {msg}", file=sys.stderr)
-
-
-# --- handlers ---
 
 
 def handle_pyproject_toml(path: Path, rel: str) -> list[Entry]:
@@ -266,7 +259,6 @@ def handle_makefile(path: Path, rel: str) -> list[Entry]:
     return []
 
 
-# Registry: config filename -> handler function
 HANDLERS: dict[str, Any] = {
     "pyproject.toml": handle_pyproject_toml,
     "setup.py": handle_setup_py,
@@ -293,7 +285,6 @@ def _scan_directory(directory: Path, target: Path) -> list[tuple[Path, str]]:
             rel = str(p.relative_to(target))
             found.append((p, rel))
 
-    # gemspec files (wildcard match)
     for p in directory.glob("*.gemspec"):
         rel = str(p.relative_to(target))
         found.append((p, rel))

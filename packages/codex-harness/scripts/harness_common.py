@@ -35,8 +35,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-# --- Trust verification ---------------------------------------------------
-
 _HOOK_LEDGER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^\.codex/hooks\.json$"),
     re.compile(r"^\.codex/hooks/[^/]+\.py$"),
@@ -199,8 +197,6 @@ def resolve_trust_flags(project_root: Path, allow_untrusted: bool, label: str) -
     return None
 
 
-# --- Secret redaction -------------------------------------------------------
-
 # Deliberately mirrors packages/codex-harness/codex/hooks/user_prompt_secret_scan.py
 # SECRET_PATTERNS. Kept as a separate constant (not a shared import) so the
 # distributed hook file has no dependency on scripts/ at runtime.
@@ -293,9 +289,6 @@ def coerce_validation_timeout(value: Any, default: int) -> int | float:
         return default
 
 
-# --- Atomic write ------------------------------------------------------------
-
-
 def write_atomic(path: Path, content: str) -> None:
     """Write `content` to `path` atomically (tmp file + os.replace)."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -303,8 +296,6 @@ def write_atomic(path: Path, content: str) -> None:
     tmp_path.write_text(content, encoding="utf-8")
     os.replace(tmp_path, path)
 
-
-# --- Version gate ------------------------------------------------------------
 
 _VERSION_RE = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
 
@@ -352,8 +343,6 @@ def check_codex_version(minimum: tuple[int, int]) -> VersionCheck:
         )
     return VersionCheck(ok=True, message=f"codex CLI version {major}.{minor} OK", detected=detected)
 
-
-# --- Preflight helpers -------------------------------------------------------
 
 MINIMUM_CODEX_VERSION = (0, 142)
 

@@ -18,7 +18,7 @@ SCHEMA_DIR = REPO_ROOT / "packages" / "meta-harness" / "schemas"
 _CONFIGURED_CODEX_MODEL = mh._load_agent_routing_config(SCHEMA_DIR)["codex"]["model"]
 
 _DEFAULT_OVERLAY_CONFIG = mh.DEFAULTS
-# 実 config の allowlist から取る。値を固定すると allowlist の更新でテストが壊れる
+# `_CONFIGURED_CODEX_MODEL` は実 config から取る。値を固定すると allowlist の更新でテストが壊れる
 
 
 class TestValidateOverlayAccepts:
@@ -73,7 +73,7 @@ class TestValidateOverlayRejects:
 
         assert any("outside allowed prefixes" in e for e in errors)
 
-    # EV-31 (register side)
+    # EV-31
     def test_denied_prefix_is_rejected_even_if_matches_allowed(self, tmp_path: Path) -> None:
         overlay_dir = tmp_path / "overlay"
         (overlay_dir / "facets" / "meta-harness-self").mkdir(parents=True)
@@ -89,7 +89,7 @@ class TestValidateOverlayRejects:
 
         assert any("denied prefix" in e for e in errors)
 
-    # EV-31 (register side): 実際の denied_prefixes 既定値を使ったケース
+    # EV-31
     def test_default_denied_prefixes_reject_packages_meta_harness_path(
         self, tmp_path: Path
     ) -> None:
@@ -110,8 +110,8 @@ class TestValidateOverlayRejects:
         )
         assert any("does not exist" in e for e in errors)
 
-    # PR #162 レビュー指摘 (FIX D): config-patch.json という予約サイドカー名であっても、
-    # symlink なら（早期 continue で検査を迂回させず）symlink として拒否されること
+    # config-patch.json という予約サイドカー名であっても、symlink なら（早期 continue で
+    # 検査を迂回させず）symlink として拒否されること
     def test_config_patch_json_symlink_is_rejected_not_exempted(self, tmp_path: Path) -> None:
         overlay_dir = tmp_path / "overlay"
         overlay_dir.mkdir(parents=True)
@@ -128,7 +128,7 @@ class TestValidateOverlayRejects:
 
 
 class TestValidateConfigPatch:
-    # EV-62 / EV-64 (lib レベル)
+    # EV-62 / EV-64
     def test_allowlisted_human_routing_patch_is_accepted(self) -> None:
         config = _DEFAULT_OVERLAY_CONFIG
         patch = [
@@ -168,7 +168,7 @@ class TestValidateConfigPatch:
 
     def test_malformed_patch_shape_returns_schema_errors(self) -> None:
         config = _DEFAULT_OVERLAY_CONFIG
-        patch = [{"file": "x.yaml", "key_path": "a.b"}]  # missing "value"
+        patch = [{"file": "x.yaml", "key_path": "a.b"}]
 
         errors = mh.validate_config_patch(
             patch,

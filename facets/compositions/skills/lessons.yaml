@@ -1,8 +1,6 @@
-# lessons スキルのファセット構成定義
 name: lessons
 description: fail-logs の教訓候補を人が確認し、承認したものを AGENTS.md・rules・ガードの Issue へ昇格させる
 
-# フロントマター（生成される SKILL.md に付与）
 frontmatter:
   name: lessons
   description: |
@@ -15,9 +13,7 @@ frontmatter:
   metadata:
     short-description: fail-logs の教訓候補の確認と昇格
 
-# 参照するポリシー
 policies:
   - dialog-rules
 
-# スキル固有の instruction（ファイル参照）
 instruction: lessons

@@ -30,8 +30,7 @@ from hatchling.builders.wheel import WheelBuilder
 
 pytestmark = requires_writable_repo
 
-# orchestra root から実行時に参照されるルート（EV-42）。wheel では ai_orchestra/ 配下、
-# sdist ではトップディレクトリ（orchex-<version>）直下に入る。
+# EV-42
 RUNTIME_ROOTS = ("packages", "templates", "scripts", "facets", "presets.json")
 WHEEL_PACKAGE_PREFIX = "ai_orchestra/"
 COMPOSITIONS_DIRECTORY = "facets/compositions/"

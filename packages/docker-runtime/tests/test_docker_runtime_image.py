@@ -25,10 +25,9 @@ image = load_module(
 IMAGE_ID = "sha256:" + "a" * 64
 OTHER_IMAGE_ID = "sha256:" + "c" * 64
 DOCKER_LABEL = "ai.orchestra.loop-harness"
-# Default `docker image inspect --format {{.Created}}` response for any
-# tracked image that a test hasn't given an explicit `image_created_at`
-# entry -- far enough in the past that the cross-checkout liveness guard
-# (`_image_recently_created`) never blocks removal unless a test opts in.
+# Default `docker image inspect --format {{.Created}}` response: far enough in the
+# past that the cross-checkout liveness guard (`_image_recently_created`) never
+# blocks removal unless a test opts in.
 DEFAULT_CREATED_AT = "2000-01-01T00:00:00.000000000Z"
 
 
@@ -69,8 +68,6 @@ class FakeDocker:
         self.du_total = du_total
         self.lock_path: Path | None = None
         self.lock_was_held = False
-        # Whether another process could have taken the host-wide builder
-        # lock exclusively while `docker buildx build` ran (None: no build).
         self.builder_lock_held_during_build: bool | None = None
         self.stop_returncode = 0
         self.image_ls_output: str | None = None
@@ -89,14 +86,11 @@ class FakeDocker:
         # image present in `self.images` with no registered labels defaults
         # to `{}` (unowned), not a wildcard match.
         self.image_labels: dict[str, dict[str, str]] = {}
-        # Per-tag override for the image ID a fake `docker buildx build`
-        # produces (default: the shared `IMAGE_ID` constant every build
-        # gets unless overridden). Needed for tests where two *different*
-        # builds in the same test must be distinguishable by image ID (e.g.
-        # PR #320 review, fourth round: pin-lease-aware generation pruning
-        # cross-references manifest `image_id` against active leases, so
-        # two unrelated builds sharing the same fake ID would falsely look
-        # like the same leased image).
+        # Per-tag override for the image ID a fake `docker buildx build` produces (default:
+        # the shared `IMAGE_ID`). Needed when two different builds in one test must be
+        # distinguishable: pin-lease-aware generation pruning cross-references manifest
+        # `image_id` against active leases, so unrelated builds sharing a fake ID would
+        # falsely look like the same leased image.
         self.build_image_ids: dict[str, str] = {}
 
     def __call__(self, command: list[str], **_kwargs) -> subprocess.CompletedProcess:
@@ -127,8 +121,6 @@ class FakeDocker:
         if command[:3] == ["docker", "buildx", "create"]:
             if self.create_should_fail_once:
                 self.create_should_fail_once = False
-                # Simulate a racing process winning the create: the builder
-                # now exists even though this process's create failed.
                 self.builder_exists = True
                 return _completed(1, stderr="buildx: instance already exists")
             self.builder_exists = True
@@ -393,8 +385,6 @@ def test_cache_hit_retags_latest_when_it_points_elsewhere(
     fake.lock_path = image._family_lock_path(policy.lock_path, recipe.family)
 
     first = image.ensure_recipe_image(_recipe(context), policy, runner=fake)
-    # Simulate `:latest` having drifted (e.g. another family's build clobbered
-    # the shared alias) between the build and the next cache-hit call.
     fake.images[f"{recipe.repository}:latest"] = OTHER_IMAGE_ID
 
     second = image.ensure_recipe_image(_recipe(context), policy, runner=fake)
@@ -956,9 +946,6 @@ def test_concurrent_manifest_writes_across_families_do_not_lose_entries(
     class RacingDocker(FakeDocker):
         def __call__(self, command: list[str], **kwargs) -> subprocess.CompletedProcess:
             if command[:3] == ["docker", "buildx", "build"]:
-                # Simulate a different family's process finishing its own
-                # build and writing its manifest entry while this family's
-                # build is still in flight.
                 policy.manifest_path.parent.mkdir(parents=True, exist_ok=True)
                 policy.manifest_path.write_text(
                     json.dumps({other_digest: other_entry}), encoding="utf-8"
@@ -988,7 +975,7 @@ def test_cache_hit_does_not_inspect_unrelated_manifest_entries(
     digest = image.recipe_hash(recipe)
     stale_digest = "7" * 64
     stale_entry = {
-        "image_id": OTHER_IMAGE_ID,  # never present in fake.images
+        "image_id": OTHER_IMAGE_ID,
         "built_at": "2026-07-16T00:00:00+00:00",
         "last_used_at": "2026-07-16T00:00:00+00:00",
     }
@@ -1124,21 +1111,19 @@ def test_cleanup_removes_dangling_owner_labelled_image(
 
     removed = [command[-1] for command in fake.commands if command[:3] == ["docker", "image", "rm"]]
     assert dangling_id in removed
-    # Real `docker image ls` hides dangling images unless `--all`/`-a` is
-    # passed; FakeDocker mirrors that (see `_strip_dangling`), so this
-    # assertion fails if `--all` is ever dropped from the real command
-    # (Issue #231 E2E finding: without it, dangling recovery is a silent
-    # no-op against a real daemon).
+    # Real `docker image ls` hides dangling images unless `--all`/`-a` is passed;
+    # FakeDocker mirrors that (see `_strip_dangling`), so this assertion fails if
+    # `--all` is ever dropped from the real command (Issue #231: without it, dangling
+    # recovery is a silent no-op against a real daemon).
     image_ls = next(
         command for command in fake.commands if command[:3] == ["docker", "image", "ls"]
     )
     assert "--all" in image_ls
-    # `docker image ls` truncates `ID` to 12 hex chars unless `--no-trunc`
-    # is passed, but the pin ledger stores full `sha256:<64 hex>` IDs (from
-    # `docker image inspect`). Without `--no-trunc`, a leased dangling
-    # image's ID would never match its lease entry, silently defeating the
-    # protection tested by `test_cleanup_protects_dangling_image_with_active_pin_lease`
-    # (PR #320 review).
+    # `docker image ls` truncates `ID` to 12 hex chars unless `--no-trunc` is passed,
+    # but the pin ledger stores full `sha256:<64 hex>` IDs (from `docker image
+    # inspect`). Without `--no-trunc`, a leased dangling image's ID would never match
+    # its lease entry, silently defeating the protection tested by
+    # `test_cleanup_protects_dangling_image_with_active_pin_lease`.
     assert "--no-trunc" in image_ls
 
 
@@ -1227,7 +1212,7 @@ def test_build_failure_never_deletes_a_tag_owned_by_another_checkout(
             return super().__call__(command, **kwargs)
 
     fake = FailingBuildDocker()
-    fake.images[expected_tag] = OTHER_IMAGE_ID  # pre-existing, owned by "another checkout"
+    fake.images[expected_tag] = OTHER_IMAGE_ID
 
     with pytest.raises(image.DockerImageError, match="could not build required Docker image"):
         image.ensure_recipe_image(recipe, policy, runner=fake)
@@ -1296,10 +1281,6 @@ def test_cleanup_skips_pending_entry_while_family_build_lock_is_held(
     held_fd = os.open(scenario_lock, os.O_CREAT | os.O_RDWR, 0o600)
     fcntl.flock(held_fd, fcntl.LOCK_EX)
     try:
-        # A different family (broker) sharing the same docker_label/manifest
-        # so the cleanup its `ensure_recipe_image` call triggers considers
-        # the held-open scenario entry, without this call itself ever
-        # needing the (already externally held) scenario family lock.
         broker_recipe = _recipe(
             context, family="broker", repository="ai-orchestra/loop-harness-broker"
         )
@@ -1497,11 +1478,6 @@ def test_cleanup_skips_stale_tag_when_family_lock_is_taken_after_the_judgment(
         recipe=recipe,
         started_at=(now - timedelta(hours=2)).isoformat(),
     )
-    # `_partition_pending`'s own probe (under the manifest lock) still needs
-    # to see the family lock as free, so the entry becomes a stale
-    # candidate; only the *second* acquisition attempt, in the removal loop
-    # itself, should find it taken (simulating a new build racing in during
-    # the TOCTOU window between the two).
     real_probe = image._family_build_in_progress
     probe_calls: list[str] = []
 
@@ -1513,9 +1489,6 @@ def test_cleanup_skips_stale_tag_when_family_lock_is_taken_after_the_judgment(
 
     @contextmanager
     def racing_hold(policy_arg: object, family: str):
-        # A new build "raced in" and took the family lock in between the
-        # partition-phase probe and the removal loop's own acquisition
-        # attempt -- so this attempt cannot acquire it either.
         yield False
 
     monkeypatch.setattr(image, "_hold_family_lock_if_free", racing_hold)
@@ -1562,18 +1535,14 @@ def test_cleanup_holds_family_lock_through_ownership_check_and_removal(
     real_check = image._image_recently_created
 
     def probing_check(reference: str, now_arg: datetime, *, runner) -> bool:
-        # From a *separate* file descriptor, verify the family lock is
-        # currently held (by `_hold_family_lock_if_free`, still in its
-        # `with` block around this very call) -- proving the lock is not
-        # released between the liveness judgment and the removal.
         family_lock_path.parent.mkdir(parents=True, exist_ok=True)
         probe_fd = os.open(family_lock_path, os.O_CREAT | os.O_RDWR)
         try:
             fcntl.flock(probe_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            lock_was_held_during_check.append(False)  # acquired -- NOT held, bad
+            lock_was_held_during_check.append(False)
             fcntl.flock(probe_fd, fcntl.LOCK_UN)
         except BlockingIOError:
-            lock_was_held_during_check.append(True)  # still held -- good
+            lock_was_held_during_check.append(True)
         finally:
             os.close(probe_fd)
         return real_check(reference, now_arg, runner=runner)
@@ -1634,7 +1603,6 @@ def test_repository_validation_accepts_registry_host_with_port() -> None:
     tag = "registry.example:5000/team/scenario:sha-" + "a" * 12
     assert image._is_removable_tag_reference(tag) is True
     assert image._is_removable_tag_reference("localhost:5000/foo:sha-" + "a" * 12) is True
-    # Still rejects an actually malformed/adversarial reference.
     assert image._is_removable_tag_reference("not a valid reference; rm -rf /") is False
     assert image._is_removable_tag_reference("repo:with:extra:colons:sha-" + "a" * 12) is False
 
@@ -1938,15 +1906,12 @@ def test_cleanup_does_not_resolve_pending_entry_from_stale_manifest_digest(
         encoding="utf-8",
     )
     fake = FakeDocker()
-    # The tag was already replaced by a newer, manifest-unregistered build.
     fake.images[tag] = new_image_id
     _own(fake, tag, digest)
     _seed_pending_entry(policy, tag=tag, digest=digest, recipe=recipe)
 
     image.ensure_recipe_image(recipe, policy, runner=fake)
 
-    # If the buggy "digest in manifest" check had fired, the entry would
-    # have been dropped as resolved without ever calling `docker image rm`.
     removed = [command[-1] for command in fake.commands if command[:3] == ["docker", "image", "rm"]]
     assert tag in removed
     journal = image._load_pending_journal(_journal_path(policy))
@@ -1966,7 +1931,7 @@ def test_validate_policy_rejects_lock_path_colliding_with_pending_journal(
     manifest_path = tmp_path / "docker-image-cache.json"
     policy = image.ImageCachePolicy(
         manifest_path=manifest_path,
-        lock_path=image._pending_journal_path(manifest_path),  # collides
+        lock_path=image._pending_journal_path(manifest_path),
         keep_generations=3,
         builder_name="loop-harness-builder",
         buildkit_cache_max_age="168h",
@@ -1985,7 +1950,7 @@ def test_validate_policy_rejects_lock_path_colliding_with_pin_ledger(
     manifest_path = tmp_path / "docker-image-cache.json"
     policy = image.ImageCachePolicy(
         manifest_path=manifest_path,
-        lock_path=image._pin_ledger_path(manifest_path),  # collides
+        lock_path=image._pin_ledger_path(manifest_path),
         keep_generations=3,
         builder_name="loop-harness-builder",
         buildkit_cache_max_age="168h",
@@ -2014,8 +1979,6 @@ def test_sidecar_paths_live_in_a_dedicated_directory_not_a_sibling_file(
 
     assert journal_path == tmp_path / "docker-image-cache.json.sidecars" / "pending.json"
     assert pin_ledger_path == tmp_path / "docker-image-cache.json.sidecars" / "pins.json"
-    # A different policy's manifest plausibly named after the old sibling
-    # scheme must not collide with either sidecar path.
     assert tmp_path / "docker-image-cache.pending.json" != journal_path
     assert tmp_path / "docker-image-cache.pins.json" != pin_ledger_path
 
@@ -2073,8 +2036,6 @@ def test_cleanup_does_not_consume_a_new_pending_record_written_during_removal(
     def racing_remove(reference: str, *, runner) -> bool:
         result = real_remove(reference, runner=runner)
         if reference == orphan_tag:
-            # Simulate a new build re-recording this exact tag while the
-            # manifest lock was released for this removal.
             _seed_pending_entry(
                 policy,
                 tag=orphan_tag,
@@ -2120,10 +2081,6 @@ def test_build_failure_never_deletes_a_tag_created_by_another_checkout_after_pre
             if command[:3] == ["docker", "buildx", "build"]:
                 self.commands.append(command)
                 self.build_count += 1
-                # Simulate a different checkout finishing its own build of
-                # the exact same content-addressed tag in the window
-                # between our pre-build inspect (which found nothing) and
-                # this failed build call returning.
                 self.images[expected_tag] = OTHER_IMAGE_ID
                 _own(self, expected_tag, digest)
                 self.image_created_at[expected_tag] = now.strftime("%Y-%m-%dT%H:%M:%S.000000000Z")
@@ -2165,10 +2122,6 @@ def test_build_failure_never_deletes_but_drops_journal_entry_for_confirmed_owner
                 self.commands.append(command)
                 self.build_count += 1
                 self.images[expected_tag] = OTHER_IMAGE_ID
-                # No owner label registered (a confirmed, well-formed
-                # mismatch -- see `_inspect_labels`), and old enough to fall
-                # outside the liveness window -- only the label check can
-                # save it.
                 self.image_created_at[expected_tag] = "2000-01-01T00:00:00.000000000Z"
                 return _completed(1, stderr="buildx: build failed")
             return super().__call__(command, **kwargs)
@@ -2265,7 +2218,6 @@ def test_build_failure_leaves_pending_journal_untouched_when_pre_build_inspect_w
                 inspect_id_calls += 1
                 if inspect_id_calls == 1:
                     self.commands.append(command)
-                    # Transient daemon hiccup -- not a confirmed miss.
                     return _completed(1, stderr="Cannot connect to the Docker daemon")
             if command[:2] == ["docker", "tag"]:
                 self.commands.append(command)
@@ -2360,12 +2312,6 @@ def test_cleanup_re_reads_pin_ledger_immediately_before_each_dangling_removal(
         call_count += 1
         result = real_purge(path, purge_now)
         if call_count == 1:
-            # Simulate a *different* `ensure_recipe_image()` call recording
-            # a fresh lease for `dangling_id` immediately after this
-            # top-of-round snapshot was taken (but before the per-item
-            # removal below runs) -- a direct sidecar write, bypassing this
-            # process's own lock, mirrors what a genuinely concurrent
-            # writer would look like.
             image._write_pin_ledger(path, {"leases": {dangling_id: expires_at}})
         return result
 
@@ -2552,8 +2498,6 @@ def test_repository_validation_accepts_uppercase_registry_host_but_rejects_upper
     uppercase *path* segment validate as if it were a host."""
     assert image._is_removable_tag_reference("Registry.Example.COM/team/scenario:sha-" + "a" * 12)
     assert image._is_removable_tag_reference("REGISTRY:5000/team/scenario:sha-" + "a" * 12)
-    # An uppercase *path* component (no dot, no port -- not recognizably a
-    # host) must still be rejected.
     assert not image._is_removable_tag_reference("Ai-Orchestra/scenario:sha-" + "a" * 12)
     assert not image._is_removable_tag_reference("team/Scenario:sha-" + "a" * 12)
 
@@ -2601,7 +2545,7 @@ def test_lease_write_failure_does_not_fail_a_cache_hit_reuse(
     policy = _policy(tmp_path)
     recipe = _recipe(context)
     fake = FakeDocker()
-    image.ensure_recipe_image(recipe, policy, runner=fake)  # warm the cache
+    image.ensure_recipe_image(recipe, policy, runner=fake)
     fake.commands = []
 
     def failing_lease(*_args, **_kwargs):
@@ -2675,17 +2619,14 @@ def test_cleanup_holds_manifest_lock_through_final_lease_check_and_dangling_remo
     real_remove = image._remove_image_best_effort
 
     def probing_remove(reference: str, *, runner) -> bool:
-        # From a *separate* file descriptor, verify the manifest lock is
-        # currently held -- proving it was not released between the final
-        # pin-ledger re-check and this removal.
         policy.lock_path.parent.mkdir(parents=True, exist_ok=True)
         probe_fd = os.open(policy.lock_path, os.O_CREAT | os.O_RDWR)
         try:
             fcntl.flock(probe_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            lock_was_held_during_removal.append(False)  # acquired -- NOT held, bad
+            lock_was_held_during_removal.append(False)
             fcntl.flock(probe_fd, fcntl.LOCK_UN)
         except BlockingIOError:
-            lock_was_held_during_removal.append(True)  # still held -- good
+            lock_was_held_during_removal.append(True)
         finally:
             os.close(probe_fd)
         return real_remove(reference, runner=runner)

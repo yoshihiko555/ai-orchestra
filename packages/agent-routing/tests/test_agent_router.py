@@ -16,11 +16,6 @@ sys.path.insert(0, str(REPO_ROOT / "packages" / "core" / "hooks"))
 route_config = load_module("route_config", "packages/agent-routing/hooks/route_config.py")
 
 
-# ---------------------------------------------------------------------------
-# is_task_notification
-# ---------------------------------------------------------------------------
-
-
 def test_is_task_notification_returns_true_for_notification_block() -> None:
     prompt = "<task-notification>\n<task-id>abc</task-id>\n</task-notification>"
     assert route_config.is_task_notification(prompt) is True
@@ -38,11 +33,6 @@ def test_is_task_notification_returns_false_for_normal_prompt() -> None:
 def test_is_task_notification_returns_false_when_notification_tag_is_in_body() -> None:
     prompt = "この文章の <task-notification> タグを説明して"
     assert route_config.is_task_notification(prompt) is False
-
-
-# ---------------------------------------------------------------------------
-# detect_agent: 日本語トリガー
-# ---------------------------------------------------------------------------
 
 
 def test_detect_agent_detects_tester() -> None:
@@ -73,11 +63,6 @@ def test_detect_agent_detects_planner() -> None:
     agent, trigger = route_config.detect_agent("タスクを計画してほしい")
     assert agent == "planner"
     assert trigger == "計画"
-
-
-# ---------------------------------------------------------------------------
-# detect_agent: 英語トリガー
-# ---------------------------------------------------------------------------
 
 
 def test_detect_agent_detects_api_designer_from_english_prompt() -> None:
@@ -140,11 +125,6 @@ def test_detect_agent_robustness_review_not_shadowed_by_code_reviewer() -> None:
     assert trigger == "堅牢性レビュー"
 
 
-# ---------------------------------------------------------------------------
-# detect_agent: 該当なし
-# ---------------------------------------------------------------------------
-
-
 def test_detect_agent_returns_none_when_no_match() -> None:
     agent, trigger = route_config.detect_agent("just saying hello")
     assert agent is None
@@ -187,11 +167,6 @@ def test_detect_agent_empty_allowlist_returns_none() -> None:
     agent, trigger = route_config.detect_agent("Pythonで実装する", set())
     assert agent is None
     assert trigger == ""
-
-
-# ---------------------------------------------------------------------------
-# detect_agent: 単語境界による誤検知回帰テスト
-# ---------------------------------------------------------------------------
 
 
 def test_detect_agent_does_not_misfire_frontend_dev_on_quick() -> None:
@@ -439,11 +414,6 @@ def test_request_clauses_empty_prompt() -> None:
     assert route_config._routing_request_clauses("") == []
 
 
-# ---------------------------------------------------------------------------
-# get_agent_tool
-# ---------------------------------------------------------------------------
-
-
 def test_get_agent_tool_returns_configured_tool() -> None:
     config = {"agents": {"tester": {"tool": "codex", "sandbox": "workspace-write"}}}
     assert route_config.get_agent_tool("tester", config) == "codex"
@@ -476,11 +446,6 @@ def test_get_agent_tool_returns_claude_direct_for_null_agents() -> None:
 
 def test_get_agent_tool_empty_config() -> None:
     assert route_config.get_agent_tool("architect", {}) == "claude-direct"
-
-
-# ---------------------------------------------------------------------------
-# build_aliases
-# ---------------------------------------------------------------------------
 
 
 def test_build_aliases_from_config() -> None:

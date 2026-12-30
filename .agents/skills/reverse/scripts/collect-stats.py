@@ -132,7 +132,6 @@ def collect_stats(target: Path) -> dict:
     total_files = 0
     total_loc = 0
 
-    # Resolve once for symlink boundary checks
     target_resolved = target.resolve()
 
     for item in target.iterdir():
@@ -174,7 +173,6 @@ def collect_stats(target: Path) -> dict:
             total_files += 1
             total_loc += loc
 
-            # Attribute to top-level child directory if applicable
             try:
                 rel = entry.relative_to(target)
                 top_dir = rel.parts[0] if len(rel.parts) > 1 else None

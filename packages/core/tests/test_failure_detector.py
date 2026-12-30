@@ -7,11 +7,6 @@ from tests.module_loader import load_module
 fd = load_module("failure_detector", "packages/core/hooks/failure_detector.py")
 
 
-# ---------------------------------------------------------------------------
-# classify_command
-# ---------------------------------------------------------------------------
-
-
 def test_classify_command_test() -> None:
     assert fd.classify_command("pytest -q tests/") == fd.KIND_TEST
     assert fd.classify_command("uv run pytest") == fd.KIND_TEST
@@ -27,18 +22,12 @@ def test_classify_command_cli() -> None:
 
 
 def test_classify_command_cli_takes_priority_over_test() -> None:
-    # codex に pytest を依頼するようなコマンドは CLI として扱う
     assert fd.classify_command('codex exec "run pytest"') == fd.KIND_CLI
 
 
 def test_classify_command_shell_and_empty() -> None:
     assert fd.classify_command("ls -la") == fd.KIND_SHELL
     assert fd.classify_command("") == fd.KIND_NONE
-
-
-# ---------------------------------------------------------------------------
-# has_failure_markers
-# ---------------------------------------------------------------------------
 
 
 def test_failure_markers_detects_pytest_failure() -> None:
@@ -58,11 +47,6 @@ def test_failure_markers_detects_ruff_mypy_errors() -> None:
     assert fd.has_failure_markers("Found 0 errors") is False
 
 
-# ---------------------------------------------------------------------------
-# classify_error
-# ---------------------------------------------------------------------------
-
-
 def test_classify_error_by_exit_code_timeout() -> None:
     assert fd.classify_error("", fd.TIMEOUT_EXIT_CODE) == "timeout"
 
@@ -75,11 +59,6 @@ def test_classify_error_by_output() -> None:
     assert fd.classify_error("SyntaxError: invalid syntax", 1) == "syntax"
     assert fd.classify_error("AssertionError", 1) == "assertion"
     assert fd.classify_error("something odd", 1) == "unknown"
-
-
-# ---------------------------------------------------------------------------
-# analyze — Bash: exit_code 判定
-# ---------------------------------------------------------------------------
 
 
 def test_analyze_bash_nonzero_exit_is_failure() -> None:
@@ -106,13 +85,7 @@ def test_analyze_bash_clean_run_is_none() -> None:
     assert fd.analyze("Bash", {"command": "ls"}, {"exit_code": 0, "stdout": "a b"}) is None
 
 
-# ---------------------------------------------------------------------------
-# analyze — Bash: 出力パターン判定（パイプマスク・exit_code None）
-# ---------------------------------------------------------------------------
-
-
 def test_analyze_bash_pipe_masked_failure_detected_by_output() -> None:
-    # `pytest ... | tail` で exit_code が 0 にマスクされても失敗を拾う
     result = fd.analyze(
         "Bash",
         {"command": "pytest tests/ | tail -30"},
@@ -124,7 +97,6 @@ def test_analyze_bash_pipe_masked_failure_detected_by_output() -> None:
 
 
 def test_analyze_bash_exit_code_none_with_markers() -> None:
-    # exit_code が欠落していても test/lint なら出力で判定
     result = fd.analyze(
         "Bash",
         {"command": "ruff check ."},
@@ -136,21 +108,14 @@ def test_analyze_bash_exit_code_none_with_markers() -> None:
 
 
 def test_analyze_bash_exit_code_none_clean_is_none() -> None:
-    # exit_code 欠落 + 失敗マーカーなし → 誤検知しない
     assert fd.analyze("Bash", {"command": "pytest"}, {"stdout": "4 passed"}) is None
 
 
 def test_analyze_bash_shell_command_output_markers_ignored() -> None:
-    # 非 test/lint の一般コマンドは出力パターン判定の対象外（誤検知防止）
     assert (
         fd.analyze("Bash", {"command": "cat log.txt"}, {"exit_code": 0, "stdout": "1 failed"})
         is None
     )
-
-
-# ---------------------------------------------------------------------------
-# analyze — 非 Bash ツール
-# ---------------------------------------------------------------------------
 
 
 def test_analyze_tool_error_field() -> None:

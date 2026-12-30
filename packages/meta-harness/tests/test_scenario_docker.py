@@ -570,8 +570,8 @@ def test_capability_smoke_uses_configured_evaluate_model(tmp_path: Path, monkeyp
     config["evaluate"]["model"] = "claude-custom-model"
     # Round 4: evaluate.model/judge.model must match.
     config["judge"]["model"] = "claude-custom-model"
-    # Issue #261 PR2 review round 2: repinning evaluate.model must be admitted
-    # explicitly by the configured allowlist (no more auto-union).
+    # Repinning evaluate.model must be admitted explicitly by the configured
+    # allowlist (no auto-union).
     config["evaluate"]["isolation"]["broker"]["model_allowlist"] = [
         "claude-custom-model",
         "claude-sonnet-5",
@@ -596,8 +596,6 @@ def test_capability_smoke_uses_configured_evaluate_model(tmp_path: Path, monkeyp
     result = docker.check_docker_capabilities(config, main_root=tmp_path, runner=session.runner)
 
     assert result.ok is True
-    # stream_json, max_budget_usd, bare judge, allowlist probe (/v1/messages),
-    # allowlist probe (/v1/messages/count_tokens).
     assert len(commands) == 5
     for command in commands[:2]:
         model_index = command.index("--model")
@@ -616,8 +614,8 @@ def test_bare_judge_smoke_uses_pinned_model(tmp_path: Path, monkeypatch) -> None
     config = copy.deepcopy(mh.DEFAULTS)
     config["evaluate"]["model"] = "claude-custom-model"
     config["judge"]["model"] = "claude-custom-model"
-    # Issue #261 PR2 review round 2: repinned model must be explicitly admitted by
-    # the configured allowlist (no more auto-union).
+    # Repinned model must be explicitly admitted by the configured allowlist
+    # (no auto-union).
     config["evaluate"]["isolation"]["broker"]["model_allowlist"] = ["claude-custom-model"]
     monkeypatch.setattr(docker.dcli, "docker_daemon_available", lambda **_kwargs: True)
     monkeypatch.setattr(docker, "sweep_stale_resources", lambda *_args, **_kwargs: None)
@@ -639,13 +637,10 @@ def test_bare_judge_smoke_uses_pinned_model(tmp_path: Path, monkeypatch) -> None
     result = docker.check_docker_capabilities(config, main_root=tmp_path, runner=session.runner)
 
     assert result.ok is True
-    # stream_json, max_budget_usd, bare judge, allowlist probe (/v1/messages),
-    # allowlist probe (/v1/messages/count_tokens).
     assert len(commands) == 5
     bare_command = commands[2]
     model_index = bare_command.index("--model")
     assert bare_command[model_index + 1] == "claude-custom-model"
-    # evaluate.model must not leak into the bare judge command's --model flag.
     assert bare_command.count("--model") == 1
 
 
@@ -694,8 +689,7 @@ def test_capability_gate_passes_when_broker_rejects_disallowed_model(
 
     assert result.ok is True
     assert result.checks["broker_model_allowlist"] is True
-    # Issue #261 PR2 review round 3: count_tokens must be probed too, since it also
-    # spends input-token accounting and was previously left unchecked.
+    # count_tokens must be probed too, since it also spends input-token accounting.
     assert result.checks["broker_model_allowlist_count_tokens"] is True
     messages_probe, count_tokens_probe = commands[-2], commands[-1]
     assert messages_probe[:2] == ["/usr/bin/python3", "-c"]
@@ -834,10 +828,8 @@ def test_capability_gate_pins_a_fixed_safe_budget_for_the_allowlist_probe_sessio
 
     assert result.ok is True
     main_config, probe_config = configs
-    # The main session keeps the user's (tight) configured values.
     assert main_config["evaluate"]["isolation"]["broker"]["max_requests"] == 1
     assert main_config["scenario_run"]["max_budget_usd_default"] == 0.01
-    # The probe session's env is pinned to fixed, safe values instead.
     probe_env = docker.profile.broker_env(probe_config, "probe-run-token", 8787)
     assert probe_env["DR_BROKER_MAX_REQUESTS"] == str(docker.profile.ALLOWLIST_PROBE_MAX_REQUESTS)
     assert probe_env["DR_BROKER_BUDGET_USD"] == str(docker.profile.ALLOWLIST_PROBE_BUDGET_USD)
@@ -847,7 +839,6 @@ def test_capability_gate_pins_a_fixed_safe_budget_for_the_allowlist_probe_sessio
     assert probe_config["scenario_run"]["max_budget_usd_default"] == (
         docker.profile.ALLOWLIST_PROBE_BUDGET_USD
     )
-    # Everything else in the probe config must be untouched (e.g. the pinned model).
     assert probe_config["evaluate"]["model"] == config["evaluate"]["model"]
 
 
@@ -926,8 +917,6 @@ def test_capability_smoke_uses_configured_max_output_tokens(
     result = docker.check_docker_capabilities(config, main_root=tmp_path, runner=session.runner)
 
     assert result.ok is True
-    # stream_json, max_budget_usd, bare judge, allowlist probe (/v1/messages),
-    # allowlist probe (/v1/messages/count_tokens).
     assert len(docker_run_commands) == 5
     expected_env = f"CLAUDE_CODE_MAX_OUTPUT_TOKENS={expected_max_output_tokens}"
     for command in docker_run_commands:

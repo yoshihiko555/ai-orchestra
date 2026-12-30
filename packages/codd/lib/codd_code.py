@@ -27,19 +27,16 @@ from pathlib import PurePosixPath
 
 import codd_common as cc
 
-# 1 行注釈の文法: `codd:<key>` または `codd:<key> <value>`。
-# key が予約語（node_id/kind/status/owner）ならノード属性、それ以外は
-# depends_on エントリの relation 名として扱う（value が対象 node_id）。
 _ANNOTATION_LINE = re.compile(r"^codd:(?P<key>[a-z_]+)(?:\s+(?P<value>\S.*))?$")
 
-# `codd:` で始まるが `_ANNOTATION_LINE` にマッチしない行を検出する（Issue #98 レビュー
-# 対応）。ハイフン混じりの key（`codd:node-id`）や `=` 区切り（`codd:node_id=value`）等の
-# 明らかなタイプミスを、黙って無視せず malformed_annotation として報告するため。
+# `codd:` で始まるが `_ANNOTATION_LINE` にマッチしない行を検出する。ハイフン混じりの key
+# （`codd:node-id`）や `=` 区切り（`codd:node_id=value`）等の明らかなタイプミスを、黙って
+# 無視せず malformed_annotation として報告するため（Issue #98）。
 _ANNOTATION_PREFIX = re.compile(r"^codd:")
 
 _RESERVED_KEYS = frozenset({"node_id", "kind", "status", "owner"})
 
-# ソースファイル注釈の `codd:kind` に許される値（Issue #98 レビュー対応）。
+# ソースファイル注釈の `codd:kind` に許される値（Issue #98）。
 # requirement/design 等のドキュメント語彙をソース注釈に書けてしまうと語彙が崩れるため、
 # ソース由来ノードは code/test の 2 値のみを許可する。
 _VALID_SOURCE_KINDS = frozenset({"code", "test"})
@@ -48,7 +45,6 @@ _VALID_SOURCE_KINDS = frozenset({"code", "test"})
 # 一致判定や構文解析に失敗するため、抽出前に取り除く（Issue #98 レビュー対応）。
 _BOM = "﻿"
 
-# `//` 行コメントで軽量注釈を書ける言語群（拡張子ベース）。
 _LINE_COMMENT_SUFFIXES = frozenset(
     {
         ".ts",
@@ -72,8 +68,6 @@ _LINE_COMMENT_SUFFIXES = frozenset(
     }
 )
 
-# extract_code_node が対応する全拡張子（Python + `//` 系言語）。codd.py 側で読み込み
-# 前に未対応拡張子を除外するために公開する（Issue #98 レビュー対応）。
 SUPPORTED_SUFFIXES = _LINE_COMMENT_SUFFIXES | {".py"}
 
 _TEST_DIR_NAMES = frozenset({"test", "tests", "__tests__"})
@@ -272,9 +266,9 @@ def _entries_to_node(
     errors.extend(_duplicate_reserved_key_errors(entries, rel))
     kind_value = next((v for k, v in entries if k == "kind" and v), None)
     if kind_value is not None and kind_value not in _VALID_SOURCE_KINDS:
-        # ソース注釈は code/test 語彙に限定する（Issue #98 レビュー対応）。
-        # requirement/design 等のドキュメント kind を許すと語彙が崩れるため、
-        # 不正値は無視して infer_kind() へフォールバックしつつエラー報告する。
+        # ソース注釈は code/test 語彙に限定する（Issue #98）。requirement/design 等の
+        # ドキュメント kind を許すと語彙が崩れるため、不正値は無視して infer_kind() へ
+        # フォールバックしつつエラー報告する。
         errors.append(
             f"{rel}: 注釈 'codd:kind {kind_value}' はソースファイルでは 'code' か 'test' のみ有効"
         )

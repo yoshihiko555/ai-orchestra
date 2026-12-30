@@ -20,8 +20,6 @@ import re
 import sys
 from pathlib import Path
 
-# quality_gate_config.py lives alongside this file under packages/quality-gates/hooks/,
-# so add this file's own directory to sys.path before importing it.
 _hook_dir = os.path.dirname(os.path.abspath(__file__))
 if _hook_dir not in sys.path:
     sys.path.insert(0, _hook_dir)
@@ -36,7 +34,7 @@ else:
     if str(_fallback_core_hooks) not in sys.path:
         sys.path.insert(0, str(_fallback_core_hooks))
 
-from hook_common import (  # noqa: E402
+from hook_common import (
     _find_local_config_path,
     _read_config_file,
     find_package_config,
@@ -46,13 +44,11 @@ from hook_common import (  # noqa: E402
     safe_hook_execution,
     write_json,
 )
-from log_common import find_project_root  # noqa: E402
+from log_common import find_project_root
 
-# resolve_state_path() is the single canonical implementation shared across
-# the quality-gates package (Issue #154 review: a local duplicate with a
-# diverging contract used to live here, which undermined the goal of
-# unifying the state-file convention).
-from quality_gate_config import load_quality_gates_config, resolve_state_path  # noqa: E402
+# resolve_state_path() is the single canonical implementation shared across the quality-gates
+# package; do not add a local copy with its own state-file contract.
+from quality_gate_config import load_quality_gates_config, resolve_state_path
 
 STATE_FILENAME = "evaluation-set-checker.json"
 
@@ -386,8 +382,6 @@ def main() -> None:
     if not is_target_test_file(relative_path):
         sys.exit(0)
 
-    # Read quality-gates.json once and reuse it for both the feature flag check
-    # and resolve_state_path()'s paths.state_dir lookup.
     config = load_quality_gates_config(project_dir)
     if not evaluation_set_check_enabled(config):
         sys.exit(0)

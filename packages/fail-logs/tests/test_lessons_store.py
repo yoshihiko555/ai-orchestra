@@ -24,7 +24,7 @@ def _ledger_lines(project) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
-# EV-57: 候補は事象・原因・回避策・根拠（日時）・再発回数・重大度・対象範囲・状態（日時）を持つ。
+# EV-57
 def test_lesson_has_required_fields(tmp_path) -> None:
     project = h.make_project(tmp_path)
     event = h.created_event()
@@ -47,7 +47,7 @@ def test_lesson_has_required_fields(tmp_path) -> None:
     assert lesson["state"] == "candidate"
 
 
-# EV-58・EV-59: 台帳・写像・一覧はテキストで、ディレクトリ 0700・ファイル 0600 で作られる。
+# EV-58・EV-59
 def test_files_are_text_and_owner_only(tmp_path) -> None:
     project = h.make_project(tmp_path)
     h.append(h.new_store(project), h.created_event())
@@ -74,7 +74,7 @@ def test_symlinked_ledger_is_not_followed(tmp_path) -> None:
     assert outside.read_text() == ""
 
 
-# EV-60: 台帳に入れる文字列は伏せてから入れ、台帳・写像・一覧に機密情報の原文が残らない。
+# EV-60
 def test_secrets_never_reach_ledger_state_or_markdown(tmp_path) -> None:
     project = h.make_project(tmp_path)
     h.append(h.new_store(project), h.created_event(avoidance=f"use {h.API_KEY_SAMPLE} carefully"))
@@ -83,7 +83,7 @@ def test_secrets_never_reach_ledger_state_or_markdown(tmp_path) -> None:
         assert h.API_KEY_SAMPLE not in (h.log_dir(project) / name).read_text()
 
 
-# EV-61: 異なるセッションから 2 回合流すると、候補は 1 件・再発回数 2・根拠 2 件。
+# EV-61
 def test_merge_from_two_sessions(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -97,7 +97,7 @@ def test_merge_from_two_sessions(tmp_path) -> None:
     assert len(lesson["evidence"]) == 2
 
 
-# EV-62: 同じセッション・同じ PR から何度合流しても再発回数は増えない。
+# EV-62
 def test_same_evidence_does_not_increase_recurrence(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -114,7 +114,7 @@ def test_same_evidence_does_not_increase_recurrence(tmp_path) -> None:
     assert snapshot["lessons"][created["lid"]]["recurrence"] == 2
 
 
-# EV-63: 昇格中・昇格済み・却下の候補にも合流し、状態はそのまま。
+# EV-63
 @pytest.mark.parametrize("path", [["rejected"], ["promoting"], ["promoted"]])
 def test_merge_into_non_candidate_states(tmp_path, path: list[str]) -> None:
     project = h.make_project(tmp_path)
@@ -130,7 +130,7 @@ def test_merge_into_non_candidate_states(tmp_path, path: list[str]) -> None:
     assert lesson["recurrence"] == 2
 
 
-# EV-64: kind: agent の根拠と、確かめられない spool の根拠は数えない。確かめられた spool の根拠は数える。
+# EV-64
 def test_self_reported_evidence_is_not_counted(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -147,7 +147,7 @@ def test_self_reported_evidence_is_not_counted(tmp_path) -> None:
     assert snapshot["lessons"][created["lid"]]["recurrence"] == 2
 
 
-# EV-65: 重大度は高い方へ・対象範囲は広い方へだけ変わり、人が確定した値は変わらず確認の印が立つ。
+# EV-65
 def test_severity_and_scope_only_escalate(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -173,7 +173,7 @@ def test_severity_and_scope_only_escalate(tmp_path) -> None:
     assert lesson["severity_alert"] is True
 
 
-# EV-65: spool から取り込んだ重大度・対象範囲は写像に反映せず、提案として残す。
+# EV-65
 def test_spool_severity_is_only_proposed(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -186,7 +186,7 @@ def test_spool_severity_is_only_proposed(tmp_path) -> None:
     assert lesson["proposed_severity"] == "critical"
 
 
-# EV-66: 複数のプロセスが同時に追加しても、全候補が読めて再発回数が追加した数と一致する。
+# EV-66
 def test_concurrent_processes_do_not_lose_updates(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -224,7 +224,7 @@ def test_concurrent_processes_do_not_lose_updates(tmp_path) -> None:
     assert store.rebuild()["lessons"][created["lid"]]["recurrence"] == 9
 
 
-# EV-66: 追記の後・写像の置換の前に落ちても、次の書き手が追いつく。
+# EV-66
 def test_next_writer_catches_up_after_crash(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -239,7 +239,7 @@ def test_next_writer_catches_up_after_crash(tmp_path) -> None:
     assert snapshot["lessons"][created["lid"]]["recurrence"] == 3
 
 
-# EV-67: 写像が無い・壊れている・位置が台帳より先なら、台帳の全体から作り直す。
+# EV-67
 @pytest.mark.parametrize("damage", ["missing", "corrupt", "offset_ahead"])
 def test_snapshot_is_rebuilt_when_damaged(tmp_path, damage: str) -> None:
     project = h.make_project(tmp_path)
@@ -262,7 +262,7 @@ def test_snapshot_is_rebuilt_when_damaged(tmp_path, damage: str) -> None:
     assert created["lid"] in snapshot["lessons"]
 
 
-# EV-67: 台帳の末尾が改行で終わっていなければ、改行を足してから追記する。
+# EV-67
 def test_partial_trailing_line_is_isolated(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -279,7 +279,7 @@ def test_partial_trailing_line_is_isolated(tmp_path) -> None:
     assert store.rebuild()["lessons"][created["lid"]]["recurrence"] == 2
 
 
-# EV-68: §10.3 の表に無い遷移を拒否し、表にある遷移は受け付ける。
+# EV-68
 def test_state_transitions(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -295,7 +295,7 @@ def test_state_transitions(tmp_path) -> None:
         h.append(store, h.state_event(snapshot, created["lid"], "promoted"))
 
 
-# EV-68: 遷移の検査に失敗したとき、台帳には何も足さない。
+# EV-68
 def test_rejected_transition_leaves_ledger_untouched(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -315,7 +315,7 @@ def test_rejected_transition_leaves_ledger_untouched(tmp_path) -> None:
     assert snapshot["lessons"][created["lid"]]["state"] == "candidate"
 
 
-# EV-69: 文字種（ゼロ幅・双方向制御・タグ文字・制御文字）を含む入力を拒否する。
+# EV-69
 @pytest.mark.parametrize("bad", ["a​b", "a‮b", "a\U000e0041b", "a\x07b", "a b"])
 def test_rejected_characters(bad: str) -> None:
     with pytest.raises(ValidationError):
@@ -327,7 +327,7 @@ def test_rejected_characters(bad: str) -> None:
         )
 
 
-# EV-69: 根拠の参照の形を kind ごとに検査する。
+# EV-69
 @pytest.mark.parametrize(
     ("kind", "ref"),
     [
@@ -343,7 +343,7 @@ def test_invalid_evidence_refs(kind: str, ref: str) -> None:
         model.normalize_evidence({"kind": kind, "ref": ref})
 
 
-# EV-72: spool の取り込みは種類を限り、actor・source を固定し、同じ eid は 1 回だけ適用する。
+# EV-72
 def test_spool_import_rules(tmp_path, monkeypatch) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -381,7 +381,7 @@ def test_spool_import_rules(tmp_path, monkeypatch) -> None:
     )
 
 
-# EV-72・EV-64: spool のセッションの根拠は、記録が許可するルートにあるときだけ数える。
+# EV-72・EV-64
 def test_spool_session_evidence_verified_by_transcript(tmp_path, monkeypatch) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -400,7 +400,7 @@ def test_spool_session_evidence_verified_by_transcript(tmp_path, monkeypatch) ->
     assert store.read()["lessons"][created["lid"]]["recurrence"] == 2
 
 
-# EV-73: 通常ファイルでない・大きすぎる spool のファイルは読まずに消す。
+# EV-73
 def test_spool_rejects_fifo_symlink_and_large_files(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -417,7 +417,7 @@ def test_spool_rejects_fifo_symlink_and_large_files(tmp_path) -> None:
     assert target.exists()
 
 
-# EV-67（レビュー指摘）: 壊れた出来事（日時が不正・根拠の形が不正）が 1 行あっても、読み取りと作り直しは止まらない。
+# EV-67
 @pytest.mark.parametrize(
     "mutate",
     [
@@ -442,7 +442,7 @@ def test_malformed_event_is_skipped(tmp_path, mutate) -> None:
     assert later["lessons"][created["lid"]]["recurrence"] == 2
 
 
-# EV-66・EV-67（レビュー指摘）: 改行だけ欠けた完全な行があっても、生きている写像と作り直しの結果が一致する。
+# EV-66・EV-67
 def test_complete_line_without_newline_matches_rebuild(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -458,7 +458,7 @@ def test_complete_line_without_newline_matches_rebuild(tmp_path) -> None:
     assert store.rebuild()["lessons"][created["lid"]]["recurrence"] == 3
 
 
-# EV-72（レビュー指摘）: 同じ eid の再取り込みは、根拠だけでなく変更の記録・日ごとの件数も増やさない。
+# EV-72
 def test_reapplying_same_eid_is_idempotent(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -474,7 +474,7 @@ def test_reapplying_same_eid_is_idempotent(tmp_path) -> None:
     assert second["daily_adds"] == first["daily_adds"]
 
 
-# EV-73（レビュー指摘）: spool のディレクトリ自体が symlink なら、たどらず、その先のファイルを消さない。
+# EV-73
 def test_symlinked_spool_dir_is_not_followed(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -488,7 +488,7 @@ def test_symlinked_spool_dir_is_not_followed(tmp_path) -> None:
     assert sorted(p.name for p in victim.iterdir()) == ["a" * 32 + ".json", "settings.json"]
 
 
-# EV-73（レビュー指摘）: 決まった形でない名前のファイルは消さない。
+# EV-73
 def test_spool_ignores_unexpected_names(tmp_path) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)
@@ -501,7 +501,7 @@ def test_spool_ignores_unexpected_names(tmp_path) -> None:
     assert (spool / "settings.json").exists()
 
 
-# EV-72（レビュー指摘）: 不正な spool のファイル（日時のあふれ等）は消して、ほかのファイルの取り込みを止めない。
+# EV-72
 def test_bad_spool_file_does_not_block_others(tmp_path, monkeypatch) -> None:
     project = h.make_project(tmp_path)
     store = h.new_store(project)

@@ -48,8 +48,8 @@ class TestApprovalBasedDecisions:
     """push / PR create are human-approvable (prompt); publish/merge stay forbidden."""
 
     def test_git_push_is_prompt(self) -> None:
-        # Relaxed from forbidden to prompt: interactive Codex may push after
-        # explicit human approval (issue #161 follow-up).
+        # prompt, not forbidden: interactive Codex may push after explicit human approval
+        # (issue #161).
         content = _RULES_PATH.read_text(encoding="utf-8")
         assert _decision_for(content, '["git", "push"]') == "prompt"
 

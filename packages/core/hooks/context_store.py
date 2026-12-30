@@ -30,7 +30,7 @@ from typing import Any
 try:
     from hook_common import read_json_safe, write_json
 except ImportError:
-    # フォールバック: hook_common が import できない場合は直接 json を使う
+
     def read_json_safe(path: str) -> dict:  # type: ignore[misc]
         """JSON ファイルを読み込み、失敗時は空辞書を返す。"""
         try:
@@ -48,7 +48,6 @@ except ImportError:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-# modified_files リストの最大件数
 MAX_MODIFIED_FILES = 100
 _AGENT_ID_SAFE_PATTERN = re.compile(r"[^A-Za-z0-9_-]+")
 _MAX_AGENT_ID_LEN = 64

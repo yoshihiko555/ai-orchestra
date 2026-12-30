@@ -5,7 +5,6 @@
 # 機能全体の有効/無効。false にすると一切記録しない。
 enabled: true
 
-# 失敗種別ごとの記録トグル
 targets:
   tool_error: true # ツール実行エラー（Bash 非ゼロ終了・他ツールの明示エラー）
   test_failure: true # pytest / npm test 等の失敗
@@ -19,10 +18,8 @@ max_excerpt_chars: 500
 # ログ保存ディレクトリ（プロジェクトルートからの相対パス）
 logs_dir: .claude/logs/fail-logs
 
-# 活用フェーズ: SessionStart で再発失敗サマリーをコンテキストへ注入する設定
-# 設計判断は ADR-20260630-027 を参照。
 summary:
-  enabled: true # SessionStart 注入の有効/無効
+  enabled: true
   window_days: 7 # 直近何日分を対象にするか（0 で無期限）
   max_records: 200 # 走査するログ行数の上限（末尾から）
   min_occurrences: 2 # 再発とみなす最小回数（これ未満は注入しない）

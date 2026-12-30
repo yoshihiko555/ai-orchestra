@@ -1,4 +1,3 @@
-# Antigravity CLI 委譲ルールのファセット構成定義
 name: antigravity-delegation
 description: Antigravity CLI（agy）を呼ぶときは antigravity-system スキルに従う、という案内
 type: rule

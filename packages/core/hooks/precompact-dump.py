@@ -27,8 +27,6 @@ _hook_dir = os.path.dirname(os.path.abspath(__file__))
 if _hook_dir not in sys.path:
     sys.path.insert(0, _hook_dir)
 
-# audit package が有効なら event_logger を読み込む（監査ログへの統一書き込み）。
-# 未インストール / import 失敗時は監査出力をスキップし、Markdown ダンプのみ行う。
 _orchestra_dir = os.environ.get("AI_ORCHESTRA_DIR", "")
 if _orchestra_dir:
     _audit_hooks = os.path.join(_orchestra_dir, "packages", "audit", "hooks")
@@ -43,7 +41,6 @@ try:
 except ImportError:  # pragma: no cover - audit 未導入時のフォールバック
     _emit_event = None  # type: ignore[assignment]
 
-# 保存するダンプファイルの最大数（古いものから削除）
 MAX_DUMP_FILES = 20
 
 
@@ -211,7 +208,6 @@ def main() -> None:
     )
     dump_path = write_dump(project_dir, text)
 
-    # 監査ログにも小さく痕跡を残す（audit 未導入時はスキップ）
     if _emit_event is not None and session_id:
         try:
             _emit_event(

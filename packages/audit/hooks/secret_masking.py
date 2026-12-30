@@ -121,9 +121,7 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str
     # _mask_pem_blocks で丸ごと伏せる（JSON のエスケープ済み改行にも対応）。
     # END が欠けた PEM は、BEGIN と本文・従来形式の暗号化ヘッダーだけを捕捉する。
     (_PEM_UNTERMINATED_PATTERN, "[REDACTED]"),
-    # OpenAI などの API キー
     (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), "[REDACTED]"),
-    # トリガー語を含むキーと値
     (_SECRET_KV_PATTERN, _mask_secret_kv),
     # Bearer 認証（RFC 6750 の b64token 文字集合）
     (re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]+=*", re.IGNORECASE), "[REDACTED]"),
@@ -137,9 +135,7 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str
     ),
     # GitHub の従来形式トークン（長い値も末尾まで捕捉する）
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}"), "[REDACTED]"),
-    # GitHub の fine-grained PAT
     (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}"), "[REDACTED]"),
-    # GitLab の PAT
     (re.compile(r"\bglpat-[A-Za-z0-9_.-]{20,}"), "[REDACTED]"),
     # Slack のトークン（文章で使われる xoxo は対象外）
     (re.compile(r"\bxox[abeprs]-[A-Za-z0-9-]{10,}"), "[REDACTED]"),
@@ -148,11 +144,8 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str
         re.compile(r"\b(Authorization[\"']?\s*[:=]\s*[\"']?)Basic\s+[^\s\"',;]+", re.IGNORECASE),
         r"\1[REDACTED]",
     ),
-    # AWS Access Key ID (AKIA/ASIA/A3T 等)
     (re.compile(r"\b(AKIA|ASIA|A3T)[A-Z0-9]{16}\b"), "[REDACTED]"),
-    # Google API Key
     (re.compile(r"\bAIza[A-Za-z0-9_-]{35}\b"), "[REDACTED]"),
-    # Azure SAS token
     (re.compile(r"\bSharedAccessSignature\s*=\s*\S+", re.IGNORECASE), "[REDACTED]"),
     # 接続文字列形式の認証情報（postgres://user:pass@host, mysql://... 等）。
     # user:pass@ を含む URL のみ対象にし、認証情報を含まない通常の URL

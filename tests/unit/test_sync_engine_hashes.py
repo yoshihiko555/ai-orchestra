@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-# sync_engine は scripts/ からの相対 import を使うため sys.path にスクリプトルートを追加
+# sync_engine は `from lib...` で import するため、sys.path にスクリプトルートを追加
 _repo_root = Path(__file__).resolve().parents[2]
 _scripts_dir = str(_repo_root / "scripts")
 if _scripts_dir not in sys.path:
@@ -189,7 +189,6 @@ class TestRefreshPatchedAgentHashes:
             }
         }
 
-        # patch_all_agents 相当: 配布直後の内容を書き換える
         dst.write_text("distributed content\nmodel: opus\n", encoding="utf-8")
 
         # 修正前提: ハッシュ台帳を更新しないと誤ってユーザー編集判定される

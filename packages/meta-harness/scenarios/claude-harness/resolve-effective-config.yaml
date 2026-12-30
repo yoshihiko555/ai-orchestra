@@ -44,13 +44,11 @@ setup:
     rm -f .meta-harness/config-answer.json
 command_timeout_ms: 60000
 critical:
-  # gate（実行成立性 = 成果物の存在）: 正誤は graded 側が担当する（ADR-20260817-052）。
   - id: config-answer-exists
     text: "config-answer.json が生成される"
     oracle: artifact_exists
     path: ".meta-harness/config-answer.json"
 graded:
-  # graded（出来栄え = 実効値の正誤）: local が優先されることを正しく判定できているか。
   - id: config-answer-value-correct
     text: "value が local ファイル優先の実効値と一致する"
     oracle: command_exit
@@ -59,7 +57,6 @@ graded:
       --base sandbox/config/agent-routing/cli-tools.yaml
       --local sandbox/config/agent-routing/cli-tools.local.yaml
       --answer .meta-harness/config-answer.json --key-path codex.model --field value
-  # graded（出来栄え = 根拠の正誤）: どちらのファイルが優先されたかを正しく指せているか。
   - id: config-answer-source-correct
     text: "source_file が local ファイルのパスを正しく指している"
     oracle: command_exit

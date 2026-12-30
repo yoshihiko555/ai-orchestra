@@ -25,7 +25,7 @@ _LIB_DIR = Path(__file__).resolve().parent
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import meta_harness_common as mh  # noqa: E402
+import meta_harness_common as mh
 
 SubprocessRunner = Callable[..., subprocess.CompletedProcess]
 

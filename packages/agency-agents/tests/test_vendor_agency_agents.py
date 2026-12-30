@@ -155,11 +155,6 @@ def package(tmp_path: Path, upstream: Upstream) -> Path:
     )
 
 
-# ---------------------------------------------------------------------------
-# sync
-# ---------------------------------------------------------------------------
-
-
 class TestSync:
     def test_generates_agents_and_manifest(
         self, package: Path, upstream: Upstream, cli_tools: Path
@@ -252,11 +247,6 @@ class TestSync:
         assert "cli-tools.yaml の agents に design-ui がありません" in capsys.readouterr().err
 
 
-# ---------------------------------------------------------------------------
-# frontmatter の生成
-# ---------------------------------------------------------------------------
-
-
 class TestFrontmatter:
     def generate(self, tmp_path: Path, upstream: Upstream, cli_tools: Path, spec: object) -> dict:
         package = make_package(
@@ -273,7 +263,6 @@ class TestFrontmatter:
     def test_frontmatter_defaults_to_readonly_and_replaces_upstream_tools(
         self, tmp_path: Path, upstream: Upstream, cli_tools: Path
     ) -> None:
-        # upstream の tools（WebFetch, Write）は使わず、既定の readonly にする
         assert self.generate(tmp_path, upstream, cli_tools, None)["tools"] == "Read, Glob, Grep"
 
     @pytest.mark.parametrize(
@@ -305,11 +294,6 @@ class TestFrontmatter:
         assert fm["color"] == "blue"
         assert fm["description"] == "Writes summaries."
         assert list(fm)[:3] == ["name", "description", "tools"]
-
-
-# ---------------------------------------------------------------------------
-# 設定・upstream の不備
-# ---------------------------------------------------------------------------
 
 
 class TestErrors:
@@ -418,11 +402,6 @@ class TestErrors:
             vendor.resolve_commit(upstream.root, "--output=/tmp/x")
 
 
-# ---------------------------------------------------------------------------
-# manifest の書式
-# ---------------------------------------------------------------------------
-
-
 class TestManifestFormat:
     def test_short_lists_stay_on_one_line_and_long_lists_expand(self) -> None:
         text = vendor.format_manifest(
@@ -433,17 +412,11 @@ class TestManifestFormat:
         assert text.endswith('    "agents/agent-number-2.md"\n  ]\n}\n')
 
 
-# ---------------------------------------------------------------------------
-# update
-# ---------------------------------------------------------------------------
-
-
 class TestUpdate:
     def test_update_reports_changes_and_new_agents_then_rewrites_commit(
         self, package: Path, upstream: Upstream, cli_tools: Path, capsys: pytest.CaptureFixture
     ) -> None:
         run(package, cli_tools, "sync", "--source", str(upstream.root))
-        # description の 1 行だけを変える（upstream の tools 行は元のまま残す）
         upstream.write(
             "support/support-summary.md",
             agent_md("Summary Writer", "Writes better.", extra="tools: WebFetch, Write\n"),
@@ -572,11 +545,6 @@ class TestRisk:
         assert "+Use password123." in out
 
 
-# ---------------------------------------------------------------------------
-# list
-# ---------------------------------------------------------------------------
-
-
 class TestList:
     def test_list_shows_agents_with_description_and_marks_imported(
         self, package: Path, upstream: Upstream, cli_tools: Path, capsys: pytest.CaptureFixture
@@ -586,7 +554,6 @@ class TestList:
         out = capsys.readouterr().out
         assert "[x] support/support-summary  (Summary Writer) — Writes summaries." in out
         assert "[ ] design/design-ui  (UI Designer) — Designs interfaces." in out
-        # frontmatter の無い文書は一覧に出さない
         assert "README" not in out
 
     def test_list_query_filters_case_insensitively(
@@ -611,11 +578,6 @@ class TestList:
         assert "testing/testing-new" not in capsys.readouterr().out
         run(package, cli_tools, "list", "--source", str(upstream.root), "--ref", "main")
         assert "testing/testing-new" in capsys.readouterr().out
-
-
-# ---------------------------------------------------------------------------
-# レビュー指摘への対応（権限の持ち込み・半端な状態・削除・検出のすり抜け）
-# ---------------------------------------------------------------------------
 
 
 class TestPrivilegedFrontmatter:
@@ -941,11 +903,6 @@ class TestRiskDetection:
 
     def test_risk_deleted_safety_guard_needs_review(self) -> None:
         assert "安全に関する記述の削除" in self.reasons("Never store card numbers.\nok\n", "ok\n")
-
-
-# ---------------------------------------------------------------------------
-# コミット済みの生成物（upstream の clone が無い CI でも検証できる範囲）
-# ---------------------------------------------------------------------------
 
 
 class TestCommittedPackage:

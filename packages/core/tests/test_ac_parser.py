@@ -36,7 +36,6 @@ class TestClassifyCheckboxLine:
         assert ac_parser.classify_checkbox_line("- [X] condition") == "checked"
 
     def test_markdown_link_bullet_is_not_a_checkbox(self) -> None:
-        # `- [text](url)` のような Markdown リンク箇条書きを誤検出しない
         assert ac_parser.classify_checkbox_line("- [text](url)") is None
 
     def test_plain_task_line_is_not_a_checkbox(self) -> None:

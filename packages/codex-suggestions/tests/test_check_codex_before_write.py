@@ -299,8 +299,7 @@ def test_main_no_output_when_codex_section_undefined(monkeypatch) -> None:
     assert stdout == ""
 
 
-# --- EV-15: package fallback config を project opt-in 扱いしない
-# (Issue #129 PR #247 レビュー指摘の回帰テスト) ---
+# EV-15
 
 
 def test_main_no_output_when_only_package_fallback_config_exists(tmp_path, monkeypatch) -> None:
@@ -315,8 +314,6 @@ def test_main_no_output_when_only_package_fallback_config_exists(tmp_path, monke
     fallback_path.parent.mkdir(parents=True)
     fallback_path.write_text("codex:\n  enabled: true\n", encoding="utf-8")
 
-    # project 側の manifest は core のみに依存し、agent-routing の
-    # project-local config を一切持たない（.claude/config/agent-routing/ 自体が無い）。
     (project_dir / ".claude").mkdir(parents=True)
 
     monkeypatch.setenv("AI_ORCHESTRA_DIR", str(orchestra_dir))

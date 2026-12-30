@@ -20,7 +20,7 @@ if _orchestra_dir:
     if _core_hooks not in sys.path:
         sys.path.insert(0, _core_hooks)
 
-from hook_common import (  # noqa: E402
+from hook_common import (
     has_project_config,
     is_async_launch,
     is_cli_enabled,
@@ -74,7 +74,6 @@ def main():
         if is_async_launch(tool_response):
             sys.exit(0)
 
-        # Check if this was a Plan agent task
         if not is_plan_agent_task(tool_input):
             sys.exit(0)
 

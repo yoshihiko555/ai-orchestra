@@ -38,7 +38,6 @@ def merge_content(existing: str) -> str:
     """既存 .gitignore 文字列に AI Orchestra ブロックをマージする。"""
     block = build_block()
 
-    # 既存ブロックの置換
     start_idx = existing.find(BLOCK_START)
     end_idx = existing.find(BLOCK_END)
     if start_idx >= 0 and end_idx >= 0 and start_idx < end_idx:
@@ -53,7 +52,6 @@ def merge_content(existing: str) -> str:
             parts.append(after.rstrip("\n"))
         return "\n\n".join(parts) + "\n"
 
-    # 既存で同等エントリがすべてある場合は追記しない
     all_exist = all(re.search(rf"(?m)^{re.escape(e)}$", existing) is not None for e in ENTRIES)
     if all_exist:
         return existing if existing.endswith("\n") else existing + "\n"

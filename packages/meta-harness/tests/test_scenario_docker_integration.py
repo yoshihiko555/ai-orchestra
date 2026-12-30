@@ -288,8 +288,8 @@ def test_preparation_command_uses_isolated_git_snapshot(images, tmp_path) -> Non
     )
 
     assert completed.returncode == 0, completed.stderr
-    # Issue #357: the wrapper no longer fakes HEAD to `source_commit` -- it must resolve to
-    # the real (freshly created) snapshot repo HEAD instead, which is an arbitrary short hash
+    # Issue #357: the wrapper must not fake HEAD to `source_commit` -- it must resolve to
+    # the real (freshly created) snapshot repo HEAD, which is an arbitrary short hash
     # unrelated to the placeholder `source_commit` used in this test.
     head_output = (worktree / "git-head.txt").read_text().strip()
     assert head_output and all(c in "0123456789abcdef" for c in head_output)
@@ -390,9 +390,8 @@ def test_linked_worktree_git_is_masked_and_snapshot_wrapper_works(
         )
         assert completed.returncode == 0, completed.stderr
         # Issue #357: the agent-facing scenario container and the oracle container must see
-        # the same HEAD, since both bind-mount the same read-only snapshot repo. Before the
-        # fix, this only held by coincidence when both sides happened to use the exact
-        # `rev-parse --short HEAD` form that the wrapper faked to `source_commit`; any other
+        # the same HEAD, since both bind-mount the same read-only snapshot repo. If the wrapper
+        # faked only the exact `rev-parse --short HEAD` form to `source_commit`, any other
         # invocation form (e.g. via a different container profile) would silently diverge.
         scenario_head = completed.stdout.strip()
         assert scenario_head and all(c in "0123456789abcdef" for c in scenario_head)

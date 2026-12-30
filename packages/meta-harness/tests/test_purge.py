@@ -87,7 +87,7 @@ def _run_completed(cand_id: str, quality_score: float, verdict: str = "pass") ->
             "duration_ms": 1,
             "total_cost_usd": 0.01,
             "num_turns": 1,
-            # Issue #378: real-project synced config now defaults frontier.cost_axis to
+            # Issue #378: real-project synced config defaults frontier.cost_axis to
             # cache_neutral_cost_usd; this fixture feeds the real CLI in these tests.
             "cache_neutral_cost_usd": 0.01,
         },
@@ -133,13 +133,11 @@ class TestPurgeProtection:
         _register_candidate(git_project, config, "cand-20260101-000003-reserved-cand", tmp_path)
         _register_candidate(git_project, config, "cand-20260101-000004-plain-cand", tmp_path)
 
-        # frontier candidate: high quality run + frontier --rebuild
         frontier_run = _run_completed("cand-20260101-000001-frontier-cand", 95)
         mh.append_ledger_event(git_project, config, frontier_run)
         mh.append_ledger_event(git_project, config, _evaluation_completed(frontier_run))
         run_meta("frontier", "--rebuild", project=git_project, check=True)
 
-        # promoted candidate
         mh.append_ledger_event(
             git_project, config, _run_completed("cand-20260101-000002-promoted-cand", 10)
         )
@@ -157,7 +155,6 @@ class TestPurgeProtection:
             },
         )
 
-        # reserved (unreleased) candidate
         mh.append_ledger_event(
             git_project, config, _run_completed("cand-20260101-000003-reserved-cand", 10)
         )
@@ -172,7 +169,6 @@ class TestPurgeProtection:
             },
         )
 
-        # plain candidate: no protection, should be purged when keep_generations=0
         mh.append_ledger_event(
             git_project,
             config,
@@ -209,7 +205,6 @@ class TestPurgeProtection:
         payload = json.loads(result.stdout)
 
         candidates_dir = git_project / ".claude" / "meta-harness" / "candidates"
-        # generation の最大値（=最新世代）を持つ ids[-1] のみが保護される
         assert (candidates_dir / ids[-1]).is_dir()
         assert not (candidates_dir / ids[0]).is_dir()
         assert not (candidates_dir / ids[1]).is_dir()

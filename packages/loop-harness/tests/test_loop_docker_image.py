@@ -42,8 +42,7 @@ def test_scenario_dockerfile_is_dedicated_digest_pinned_and_non_root() -> None:
         line for line in dockerfile.splitlines() if line.strip().upper().startswith("FROM ")
     ]
 
-    # Both the Python donor stage and the Node base stage must be digest-pinned
-    # (loop-harness EV-113 requires reproducible, non-floating base images).
+    # EV-113
     assert any(line.startswith("FROM python:3.12-slim-bookworm@sha256:") for line in from_lines), (
         "python donor stage must be pinned to a python:3.12-slim-bookworm digest"
     )

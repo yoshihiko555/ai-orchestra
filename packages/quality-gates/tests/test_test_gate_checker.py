@@ -24,11 +24,6 @@ _HOOK_PATH = REPO_ROOT / "packages" / "quality-gates" / "hooks" / "test-gate-che
 quality_gate_config = sys.modules["quality_gate_config"]
 
 
-# ---------------------------------------------------------------------------
-# DEFAULT_TEST_GATE_STATE de-duplication (shared with post-test-analysis.py)
-# ---------------------------------------------------------------------------
-
-
 def test_uses_shared_default_test_gate_state_constant() -> None:
     """test-gate-checker.py must not define its own default state dict."""
     assert not hasattr(test_gate_checker, "_DEFAULT_TEST_GATE_STATE")
@@ -56,11 +51,6 @@ def test_load_test_gate_state_resolves_under_claude_state_dir(tmp_path, monkeypa
 
     expected = tmp_path / ".claude" / "state" / test_gate_checker.STATE_FILENAME
     assert expected.is_file()
-
-
-# ---------------------------------------------------------------------------
-# is_code_file
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -95,19 +85,9 @@ def test_is_code_file_returns_false_for_non_code_files(path: str) -> None:
     assert not test_gate_checker.is_code_file(path)
 
 
-# ---------------------------------------------------------------------------
-# count_lines
-# ---------------------------------------------------------------------------
-
-
 def test_count_lines_ignores_empty_lines() -> None:
     content = "line1\n\nline2\n  \nline3\n"
     assert test_gate_checker.count_lines(content) == 3
-
-
-# ---------------------------------------------------------------------------
-# State management with tmp file
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -130,7 +110,6 @@ def test_increments_file_count(_clean_state) -> None:
     state = test_gate_checker.load_test_gate_state(project_a)
     assert state["files_modified_since_test"] == []
 
-    # Simulate adding a file
     state["files_modified_since_test"].append("src/auth.py")
     state["lines_modified_since_test"] += 20
     test_gate_checker.save_test_gate_state(project_a, state)
@@ -145,7 +124,6 @@ def test_no_duplicate_files(_clean_state) -> None:
     state = test_gate_checker.load_test_gate_state(project_a)
     file_path = "src/auth.py"
 
-    # Add same file twice (simulating two edits to same file)
     modified = state["files_modified_since_test"]
     if file_path not in modified:
         modified.append(file_path)
@@ -167,7 +145,6 @@ def test_warns_at_threshold(_clean_state) -> None:
     file_count = len(reloaded["files_modified_since_test"])
     file_threshold = test_gate_checker.DEFAULT_FILE_THRESHOLD
 
-    # 3 files >= threshold of 3 → should warn
     assert file_count >= file_threshold
     assert not reloaded["warned"]
 
@@ -177,11 +154,10 @@ def test_warns_only_once(_clean_state) -> None:
     state = test_gate_checker.load_test_gate_state(project_a)
     state["files_modified_since_test"] = ["a.py", "b.py", "c.py", "d.py"]
     state["lines_modified_since_test"] = 200
-    state["warned"] = True  # Already warned
+    state["warned"] = True
     test_gate_checker.save_test_gate_state(project_a, state)
 
     reloaded = test_gate_checker.load_test_gate_state(project_a)
-    # Even though thresholds exceeded, warned=True prevents re-warning
     assert reloaded["warned"] is True
 
 
@@ -204,11 +180,6 @@ def test_state_is_isolated_per_project(_clean_state) -> None:
     assert reloaded_a["lines_modified_since_test"] == 500
 
 
-# ---------------------------------------------------------------------------
-# build_warning_message
-# ---------------------------------------------------------------------------
-
-
 def test_build_warning_message_no_test_history() -> None:
     msg = test_gate_checker.build_warning_message(4, 150, has_test_history=False)
     assert "[Test Gate]" in msg
@@ -220,11 +191,6 @@ def test_build_warning_message_no_test_history() -> None:
 def test_build_warning_message_with_test_history() -> None:
     msg = test_gate_checker.build_warning_message(3, 80, has_test_history=True)
     assert "No tests have been run since last changes" in msg
-
-
-# ---------------------------------------------------------------------------
-# is_quality_gate_enabled (config loading)
-# ---------------------------------------------------------------------------
 
 
 def test_respects_enabled_flag(tmp_path, monkeypatch) -> None:
@@ -401,7 +367,7 @@ def test_hook_runs_without_ai_orchestra_dir_env_var(tmp_path) -> None:
     }
     env = {k: v for k, v in os.environ.items() if k != "AI_ORCHESTRA_DIR"}
 
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [sys.executable, str(_HOOK_PATH)],
         input=json.dumps(payload),
         capture_output=True,

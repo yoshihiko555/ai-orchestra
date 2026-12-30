@@ -278,7 +278,6 @@ class TestPatchAllAgentsPaths:
         _write_agent_md(project_dir / ".claude" / "agents" / "b.md", "sonnet")
 
         count = patch_all_agents(project_dir)
-        # 2回目呼び出し用に再度パッチ前の状態へ戻す
         _write_agent_md(project_dir / ".claude" / "agents" / "a.md", "sonnet")
         _write_agent_md(project_dir / ".claude" / "agents" / "b.md", "sonnet")
         paths = patch_all_agents_paths(project_dir)
