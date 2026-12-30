@@ -103,6 +103,13 @@ api:
         repo_read: true
       limits:
         max_output_tokens: 16384
+    # 既定ではどのエージェントにも結び付けない。使うときは .local.yaml で tool: api と api_profile: claude を選ぶ
+    claude:
+      provider: anthropic
+      features:
+        attachments: true
+      tools:
+        repo_read: true
 
 router:
   # keyword: 依頼の形をした文だけでトリガー語を照合する（既定。外部へは送らない）
